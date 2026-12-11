@@ -102,10 +102,12 @@ export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   }catch(e){fail(res,500,'Could not load report')}});
   app.use(router);
   app.get('/api/admin/dashboard-meta',admin,async(_req,res)=>res.json({success:true,version:1}));
-  app.get('/dashboard',(_req,res)=>res.type('html').send(adminHtml));
-  app.get('/instances',(_req,res)=>res.type('html').send(adminHtml));
-  app.get('/contacts',(_req,res)=>res.type('html').send(adminHtml));
-  app.get('/campaigns',(_req,res)=>res.type('html').send(adminHtml));
+  const page=(_req,res)=>res.set('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'").set('Cache-Control','no-store').type('html').send(adminHtml);
+  app.get('/',page);
+  app.get('/dashboard',page);
+  app.get('/instances',page);
+  app.get('/contacts',page);
+  app.get('/campaigns',page);
   const timer=setInterval(async()=>{try{
     const q=await pool.query("select id from wa_campaigns where status='scheduled' and scheduled_at<=now() order by scheduled_at limit 5");
     for(const row of q.rows)runCampaign(row.id).catch(e=>console.error('Scheduled campaign failed',e));
