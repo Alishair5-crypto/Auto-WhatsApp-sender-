@@ -1,0 +1,237 @@
+import express from 'express';
+import {randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
+import XLSX from 'xlsx';
+
+const hash=x=>createHash('sha256').update(String(x)).digest('hex');
+const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
+const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)};
+const fail=(r,s,n)=>s.status(r).json({success:false,error:n});
+const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
+
+export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
+  await pool.query(`
+    create table if not exists wa_clients(
+      id bigserial primary key, client_code text not null unique, username text not null unique,
+      password_hash text not null, password_salt text not null, enabled boolean not null default true,
+      created_at timestamptz not null default now()
+    );
+    create table if not exists wa_client_sessions(
+      token_hash text primary key, client_id bigint not null references wa_clients(id) on delete cascade,
+      expires_at timestamptz not null, created_at timestamptz not null default now()
+    );
+    create table if not exists wa_client_instances(
+      id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
+      instance_name text not null unique, created_at timestamptz not null default now()
+    );
+    alter table wa_contacts add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_contacts drop constraint if exists wa_contacts_phone_key;
+    create unique index if not exists wa_contacts_client_phone_uq on wa_contacts(client_id,phone) where client_id is not null;
+    create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
+    create index if not exists wa_campaigns_client_idx on wa_campaigns(client_id,created_at desc);
+    create index if not exists wa_client_instances_owner_idx on wa_client_instances(client_id);
+    create index if not exists wa_client_sessions_expiry_idx on wa_client_sessions(expires_at);
+  `);
+
+  async function evolution(path,method='GET',body) {
+    const q=await pool.query("select config_value from app_settings where config_key='evolution'");
+    const cfg=q.rows[0]?.config_value||{};
+    const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
+    const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
+    if(!base||!key)throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
+    const up=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const raw=await up.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw}};
+    if(!up.ok)throw Object.assign(new Error(data?.message||data?.response?.message||'Evolution API request failed'),{status:up.status});
+    return data;
+  }
+  async function clientAuth(req,res,next) {
+    try {
+      const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+      if(!token)return fail(res,401,'Client login required');
+      const q=await pool.query(`select s.client_id,c.username,c.client_code,c.enabled
+        from wa_client_sessions s join wa_clients c on c.id=s.client_id
+        where s.token_hash=$1 and s.expires_at>now()`,[hash(token)]);
+      if(!q.rowCount||!q.rows[0].enabled)return fail(res,401,'Client session expired or disabled');
+      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code};next();
+    } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
+  }
+
+  const adminRouter=express.Router();adminRouter.use(admin);
+  adminRouter.get('/api/admin/clients',async(_req,res)=>{try{
+    const q=await pool.query(`select c.id,c.client_code,c.username,c.enabled,c.created_at,
+      (select count(*)::int from wa_client_instances i where i.client_id=c.id) instances,
+      (select count(*)::int from wa_contacts x where x.client_id=c.id) contacts,
+      (select count(*)::int from wa_campaigns x where x.client_id=c.id) campaigns
+      from wa_clients c order by c.created_at desc`);
+    res.json({success:true,clients:q.rows});
+  }catch(e){console.error(e);fail(res,500,'Could not list clients')}});
+  adminRouter.post('/api/admin/clients',async(req,res)=>{try{
+    const username=String(req.body?.username||'').trim().toLowerCase(),password=String(req.body?.password||''),code=String(req.body?.clientCode||'').trim().toUpperCase();
+    if(!/^[a-z0-9_-]{3,40}$/.test(username)||password.length<12||password.length>200||!/^[A-Z0-9-]{4,32}$/.test(code))return fail(res,400,'Username: 3-40 letters/numbers; password: at least 12 characters; client code: 4-32 letters/numbers');
+    const salt=randomBytes(16).toString('hex');
+    const q=await pool.query('insert into wa_clients(client_code,username,password_hash,password_salt) values($1,$2,$3,$4) returning id,client_code,username,enabled,created_at',[code,username,passHash(password,salt),salt]);
+    res.status(201).json({success:true,client:q.rows[0]});
+  }catch(e){if(e.code==='23505')return fail(res,409,'Username or client code already exists');console.error(e);fail(res,500,'Could not create client')}});
+  adminRouter.patch('/api/admin/clients/:id',async(req,res)=>{try{
+    const enabled=req.body?.enabled;if(typeof enabled!=='boolean')return fail(res,400,'enabled boolean required');
+    const q=await pool.query('update wa_clients set enabled=$1 where id=$2 returning id,username,client_code,enabled',[enabled,req.params.id]);
+    if(!q.rowCount)return fail(res,404,'Client not found');
+    if(!enabled)await pool.query('delete from wa_client_sessions where client_id=$1',[req.params.id]);
+    res.json({success:true,client:q.rows[0]});
+  }catch(e){console.error(e);fail(res,500,'Could not update client')}});
+  adminRouter.delete('/api/admin/clients/:id/instances/:instanceId',async(req,res)=>{try{
+    const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.instanceId,req.params.id]);
+    if(!q.rowCount)return fail(res,404,'Client instance not found');
+    await evolution('/instance/delete/'+encodeURIComponent(q.rows[0].instance_name),'DELETE');
+    await pool.query('delete from wa_client_instances where id=$1 and client_id=$2',[req.params.instanceId,req.params.id]);
+    res.json({success:true});
+  }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not delete instance')}});
+  app.use(adminRouter);
+
+  app.post('/api/client/login',async(req,res)=>{try{
+    const username=String(req.body?.username||'').trim().toLowerCase(),password=String(req.body?.password||''),code=String(req.body?.clientCode||'').trim().toUpperCase();
+    const q=await pool.query('select * from wa_clients where username=$1 and client_code=$2',[username,code]),c=q.rows[0];
+    if(!c||!c.enabled||!safeEq(passHash(password,c.password_salt),c.password_hash))return fail(res,401,'Invalid client credentials or account disabled');
+    const token=randomBytes(32).toString('base64url');
+    await pool.query('insert into wa_client_sessions(token_hash,client_id,expires_at) values($1,$2,now()+interval \'12 hours\')',[hash(token),c.id]);
+    res.json({success:true,token,client:{username:c.username,clientCode:c.client_code},expiresIn:43200});
+  }catch(e){console.error(e);fail(res,500,'Client login failed')}});
+  app.post('/api/client/logout',clientAuth,async(req,res)=>{await pool.query('delete from wa_client_sessions where token_hash=$1',[hash(String(req.headers.authorization||'').replace(/^Bearer\s+/i,''))]);res.json({success:true})});
+
+  const cr=express.Router();cr.use(clientAuth);
+  cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
+  cr.get('/api/client/instances',async(req,res)=>{try{
+    const q=await pool.query('select id,instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
+    const rows=await Promise.all(q.rows.map(async x=>{try{const d=await evolution('/instance/connectionState/'+encodeURIComponent(x.instance_name));const state=d.instance?.state||d.state||'unknown';return {...x,status:state==='open'?'Connected':state==='close'?'Disconnected':'QR Pending'}}catch{return {...x,status:'Unavailable'}}}));
+    res.json({success:true,instances:rows});
+  }catch(e){console.error(e);fail(res,500,'Could not load instances')}});
+  cr.post('/api/client/instances',async(req,res)=>{try{
+    const label=String(req.body?.name||'whatsapp').trim().toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,24)||'whatsapp';
+    const instance='cl'+req.client.id+'_'+label+'_'+randomBytes(3).toString('hex');
+    const d=await evolution('/instance/create','POST',{instanceName:instance,qrcode:true,integration:'WHATSAPP-BAILEYS'});
+    await pool.query('insert into wa_client_instances(client_id,instance_name) values($1,$2)',[req.client.id,instance]);
+    res.status(201).json({success:true,instance:instance,data:d});
+  }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not create instance')}});
+  cr.get('/api/client/instances/:id/connect',async(req,res)=>{try{
+    const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Instance not found');
+    const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));
+    res.json({success:true,data:d});
+  }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not get QR')}});
+  cr.get('/api/client/instances/:id/status',async(req,res)=>{try{
+    const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Instance not found');
+    res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(q.rows[0].instance_name))});
+  }catch(e){fail(res,e.status||502,e.message)}});
+  cr.get('/api/client/contacts',async(req,res)=>{try{
+    const q=await pool.query(`select id,name,phone,group_name as "group",notes,opted_in,created_at from wa_contacts
+      where client_id=$1 and ($2='' or name ilike '%'||$2||'%' or phone ilike '%'||$2||'%') order by created_at desc limit 2000`,[req.client.id,String(req.query.search||'').slice(0,100)]);
+    res.json({success:true,contacts:q.rows});
+  }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
+  cr.post('/api/client/contacts',async(req,res)=>{try{
+    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[req.body];
+    if(!rows.length||rows.length>5000)return fail(res,400,'Add 1-5000 contacts');
+    let inserted=0,duplicates=0,invalid=0;
+    for(const x of rows){const name=String(x?.name||'').trim().slice(0,160),phone=String(x?.phone||'').replace(/\D/g,'').slice(0,20);
+      if(!name||phone.length<8||phone.length>15){invalid++;continue}
+      const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
+        values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
+        [req.client.id,name,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true||String(x.opted_in).toLowerCase()==='true'||String(x.opted_in)==='1']);
+      if(q.rowCount)inserted++;else duplicates++;
+    }
+    res.status(201).json({success:true,inserted,duplicates,invalid});
+  }catch(e){console.error(e);fail(res,500,'Could not save contacts')}});
+  cr.post('/api/client/contacts/parse',async(req,res)=>{try{
+    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');if(!raw||raw.length>12000000)return fail(res,400,'Choose a file smaller than 9 MB');
+    const wb=XLSX.read(Buffer.from(raw,'base64'),{type:'buffer'}),sheet=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
+    const contacts=rows.map(row=>{const o={};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','group','groupname','notes','optedin'].includes(key))o[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return o}).filter(x=>x.name&&x.phone);
+    res.json({success:true,contacts:contacts.slice(0,5000),total:contacts.length});
+  }catch(e){fail(res,400,'Invalid CSV/XLSX file; include Name and Phone columns')}});
+  cr.get('/api/client/campaigns',async(req,res)=>{try{
+    const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.scheduled_at,c.created_at,
+      count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
+      count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,
+      count(m.id) filter(where m.status='read')::int read from wa_campaigns c
+      left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
+      where c.client_id=$1 group by c.id order by c.created_at desc limit 200`,[req.client.id]);
+    res.json({success:true,campaigns:q.rows});
+  }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
+  cr.post('/api/client/campaigns',async(req,res)=>{try{
+    const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date();
+    if(!message||message.length>4000||!Number.isSafeInteger(instanceId))return fail(res,400,'Choose an instance and enter a message');
+    const i=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[instanceId,req.client.id]);if(!i.rowCount)return fail(res,403,'Instance does not belong to this client');
+    if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Invalid schedule time');
+    let targets;
+    if(contactIds.length){targets=await pool.query('select id from wa_contacts where client_id=$1 and id=any($2::bigint[]) and opted_in=true',[req.client.id,contactIds]);if(targets.rowCount!==contactIds.length)return fail(res,403,'Selected contacts must belong to you and be opted in')}
+    const q=await pool.query(`insert into wa_campaigns(client_id,name,instance_name,message,contact_ids,status,scheduled_at)
+      values($1,$2,$3,$4,$5,$6,$7) returning id,status,scheduled_at`,
+      [req.client.id,name,i.rows[0].instance_name,message,contactIds,scheduled.getTime()>Date.now()+30000?'scheduled':'queued',scheduled]);
+    res.status(201).json({success:true,campaign:q.rows[0]});
+  }catch(e){console.error(e);fail(res,500,'Could not create campaign')}});
+  cr.get('/api/client/campaigns/:id/report',async(req,res)=>{try{
+    const q=await pool.query('select m.phone,m.status,m.details,m.created_at from wa_campaign_messages m join wa_campaigns c on c.id=m.campaign_id where c.id=$1 and c.client_id=$2 and m.client_id=$2 order by m.created_at desc',[req.params.id,req.client.id]);
+    const own=await pool.query('select id from wa_campaigns where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!own.rowCount)return fail(res,404,'Campaign not found');
+    res.json({success:true,messages:q.rows});
+  }catch(e){fail(res,500,'Could not load report')}});
+  app.use(cr);
+
+  async function runClientCampaign(id){
+    const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and client_id is not null and status in ('queued','scheduled') and scheduled_at<=now() returning *",[id]);
+    if(!q.rowCount)return;const c=q.rows[0];
+    try{
+      const targets=await pool.query('select id,name,phone from wa_contacts where client_id=$1 and opted_in=true and (($2::bigint[]=\'{}\'::bigint[]) or id=any($2::bigint[])) order by id',[c.client_id,c.contact_ids||[]]);
+      if(!targets.rowCount)throw new Error('No opted-in contacts selected');
+      for(const t of targets.rows){
+        const consent=await pool.query('select 1 from wa_contacts where id=$1 and client_id=$2 and opted_in=true',[t.id,c.client_id]);if(!consent.rowCount)continue;
+        try{const d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:c.message.replace(/\{\{\s*name\s*\}\}/gi,t.name)});
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);await new Promise(r=>setTimeout(r,1000));
+        }catch(e){await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}])}
+      }
+      await pool.query("update wa_campaigns set status='completed',completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);
+    }catch(e){console.error('Client campaign failed',e);await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and client_id=$2",[id,c.client_id])}
+  }
+  const timer=setInterval(async()=>{try{
+    const q=await pool.query("select id from wa_campaigns where client_id is not null and status in ('scheduled','queued') and scheduled_at<=now() order by scheduled_at limit 5");
+    for(const x of q.rows)runClientCampaign(x.id).catch(e=>console.error(e));
+  }catch(e){console.error('Client scheduler',e)}},15000);timer.unref();
+
+  const clientHtml=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client WhatsApp Dashboard</title><style>
+  *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e8eef8;font:15px system-ui}.wrap{max-width:1050px;margin:auto;padding:20px}.card,section{background:#121e30;border:1px solid #263850;border-radius:14px;padding:18px;margin:14px 0}.login{max-width:400px;margin:12vh auto}input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;background:#0c1727;color:white;border:1px solid #354a66;border-radius:8px}button,.tab{background:#1d2b40;color:#fff;border:1px solid #30435e;padding:11px 14px;border-radius:9px;cursor:pointer}.primary{background:#16a36a}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button.active{background:#16a36a}table{width:100%;border-collapse:collapse;min-width:540px}td,th{text-align:left;padding:10px;border-bottom:1px solid #263850}.scroll{overflow:auto}.hidden{display:none}.qr{display:block;max-width:280px;margin:15px auto}.muted{color:#9fb0c7}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{width:auto}#msg{white-space:pre-wrap;color:#f6cc7c}
+  </style><main class="wrap"><div id="login" class="card login"><h2>Client Login</h2><label>Username</label><input id="username" autocomplete="username"><label>Password</label><input id="password" type="password" autocomplete="current-password"><label>Client Code</label><input id="clientCode" autocomplete="off"><button class="primary" id="loginBtn">Login</button><p id="loginError"></p></div><div id="app" class="hidden"><header class="row"><h2>WhatsApp Client</h2><button id="logout">Logout</button></header><nav class="tabs"><button data-tab="instances" class="active">▣ Instance</button><button data-tab="contacts">♙ Contacts</button><button data-tab="campaigns">➤ Campaign</button></nav><div id="msg"></div><div id="content"></div></div></main><script>
+  const $=id=>document.getElementById(id);let token=sessionStorage.getItem('wa_client_token')||'',tab='instances',instances=[],contacts=[];
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(j.error||'Request failed');return j}
+  function say(x){$('msg').textContent=x}
+  function show(){ $('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
+  $('loginBtn').onclick=async()=>{try{const j=await api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})});token=j.token;sessionStorage.setItem('wa_client_token',token);show()}catch(e){$('loginError').textContent=e.message}};
+  $('logout').onclick=async()=>{try{await api('/api/client/logout',{method:'POST'})}catch{}token='';sessionStorage.removeItem('wa_client_token');show()};
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()});
+  async function render(){try{
+    if(tab==='instances'){const j=await api('/api/client/instances');instances=j.instances;$('content').innerHTML='<section><h3>Connect WhatsApp</h3><input id="newName" placeholder="Instance label (e.g. main)"><button class="primary" id="create">Create / Connect</button><div id="qr"></div></section><section><h3>Your instances</h3><div class="scroll"><table><tr><th>Instance</th><th>Status</th><th></th></tr>'+instances.map(x=>'<tr><td>'+esc(x.instance_name)+'</td><td>'+esc(x.status)+'</td><td><button data-qr="'+x.id+'">QR / Refresh</button></td></tr>').join('')+'</table></div></section>';
+      $('create').onclick=async()=>{try{const j=await api('/api/client/instances',{method:'POST',body:JSON.stringify({name:$('newName').value})});say('Instance created: '+j.instance);const list=await api('/api/client/instances');instances=list.instances;await showQr(instances.find(x=>x.instance_name===j.instance)?.id);render()}catch(e){say(e.message)}};
+      document.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
+    }
+    if(tab==='contacts'){const j=await api('/api/client/contacts');contacts=j.contacts;$('content').innerHTML='<section><h3>Add contacts manually</h3><input id="cName" placeholder="Name"><input id="cPhone" placeholder="Phone with country code"><input id="cGroup" placeholder="Group (optional)"><label><input id="cOpt" type="checkbox" style="width:auto"> Contact has opted in</label><button class="primary" id="add">Add contact</button></section><section><h3>Import CSV / Excel</h3><input id="file" type="file" accept=".csv,.xlsx,.xls"><button id="preview">Preview file</button><button class="primary" id="import" disabled>Import contacts</button><div id="previewBox"></div></section><section><input id="search" placeholder="Search contacts"><div id="contactTable"></div></section>';
+      const draw=()=>{$('contactTable').innerHTML='<div class="scroll"><table><tr><th>Name</th><th>Phone</th><th>Group</th><th>Opt-in</th></tr>'+contacts.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.group)+'</td><td>'+ (x.opted_in?'Yes':'No')+'</td></tr>').join('')+'</table></div>'};draw();
+      $('add').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({name:$('cName').value,phone:$('cPhone').value,group:$('cGroup').value,opted_in:$('cOpt').checked})});say('Added '+j.inserted+' contact(s)');render()}catch(e){say(e.message)}};
+      $('preview').onclick=async()=>{try{const f=$('file').files[0];if(!f)throw Error('Choose CSV/XLSX file');const b=new Uint8Array(await f.arrayBuffer());let x='';for(const v of b)x+=String.fromCharCode(v);const j=await api('/api/client/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(x)})});contactsPreview=j.contacts;$('previewBox').textContent='Ready to import: '+j.total+' rows';$('import').disabled=!contactsPreview.length}catch(e){say(e.message)}};
+      $('import').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({contacts:contactsPreview})});say('Imported '+j.inserted+'; duplicates '+j.duplicates+'; invalid '+j.invalid);render()}catch(e){say(e.message)}};
+      $('search').oninput=()=>{const t=$('search').value.toLowerCase();$('contactTable').querySelectorAll('tr').forEach((r,i)=>{if(i)r.hidden=!r.textContent.toLowerCase().includes(t)})};
+    }
+    if(tab==='campaigns'){const [i,c]=await Promise.all([api('/api/client/instances'),api('/api/client/contacts')]);instances=i.instances;contacts=c.contacts;$('content').innerHTML='<section><h3>Create campaign</h3><label>Campaign name</label><input id="campName" value="New campaign"><label>WhatsApp instance</label><select id="campInstance">'+instances.map(x=>'<option value="'+x.id+'">'+esc(x.instance_name)+' — '+esc(x.status)+'</option>').join('')+'</select><label>Contacts (select opted-in contacts)</label><select id="campContacts" multiple size="7">'+contacts.filter(x=>x.opted_in).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' — '+esc(x.phone)+'</option>').join('')+'</select><label>Message template / text</label><select id="template"><option value="">Custom message</option><option value="Hello {{name}}, welcome!">Welcome</option><option value="Hello {{name}}, here is our latest offer. Reply STOP to opt out.">Offer</option></select><textarea id="message" maxlength="4000" placeholder="Hello {{name}}..."></textarea><label>Schedule (optional)</label><input id="schedule" type="datetime-local"><button class="primary" id="send">Send now / Schedule</button></section><section><h3>Your campaign reports</h3><div id="reports"></div></section>';
+      $('template').onchange=()=>{if($('template').value)$('message').value=$('template').value};
+      $('send').onclick=async()=>{try{const j=await api('/api/client/campaigns',{method:'POST',body:JSON.stringify({name:$('campName').value,instanceId:Number($('campInstance').value),message:$('message').value,contactIds:Array.from($('campContacts').selectedOptions).map(x=>Number(x.value)),scheduledAt:$('schedule').value?new Date($('schedule').value).toISOString():null})});say('Campaign '+j.campaign.status+' created.');render()}catch(e){say(e.message)}};
+      const j=await api('/api/client/campaigns');$('reports').innerHTML='<div class="scroll"><table><tr><th>Campaign</th><th>Status</th><th>Total</th><th>Sent</th><th>Failed</th><th></th></tr>'+j.campaigns.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.status)+'</td><td>'+x.total+'</td><td>'+x.sent+'</td><td>'+x.failed+'</td><td><button data-report="'+x.id+'">Report</button></td></tr>').join('')+'</table></div>';
+      document.querySelectorAll('[data-report]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/client/campaigns/'+b.dataset.report+'/report');say(JSON.stringify(r.messages,null,2))}catch(e){say(e.message)}});
+    }
+  }catch(e){if(/session|disabled/i.test(e.message)){token='';sessionStorage.removeItem('wa_client_token');show()}else say(e.message)}}
+  let contactsPreview=[];
+  async function showQr(id){if(!id)return say('Instance created; refresh the instance list to load its QR.');try{const j=await api('/api/client/instances/'+id+'/connect');const d=j.data||{},base=d.base64||d.qrcode?.base64;$('qr').innerHTML=base?'<img class="qr" src="'+(String(base).startsWith('data:')?base:'data:image/png;base64,'+base)+'">':'<pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}catch(e){say(e.message)}}
+  if(token){api('/api/client/me').then(show).catch(()=>{token='';sessionStorage.removeItem('wa_client_token');show()})}else show();
+  </script></html>`;
+  const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
+  app.get('/client',clientPage);app.get('/client/',clientPage);
+  app.get('/client-dashboard.js',(_req,res)=>res.status(404).end());
+}
