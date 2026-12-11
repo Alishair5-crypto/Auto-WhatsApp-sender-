@@ -146,7 +146,6 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const q=await pool.query("select phone,status,provider_id,details,created_at from wa_campaign_messages where campaign_id=$1 order by created_at desc",[req.params.id]);
     res.json({success:true,messages:q.rows});
   }catch(e){fail(res,500,'Could not load report')}});
-  app.use(router);
   app.get('/api/admin/dashboard-meta',admin,async(_req,res)=>res.json({success:true,version:1}));
   const page=(_req,res)=>res.set('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'").set('Cache-Control','no-store').type('html').send(adminHtml);
   app.get('/',page);
@@ -154,6 +153,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   app.get('/instances',page);
   app.get('/contacts',page);
   app.get('/campaigns',page);
+  app.use(router);
   const timer=setInterval(async()=>{try{
     const q=await pool.query("select id from wa_campaigns where status='scheduled' and scheduled_at<=now() order by scheduled_at limit 5");
     for(const row of q.rows)runCampaign(row.id).catch(e=>console.error('Scheduled campaign failed',e));
