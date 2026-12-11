@@ -1,5 +1,6 @@
 import express from 'express';
 import XLSX from 'xlsx';
+import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   await pool.query(`create table if not exists wa_contacts(
@@ -22,7 +23,25 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   create index if not exists wa_campaign_messages_provider_idx on wa_campaign_messages(provider_id);`);
   const router=express.Router();
   router.use(admin);
+  let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
+  let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
+  if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
+  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').replace(/^https?:\\/\\//,'').replace(/\\/$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
+  app.post('/api/webhooks/evolution',async(req,res)=>{try{
+    const supplied=String(req.query.token||''),expected=String(webhookToken||'');
+    if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
+    const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
+    if(event.includes('MESSAGES_UPDATE')){
+      const id=data.key?.id||data.id,raw=data.update?.status??data.status;
+      const value=typeof raw==='number'?raw:String(raw||'').toUpperCase();
+      const status=(value===4||value===5||['READ','PLAYED','READ_ACK'].includes(value))?'read':
+        (value===3||['DELIVERY_ACK','DELIVERED'].includes(value))?'delivered':
+        (value===2||['SERVER_ACK','SENT'].includes(value))?'sent':null;
+      if(id&&status)await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3",[status,JSON.stringify(req.body),String(id)]);
+    }
+    res.json({success:true});
+  }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
@@ -52,8 +71,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   router.post('/api/admin/instances',async(req,res)=>{try{
     const name=String(req.body?.name||'shahzad').trim();
     if(!/^[A-Za-z0-9_-]{1,64}$/.test(name))return fail(res,400,'Invalid instance name');
-    const data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true, integration:'WHATSAPP-BAILEYS'});
-    res.status(201).json({success:true,data});
+    const data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'});
+    const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE']});
+    res.status(201).json({success:true,data,webhookConfigured:Boolean(hook)});
   }catch(e){fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connect/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
