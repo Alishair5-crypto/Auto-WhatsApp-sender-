@@ -4,7 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createClient } from '@supabase/supabase-js';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const required = ['SUPABASE_URL','SUPABASE_SECRET_KEY','ADMIN_KEY','EVOLUTION_URL','EVOLUTION_API_KEY'];
 for (const key of required) if (!process.env[key]) console.warn(`Missing env: ${key}`);
@@ -85,7 +85,6 @@ app.post('/api/sent',ensureDb,auth,async(req,res)=>{
     const {data,error}=await db.rpc('record_wa_sender_success',{p_license_hash:hash(req.licenseKey),p_today:todayPK(),p_daily_limit:LIMIT,p_destination:dest});
     if(error) throw error;
     if(!data?.ok) return fail(res,data?.status===429?429:403,data?.error||'Usage could not be recorded');
-    await logEvent(hash(req.licenseKey),'sent',dest,{});
     res.json({success:true,sentToday:data.sent_today,remaining:LIMIT-data.sent_today});
   } catch(e){console.error(e);return fail(res,500,'Could not record successful send');}
 });
@@ -139,6 +138,13 @@ app.post('/api/evolution/:action',ensureDb,auth,async(req,res)=>{
     const url=process.env.EVOLUTION_URL.replace(/\/$/,'')+item.path+'/'+encodeURIComponent(instance);
     const upstream=await fetch(url,{method:item.method,headers:{'Content-Type':'application/json','apikey':process.env.EVOLUTION_API_KEY},...(item.method==='POST'?{body:JSON.stringify(req.body?.payload||{})}:{})});
     const body=await upstream.text();
+    if (upstream.ok && ['send-text','send-media'].includes(req.params.action)) {
+      const dest=String(req.body?.payload?.number||req.body?.payload?.remoteJid||'').replace(/[^0-9]/g,'');
+      if (!dest) return fail(res,400,'Payload must include a recipient number');
+      const {data,error}=await db.rpc('record_wa_sender_success',{p_license_hash:hash(req.licenseKey),p_today:todayPK(),p_daily_limit:LIMIT,p_destination:dest});
+      if(error) throw error;
+      if(!data?.ok) return fail(res,data?.status===429?429:403,data?.error||'Usage could not be recorded');
+    }
     res.status(upstream.status).type(upstream.headers.get('content-type')||'application/json').send(body);
   } catch(e){console.error(e);return fail(res,502,'Evolution API request failed');}
 });
