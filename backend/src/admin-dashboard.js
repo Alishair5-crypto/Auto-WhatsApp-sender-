@@ -160,10 +160,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     if(!instance||(!message&&!mediaUrl)||message.length>4000)return fail(res,400,'Instance and a message or image are required');
     if(mediaUrl){
       if(mediaUrl.startsWith('data:')){
-        const match=mediaUrl.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+        const match=mediaUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
         if(!match)return fail(res,400,'Image must be JPG, PNG or WEBP');
         if(match[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB');
-      }else{try{const u=new URL(mediaUrl);if(u.protocol!=='https:'||u.username||u.password||/^(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|\\[::1\\])/.test(u.hostname))throw new Error()}catch{return fail(res,400,'Image URL must be a public HTTPS URL')}}
+      }else{try{const u=new URL(mediaUrl);if(u.protocol!=='https:'||u.username||u.password||/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(u.hostname))throw new Error()}catch{return fail(res,400,'Image URL must be a public HTTPS URL')}}
     }
     if(contactIds.length>5000)return fail(res,400,'Select no more than 5000 contacts');
     if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Schedule must be a valid future date/time');
