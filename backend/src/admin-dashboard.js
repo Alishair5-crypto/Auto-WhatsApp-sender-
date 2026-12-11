@@ -42,8 +42,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
         if(key.fromMe)continue;
         const text=String(payload.conversation||payload.extendedTextMessage?.text||payload.imageMessage?.caption||'').trim().toLowerCase();
         if(!['stop','unsubscribe','cancel','end','quit'].includes(text))continue;
-        const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\\D/g,'');
-        if(phone)await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'\\\\D','','g')=$1",[phone]);
+        const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\D/g,'');
+        if(phone)await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'[^0-9]','','g')=$1",[phone]);
       }
     }
     if(event.includes('MESSAGES_UPDATE')){
