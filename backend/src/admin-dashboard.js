@@ -111,6 +111,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   }catch(e){console.error(e);fail(res,500,'Contact import failed')}});
   router.delete('/api/admin/contacts/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_contacts where id=$1 returning id',[req.params.id]);if(!q.rowCount)return fail(res,404,'Contact not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete contact')}});
   async function runCampaign(id){
+    try{
     const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and status in ('scheduled','queued') returning *",[id]);if(!q.rowCount)return;
     const campaign=q.rows[0];
     const localHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
@@ -137,6 +138,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
       }
     }
     await pool.query("update wa_campaigns set status='completed',completed_at=now() where id=$1",[id]);
+    }catch(error){console.error('Campaign execution failed',error);await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and status='sending'",[id]).catch(()=>{});await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:String(error.message||'Campaign execution failed').slice(0,500)}]).catch(()=>{});}
   }
   router.post('/api/admin/campaigns',async(req,res)=>{try{
     const name=String(req.body?.name||'Campaign').trim().slice(0,120),instance=String(req.body?.instance||'').trim(),message=String(req.body?.message||'').trim(),group=String(req.body?.group||'').trim(),mediaUrl=String(req.body?.mediaUrl||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date();
