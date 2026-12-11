@@ -57,7 +57,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
-  const adminRouter=express.Router();adminRouter.use(admin);
+  const adminRouter=express.Router();adminRouter.use('/api/admin',admin);
   adminRouter.get('/api/admin/clients',async(_req,res)=>{try{
     const q=await pool.query(`select c.id,c.client_code,c.username,c.enabled,c.created_at,
       (select count(*)::int from wa_client_instances i where i.client_id=c.id) instances,
