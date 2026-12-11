@@ -1,4 +1,5 @@
 import express from 'express';
+import XLSX from 'xlsx';
 
 export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   const router=express.Router();
@@ -46,6 +47,15 @@ export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const groups=await pool.query("select distinct group_name from wa_contacts where group_name<>'' order by group_name");
     res.json({success:true,contacts:q.rows,groups:groups.rows.map(x=>x.group_name)});
   }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
+  router.post('/api/admin/contacts/parse',async(req,res)=>{try{
+    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');
+    if(!raw||raw.length>12000000)return fail(res,400,'Choose a file smaller than 9 MB');
+    const workbook=XLSX.read(Buffer.from(raw,'base64'),{type:'buffer'});
+    const sheet=workbook.Sheets[workbook.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
+    const contacts=rows.map(row=>{const clean={};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','group','groupname','notes','optedin'].includes(key))clean[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return clean}).filter(x=>x.name&&x.phone);
+    res.json({success:true,contacts:contacts.slice(0,5000),total:contacts.length});
+  }catch(e){console.error(e);fail(res,400,'Could not read file. Use a valid CSV or XLSX with Name and Phone columns')}});
   router.post('/api/admin/contacts/import',async(req,res)=>{try{
     const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
     if(!rows.length||rows.length>5000)return fail(res,400,'Upload between 1 and 5000 contacts');
@@ -60,8 +70,8 @@ export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   }catch(e){console.error(e);fail(res,500,'Contact import failed')}});
   router.delete('/api/admin/contacts/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_contacts where id=$1 returning id',[req.params.id]);if(!q.rowCount)return fail(res,404,'Contact not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete contact')}});
   async function runCampaign(id){
-    const q=await pool.query("select * from wa_campaigns where id=$1 and status in ('scheduled','queued')",[id]);if(!q.rowCount)return;
-    const campaign=q.rows[0];await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1",[id]);
+    const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and status in ('scheduled','queued') returning *",[id]);if(!q.rowCount)return;
+    const campaign=q.rows[0];
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.opted_in=true and ($1::text='' or c.group_name=$1) order by c.id",[campaign.group_name||'']);
     for(const contact of targets.rows){
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
@@ -117,7 +127,7 @@ if(page==='instances'){await loadInstances();$('content').innerHTML='<section><h
 $('createInstance').onclick=async()=>{try{const j=await api('/api/admin/instances',{method:'POST',body:JSON.stringify({name:$('instanceName').value||'shahzad'})});say('Instance created.');await showQr($('instanceName').value||'shahzad');await render()}catch(e){say(e.message)}};
 document.querySelectorAll('[data-connect],[data-refresh]').forEach(b=>b.onclick=()=>showQr(b.dataset.connect||b.dataset.refresh));document.querySelectorAll('[data-restart]').forEach(b=>b.onclick=async()=>{try{await api('/api/admin/instances/'+encodeURIComponent(b.dataset.restart)+'/restart',{method:'POST',body:'{}'});say('Reconnect requested.');render()}catch(e){say(e.message)}});document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete instance '+b.dataset.delete+'?'))return;try{await api('/api/admin/instances/'+encodeURIComponent(b.dataset.delete),{method:'DELETE'});render()}catch(e){say(e.message)}})}
 if(page==='contacts'){$('content').innerHTML='<section><h3>Import contacts</h3><p class="muted">CSV/XLSX columns: Name, Phone, Group, Notes, Opted_In. Only explicitly opted-in contacts are eligible for campaigns.</p><div class="row"><input type="file" id="file" accept=".csv,.xlsx,.xls"><button id="preview">Preview file</button><button class="primary" id="saveContacts" disabled>Import contacts</button></div><div id="previewBox"></div></section><section><div class="row"><input id="search" placeholder="Search name or phone"><button id="searchBtn">Search</button></div><div id="contactTable"></div></section>';
-$('preview').onclick=async()=>{const f=$('file').files[0];if(!f)return say('Choose a CSV or XLSX file.');const text=await f.text();const rows=text.split(/\r?\n/).filter(Boolean).map(x=>x.split(',').map(v=>v.trim().replace(/^"|"$/g,'')));const headers=rows.shift().map(x=>x.toLowerCase().replace(/[^a-z]/g,''));contacts=rows.map(row=>Object.fromEntries(headers.map((h,i)=>[{name:'name',phone:'phone',group:'group',groupname:'group',notes:'notes',optedin:'opted_in'}[h]||h,row[i]||'').slice(0,2)).filter(x=>x[0])).filter(x=>x.name&&x.phone);$('previewBox').innerHTML='<p>'+contacts.length+' rows ready. First 10:</p><pre>'+esc(JSON.stringify(contacts.slice(0,10),null,2))+'</pre>';if(contacts.length)$('saveContacts').disabled=false};
+$('preview').onclick=async()=>{const f=$('file').files[0];if(!f)return say('Choose a CSV or XLSX file.');try{const bytes=new Uint8Array(await f.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);const j=await api('/api/admin/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(binary)})});contacts=j.contacts;$('previewBox').innerHTML='<p>'+contacts.length+' of '+j.total+' rows ready. First 10:</p><pre>'+esc(JSON.stringify(contacts.slice(0,10),null,2))+'</pre>';if(contacts.length)$('saveContacts').disabled=false}catch(e){say(e.message)}};
 $('saveContacts').onclick=async()=>{try{const j=await api('/api/admin/contacts/import',{method:'POST',body:JSON.stringify({contacts})});say('Imported '+j.inserted+'; duplicates '+j.duplicates+'; invalid '+j.invalid);loadContacts()}catch(e){say(e.message)}};
 $('searchBtn').onclick=loadContacts;loadContacts()}
 if(page==='campaigns'){await loadInstances();const c=await api('/api/admin/contacts');$('content').innerHTML='<section><h3>New campaign</h3><div class="form"><label>Campaign name<input id="campName" value="New campaign"></label><label>Connected instance<select id="campInstance">'+instances.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+' — '+esc(x.status)+'</option>').join('')+'</select></label><label>Contact group (blank = all opted-in contacts)<select id="campGroup"><option value="">All opted-in contacts</option>'+c.groups.map(g=>'<option>'+esc(g)+'</option>').join('')+'</select></label><label>Message<textarea id="campMessage" placeholder="Hello {{name}}, ..."></textarea></label><label>Schedule (optional)<input id="campTime" type="datetime-local"></label><button class="primary" id="sendCampaign">Send now / Schedule</button></div></section><section><h3>Campaign reports</h3><div id="campaignTable"></div></section>';$('sendCampaign').onclick=async()=>{try{const j=await api('/api/admin/campaigns',{method:'POST',body:JSON.stringify({name:$('campName').value,instance:$('campInstance').value,group:$('campGroup').value,message:$('campMessage').value,scheduledAt:$('campTime').value?new Date($('campTime').value).toISOString():null})});say('Campaign '+j.campaign.status+' created.');loadCampaigns()}catch(e){say(e.message)}};loadCampaigns()}}
