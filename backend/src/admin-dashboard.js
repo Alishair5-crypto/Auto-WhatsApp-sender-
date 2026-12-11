@@ -26,7 +26,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:\\/\\//,'').replace(/\\/$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
+  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
   app.post('/api/webhooks/evolution',async(req,res)=>{try{
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
