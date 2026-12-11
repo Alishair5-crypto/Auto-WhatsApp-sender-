@@ -26,7 +26,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').replace(/^https?:\\/\\//,'').replace(/\\/$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
+  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:\\/\\//,'').replace(/\\/$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
   app.post('/api/webhooks/evolution',async(req,res)=>{try{
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
@@ -66,7 +66,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   router.get('/api/admin/instances',async(_req,res)=>{try{
     const data=await evolution('/instance/fetchInstances');
     const rows=Array.isArray(data)?data:(data.instances||[]);
-    res.json({success:true,instances:rows.map(x=>({name:x.instance?.instanceName||x.instanceName||x.name,status:x.connectionStatus||x.instance?.state||'close'}))});
+    res.json({success:true,instances:rows.map(x=>({name:x.instance?.instanceName||x.instanceName||x.name,status:((x.connectionStatus||x.instance?.state)==='open'?'Connected':((x.connectionStatus||x.instance?.state)==='close'?'Disconnected':'QR Pending'))}))});
   }catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances',async(req,res)=>{try{
     const name=String(req.body?.name||'shahzad').trim();
@@ -110,12 +110,20 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   async function runCampaign(id){
     const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and status in ('scheduled','queued') returning *",[id]);if(!q.rowCount)return;
     const campaign=q.rows[0];
+    const localHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+    if(localHour<9||localHour>=18){
+      const next=new Date();next.setUTCHours(4,0,0,0);if(next<=new Date())next.setUTCDate(next.getUTCDate()+1);
+      await pool.query("update wa_campaigns set status='scheduled',scheduled_at=$2 where id=$1",[id,next]);return;
+    }
+    const daily=await pool.query("select count(*)::int total from wa_campaign_messages where status in ('sent','delivered','read') and created_at >= date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'");
+    let remaining=Math.max(0,500-daily.rows[0].total);
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.opted_in=true and ($1::text='' or c.group_name=$1) order by c.id",[campaign.group_name||'']);
     for(const contact of targets.rows){
+      if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
       try{
         const result=await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
-        await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);
+        await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);remaining--;await new Promise(resolve=>setTimeout(resolve,1000));
       }catch(e){
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:e.message}]);
       }
