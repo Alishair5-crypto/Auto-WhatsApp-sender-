@@ -1,0 +1,129 @@
+import express from 'express';
+
+export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
+  const router=express.Router();
+  router.use(admin);
+  const fail=(res,status,error)=>res.status(status).json({success:false,error});
+  async function evolution(path,method='GET',body) {
+    const q=await pool.query("select config_value from app_settings where config_key='evolution'");
+    const cfg=q.rows[0]?.config_value||{};
+    const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
+    const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
+    if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
+    const response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const raw=await response.text(); let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
+    if(!response.ok) throw Object.assign(new Error(data.message||data.error||'Evolution API request failed'),{status:response.status});
+    return data;
+  }
+  router.get('/api/admin/dashboard',async(_req,res)=>{try{
+    const [i,c,g,m]=await Promise.all([
+      evolution('/instance/fetchInstances').catch(()=>[]),
+      pool.query('select count(*)::int total from wa_contacts'),
+      pool.query('select count(*)::int total from wa_campaigns'),
+      pool.query("select count(*)::int total from wa_campaign_messages where status in ('sent','delivered','read')")
+    ]);
+    const instances=Array.isArray(i)?i:(i.instances||[]);
+    res.json({success:true,stats:{instances:instances.length,connected:instances.filter(x=>(x.connectionStatus||x.instance?.state)==='open').length,contacts:c.rows[0].total,campaigns:g.rows[0].total,messagesSent:m.rows[0].total}});
+  }catch(e){console.error(e);fail(res,e.status||500,e.message||'Dashboard unavailable')}});
+  router.get('/api/admin/instances',async(_req,res)=>{try{
+    const data=await evolution('/instance/fetchInstances');
+    const rows=Array.isArray(data)?data:(data.instances||[]);
+    res.json({success:true,instances:rows.map(x=>({name:x.instance?.instanceName||x.instanceName||x.name,status:x.connectionStatus||x.instance?.state||'close'}))});
+  }catch(e){fail(res,e.status||502,e.message)}});
+  router.post('/api/admin/instances',async(req,res)=>{try{
+    const name=String(req.body?.name||'shahzad').trim();
+    if(!/^[A-Za-z0-9_-]{1,64}$/.test(name))return fail(res,400,'Invalid instance name');
+    const data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true, integration:'WHATSAPP-BAILEYS'});
+    res.status(201).json({success:true,data});
+  }catch(e){fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connect/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
+  router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(req.params.name),'PUT',{})})}catch(e){fail(res,e.status||502,e.message)}});
+  router.delete('/api/admin/instances/:name',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/delete/'+encodeURIComponent(req.params.name),'DELETE')})}catch(e){fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/contacts',async(req,res)=>{try{
+    const term=String(req.query.search||'').slice(0,100),group=String(req.query.group||'').slice(0,100);
+    const q=await pool.query("select id,name,phone,group_name as \"group\",notes,opted_in,created_at from wa_contacts where ($1='' or name ilike '%'||$1||'%' or phone ilike '%'||$1||'%') and ($2='' or group_name=$2) order by created_at desc limit 2000",[term,group]);
+    const groups=await pool.query("select distinct group_name from wa_contacts where group_name<>'' order by group_name");
+    res.json({success:true,contacts:q.rows,groups:groups.rows.map(x=>x.group_name)});
+  }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
+  router.post('/api/admin/contacts/import',async(req,res)=>{try{
+    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
+    if(!rows.length||rows.length>5000)return fail(res,400,'Upload between 1 and 5000 contacts');
+    let inserted=0,duplicates=0,invalid=0;
+    for(const row of rows){
+      const name=String(row.name||'').trim().slice(0,160),phone=String(row.phone||'').replace(/\D/g,'').slice(0,20);
+      if(!name||phone.length<8||phone.length>15){invalid++;continue}
+      const q=await pool.query("insert into wa_contacts(name,phone,group_name,notes,opted_in) values($1,$2,$3,$4,$5) on conflict(phone) do nothing returning id",[name,phone,String(row.group||'').trim().slice(0,100),String(row.notes||'').slice(0,1000),row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1']);
+      if(q.rowCount)inserted++;else duplicates++;
+    }
+    res.json({success:true,inserted,duplicates,invalid});
+  }catch(e){console.error(e);fail(res,500,'Contact import failed')}});
+  router.delete('/api/admin/contacts/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_contacts where id=$1 returning id',[req.params.id]);if(!q.rowCount)return fail(res,404,'Contact not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete contact')}});
+  async function runCampaign(id){
+    const q=await pool.query("select * from wa_campaigns where id=$1 and status in ('scheduled','queued')",[id]);if(!q.rowCount)return;
+    const campaign=q.rows[0];await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1",[id]);
+    const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.opted_in=true and ($1::text='' or c.group_name=$1) order by c.id",[campaign.group_name||'']);
+    for(const contact of targets.rows){
+      const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
+      try{
+        const result=await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
+        await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);
+      }catch(e){
+        await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:e.message}]);
+      }
+    }
+    await pool.query("update wa_campaigns set status='completed',completed_at=now() where id=$1",[id]);
+  }
+  router.post('/api/admin/campaigns',async(req,res)=>{try{
+    const name=String(req.body?.name||'Campaign').trim().slice(0,120),instance=String(req.body?.instance||'').trim(),message=String(req.body?.message||'').trim(),group=String(req.body?.group||'').trim(),scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date();
+    if(!instance||!message||message.length>4000)return fail(res,400,'Instance and a message (max 4000 chars) are required');
+    if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Schedule must be a valid future date/time');
+    const q=await pool.query("insert into wa_campaigns(name,instance_name,group_name,message,status,scheduled_at) values($1,$2,$3,$4,$5,$6) returning id,status,scheduled_at",[name,instance,group,message,scheduled.getTime()>Date.now()+30000?'scheduled':'queued',scheduled]);
+    if(q.rows[0].status==='queued')runCampaign(q.rows[0].id).catch(e=>console.error('Campaign failed',e));
+    res.status(201).json({success:true,campaign:q.rows[0]});
+  }catch(e){console.error(e);fail(res,500,'Could not create campaign')}});
+  router.get('/api/admin/campaigns',async(_req,res)=>{try{
+    const q=await pool.query("select c.id,c.name,c.instance_name,c.group_name,c.message,c.status,c.scheduled_at,c.started_at,c.completed_at,count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,count(m.id) filter(where m.status='read')::int read from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id group by c.id order by c.created_at desc limit 200");
+    res.json({success:true,campaigns:q.rows});
+  }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
+  router.get('/api/admin/campaigns/:id/report',async(req,res)=>{try{
+    const q=await pool.query("select phone,status,provider_id,details,created_at from wa_campaign_messages where campaign_id=$1 order by created_at desc",[req.params.id]);
+    res.json({success:true,messages:q.rows});
+  }catch(e){fail(res,500,'Could not load report')}});
+  app.use(router);
+  app.get('/api/admin/dashboard-meta',admin,async(_req,res)=>res.json({success:true,version:1}));
+  app.get('/dashboard',(_req,res)=>res.type('html').send(adminHtml));
+  app.get('/instances',(_req,res)=>res.type('html').send(adminHtml));
+  app.get('/contacts',(_req,res)=>res.type('html').send(adminHtml));
+  app.get('/campaigns',(_req,res)=>res.type('html').send(adminHtml));
+  const timer=setInterval(async()=>{try{
+    const q=await pool.query("select id from wa_campaigns where status='scheduled' and scheduled_at<=now() order by scheduled_at limit 5");
+    for(const row of q.rows)runCampaign(row.id).catch(e=>console.error('Scheduled campaign failed',e));
+  }catch(e){console.error('Campaign scheduler',e)}},15000);timer.unref();
+}
+const adminHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhatsApp Sender Admin</title><style>
+:root{color-scheme:dark;font:15px Inter,system-ui,sans-serif;background:#0b1220;color:#e8eef8}*{box-sizing:border-box}body{margin:0}.shell{max-width:1180px;margin:auto;padding:22px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:21px;font-weight:800}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}.nav a,button{background:#1d2b40;color:#eaf1ff;border:1px solid #30435e;padding:10px 14px;border-radius:9px;text-decoration:none;cursor:pointer}.nav a.active,button.primary{background:#16a36a;border-color:#16a36a;color:white}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:13px}.card,section{background:#121e30;border:1px solid #263850;border-radius:14px;padding:18px;margin-bottom:14px}.metric{font-size:28px;font-weight:800;margin-top:7px}.muted{color:#9fb0c7}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}input,textarea,select{background:#0c1727;color:#f2f6ff;border:1px solid #354a66;border-radius:8px;padding:11px;font:inherit;max-width:100%}textarea{width:100%;min-height:110px}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:11px;border-bottom:1px solid #263850}th{color:#9fb0c7}.tablewrap{overflow:auto}button.danger{background:#702f3c}.status{padding:12px;border-radius:9px;background:#172b3a;margin:12px 0;white-space:pre-wrap}.hidden{display:none}.qr{max-width:280px;display:block;margin:15px auto}.form{display:grid;gap:12px;max-width:650px}.form input,.form select{width:100%}.login{max-width:420px;margin:12vh auto}.pill{padding:4px 8px;border-radius:20px;background:#263850}@media(max-width:600px){.shell{padding:14px}.top{align-items:flex-start}.nav a{padding:9px}.card,section{padding:14px}}
+</style></head><body><main class="shell"><header class="top"><div class="brand">◉ Auto WhatsApp Sender</div><button id="logout">Lock dashboard</button></header><nav class="nav"><a href="/">Dashboard</a><a href="/instances">Instances</a><a href="/contacts">Contacts</a><a href="/campaigns">Campaigns</a><a href="/settings">Settings</a></nav><div id="login" class="card login hidden"><h2>Admin access</h2><p class="muted">Enter the existing backend Admin Key.</p><input id="adminKey" type="password" placeholder="Admin Key" style="width:100%"><button class="primary" id="unlock">Unlock dashboard</button><div id="loginMsg" class="muted"></div></div><div id="app" class="hidden"><h1 id="heading">Dashboard</h1><div id="content"></div></div><div id="msg" class="status hidden"></div></main><script>
+const $=id=>document.getElementById(id),path=location.pathname,adminKey=sessionStorage.getItem('wa_admin_key')||'';let key=adminKey,contacts=[],instances=[];
+function say(t){$('msg').textContent=t;$('msg').classList.remove('hidden')}async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json','X-Admin-Key':key,...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid server response'}));if(r.status===401){sessionStorage.removeItem('wa_admin_key');key='';showLogin()}if(!r.ok)throw Error(j.error||'Request failed');return j}
+function showLogin(){$('login').classList.remove('hidden');$('app').classList.add('hidden')}
+function unlock(){key=$('adminKey').value.trim();if(!key)return;$('loginMsg').textContent='Checking…';api('/api/admin/dashboard').then(()=>{sessionStorage.setItem('wa_admin_key',key);$('login').classList.add('hidden');$('app').classList.remove('hidden');render()}).catch(e=>$('loginMsg').textContent=e.message)}
+$('unlock').onclick=unlock;$('adminKey').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});$('logout').onclick=()=>{sessionStorage.removeItem('wa_admin_key');key='';showLogin()};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadInstances(){const j=await api('/api/admin/instances');instances=j.instances;return instances}
+async function render(){if(!key){showLogin();return}$('app').classList.remove('hidden');$('login').classList.add('hidden');const page=path==='/instances'?'instances':path==='/contacts'?'contacts':path==='/campaigns'?'campaigns':'dashboard';document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')===(page==='dashboard'?'/':('/'+page))));$('heading').textContent=page[0].toUpperCase()+page.slice(1);
+try{if(page==='dashboard'){const j=await api('/api/admin/dashboard');$('content').innerHTML='<div class="grid">'+[['Instances',j.stats.instances],['Connected',j.stats.connected],['Contacts',j.stats.contacts],['Campaigns',j.stats.campaigns],['Messages Sent',j.stats.messagesSent]].map(x=>'<div class="card"><div class="muted">'+x[0]+'</div><div class="metric">'+x[1]+'</div></div>').join('')+'</div><section><h3>Quick actions</h3><div class="row"><a href="/instances"><button>Manage instances</button></a><a href="/contacts"><button>Import contacts</button></a><a href="/campaigns"><button>Create campaign</button></a></div></section>'}
+if(page==='instances'){await loadInstances();$('content').innerHTML='<section><h3>Create instance</h3><div class="row"><input id="instanceName" value="shahzad" placeholder="Instance name"><button class="primary" id="createInstance">Create instance</button></div><p class="muted">Scan the QR code with WhatsApp → Linked devices. QR refreshes every 30 seconds.</p><div id="qrbox"></div></section><section><h3>Instances</h3><div class="tablewrap"><table><thead><tr><th>Name</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.status)+'</td><td class="row"><button data-connect="'+esc(x.name)+'">Connect / QR</button><button data-refresh="'+esc(x.name)+'">Refresh</button><button data-restart="'+esc(x.name)+'">Reconnect</button><button class="danger" data-delete="'+esc(x.name)+'">Delete</button></td></tr>').join('')+'</tbody></table></div></section>';
+$('createInstance').onclick=async()=>{try{const j=await api('/api/admin/instances',{method:'POST',body:JSON.stringify({name:$('instanceName').value||'shahzad'})});say('Instance created.');await showQr($('instanceName').value||'shahzad');await render()}catch(e){say(e.message)}};
+document.querySelectorAll('[data-connect],[data-refresh]').forEach(b=>b.onclick=()=>showQr(b.dataset.connect||b.dataset.refresh));document.querySelectorAll('[data-restart]').forEach(b=>b.onclick=async()=>{try{await api('/api/admin/instances/'+encodeURIComponent(b.dataset.restart)+'/restart',{method:'POST',body:'{}'});say('Reconnect requested.');render()}catch(e){say(e.message)}});document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete instance '+b.dataset.delete+'?'))return;try{await api('/api/admin/instances/'+encodeURIComponent(b.dataset.delete),{method:'DELETE'});render()}catch(e){say(e.message)}})}
+if(page==='contacts'){$('content').innerHTML='<section><h3>Import contacts</h3><p class="muted">CSV/XLSX columns: Name, Phone, Group, Notes, Opted_In. Only explicitly opted-in contacts are eligible for campaigns.</p><div class="row"><input type="file" id="file" accept=".csv,.xlsx,.xls"><button id="preview">Preview file</button><button class="primary" id="saveContacts" disabled>Import contacts</button></div><div id="previewBox"></div></section><section><div class="row"><input id="search" placeholder="Search name or phone"><button id="searchBtn">Search</button></div><div id="contactTable"></div></section>';
+$('preview').onclick=async()=>{const f=$('file').files[0];if(!f)return say('Choose a CSV or XLSX file.');const text=await f.text();const rows=text.split(/\r?\n/).filter(Boolean).map(x=>x.split(',').map(v=>v.trim().replace(/^"|"$/g,'')));const headers=rows.shift().map(x=>x.toLowerCase().replace(/[^a-z]/g,''));contacts=rows.map(row=>Object.fromEntries(headers.map((h,i)=>[{name:'name',phone:'phone',group:'group',groupname:'group',notes:'notes',optedin:'opted_in'}[h]||h,row[i]||'').slice(0,2)).filter(x=>x[0])).filter(x=>x.name&&x.phone);$('previewBox').innerHTML='<p>'+contacts.length+' rows ready. First 10:</p><pre>'+esc(JSON.stringify(contacts.slice(0,10),null,2))+'</pre>';if(contacts.length)$('saveContacts').disabled=false};
+$('saveContacts').onclick=async()=>{try{const j=await api('/api/admin/contacts/import',{method:'POST',body:JSON.stringify({contacts})});say('Imported '+j.inserted+'; duplicates '+j.duplicates+'; invalid '+j.invalid);loadContacts()}catch(e){say(e.message)}};
+$('searchBtn').onclick=loadContacts;loadContacts()}
+if(page==='campaigns'){await loadInstances();const c=await api('/api/admin/contacts');$('content').innerHTML='<section><h3>New campaign</h3><div class="form"><label>Campaign name<input id="campName" value="New campaign"></label><label>Connected instance<select id="campInstance">'+instances.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+' — '+esc(x.status)+'</option>').join('')+'</select></label><label>Contact group (blank = all opted-in contacts)<select id="campGroup"><option value="">All opted-in contacts</option>'+c.groups.map(g=>'<option>'+esc(g)+'</option>').join('')+'</select></label><label>Message<textarea id="campMessage" placeholder="Hello {{name}}, ..."></textarea></label><label>Schedule (optional)<input id="campTime" type="datetime-local"></label><button class="primary" id="sendCampaign">Send now / Schedule</button></div></section><section><h3>Campaign reports</h3><div id="campaignTable"></div></section>';$('sendCampaign').onclick=async()=>{try{const j=await api('/api/admin/campaigns',{method:'POST',body:JSON.stringify({name:$('campName').value,instance:$('campInstance').value,group:$('campGroup').value,message:$('campMessage').value,scheduledAt:$('campTime').value?new Date($('campTime').value).toISOString():null})});say('Campaign '+j.campaign.status+' created.');loadCampaigns()}catch(e){say(e.message)}};loadCampaigns()}}
+catch(e){say(e.message)}}
+async function loadContacts(){try{const j=await api('/api/admin/contacts?search='+encodeURIComponent($('search')?.value||''));$('contactTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Group</th><th>Opt-in</th><th></th></tr></thead><tbody>'+j.contacts.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(c.phone)+'</td><td>'+esc(c.group)+'</td><td>'+ (c.opted_in?'Yes':'No')+'</td><td><button class="danger" data-remove="'+c.id+'">Delete</button></td></tr>').join('')+'</tbody></table></div>';document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=async()=>{await api('/api/admin/contacts/'+b.dataset.remove,{method:'DELETE'});loadContacts()})}catch(e){say(e.message)}}
+async function loadCampaigns(){try{const j=await api('/api/admin/campaigns');$('campaignTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Name</th><th>Status</th><th>Total</th><th>Sent</th><th>Delivered</th><th>Read</th><th>Failed</th><th></th></tr></thead><tbody>'+j.campaigns.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(c.status)+'</td><td>'+c.total+'</td><td>'+c.sent+'</td><td>'+c.delivered+'</td><td>'+c.read+'</td><td>'+c.failed+'</td><td><button data-report="'+c.id+'">Report</button></td></tr>').join('')+'</tbody></table></div>';document.querySelectorAll('[data-report]').forEach(b=>b.onclick=async()=>{const r=await api('/api/admin/campaigns/'+b.dataset.report+'/report');say(JSON.stringify(r.messages,null,2))})}catch(e){say(e.message)}}
+async function showQr(name){try{const j=await api('/api/admin/instances/'+encodeURIComponent(name)+'/connect');const d=j.data||{};const box=$('qrbox');const base=d.base64||d.qrcode?.base64||d.code;if(base&&String(base).startsWith('data:image'))box.innerHTML='<h3>Scan QR — '+esc(name)+'</h3><img class="qr" src="'+base+'">';else box.innerHTML='<h3>QR / pairing response</h3><pre>'+esc(JSON.stringify(d,null,2))+'</pre>';if(window.qrTimer)clearInterval(window.qrTimer);window.qrTimer=setInterval(()=>showQr(name),30000)}catch(e){say(e.message)}}
+if(key)render();else showLogin();
+</script></body></html>`;
