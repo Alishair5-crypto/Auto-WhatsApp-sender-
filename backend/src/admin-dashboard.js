@@ -64,7 +64,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const raw=await response.text(); let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
-    if(!response.ok) throw Object.assign(new Error(data.message||data.error||'Evolution API request failed'),{status:response.status});
+    if(!response.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||data?.errors?.[0]?.message||raw||'Evolution API request failed';throw Object.assign(new Error(String(Array.isArray(detail)?detail.join('; '):detail).slice(0,600)),{status:response.status,provider:data})}
     return data;
   }
   router.get('/api/admin/dashboard',async(_req,res)=>{try{
@@ -108,7 +108,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     res.status(alreadyExists?200:201).json({success:true,data,alreadyExists,webhookConfigured:Boolean(hook)});
   }catch(e){console.error('Instance create failed:',e.message);fail(res,e.status||502,e.message||'Could not create instance')}});
   async function ensureWebhook(name){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']});}
-  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{await ensureWebhook(req.params.name);res.json({success:true,data:await evolution('/instance/connect/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const data=await evolution('/instance/connect/'+encodeURIComponent(req.params.name));let webhookWarning='';try{await ensureWebhook(req.params.name)}catch(e){webhookWarning='QR retrieved, but webhook setup failed: '+e.message}res.json({success:true,data,webhookWarning})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{await ensureWebhook(req.params.name);res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(req.params.name),'PUT',{})})}catch(e){fail(res,e.status||502,e.message)}});
   router.delete('/api/admin/instances/:name',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/delete/'+encodeURIComponent(req.params.name),'DELETE')})}catch(e){fail(res,e.status||502,e.message)}});
