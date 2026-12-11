@@ -5,8 +5,9 @@ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   await pool.query(`create table if not exists wa_contacts(
     id bigserial primary key,name text not null,phone text not null unique,group_name text not null default '',
-    notes text not null default '',opted_in boolean not null default false,created_at timestamptz not null default now()
+    notes text not null default '',opted_in boolean not null default false,opted_out_at timestamptz,created_at timestamptz not null default now()
   );
+  alter table wa_contacts add column if not exists opted_out_at timestamptz;
   create index if not exists wa_contacts_group_idx on wa_contacts(group_name);
   create table if not exists wa_campaigns(
     id bigserial primary key,name text not null,instance_name text not null,group_name text not null default '',
@@ -34,6 +35,17 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
+    if(event.includes('MESSAGES_UPSERT')){
+      const messages=Array.isArray(data)?data:[data];
+      for(const message of messages){
+        const key=message.key||{},payload=message.message||{};
+        if(key.fromMe)continue;
+        const text=String(payload.conversation||payload.extendedTextMessage?.text||payload.imageMessage?.caption||'').trim().toLowerCase();
+        if(!['stop','unsubscribe','cancel','end','quit'].includes(text))continue;
+        const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\\D/g,'');
+        if(phone)await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'\\\\D','','g')=$1",[phone]);
+      }
+    }
     if(event.includes('MESSAGES_UPDATE')){
       const id=data.key?.id||data.id,raw=data.update?.status??data.status;
       const value=typeof raw==='number'?raw:String(raw||'').toUpperCase();
@@ -74,10 +86,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const name=String(req.body?.name||'shahzad').trim();
     if(!/^[A-Za-z0-9_-]{1,64}$/.test(name))return fail(res,400,'Invalid instance name');
     const data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'});
-    const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE']});
+    const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']});
     res.status(201).json({success:true,data,webhookConfigured:Boolean(hook)});
   }catch(e){fail(res,e.status||502,e.message)}});
-  async function ensureWebhook(name){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE']});}
+  async function ensureWebhook(name){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']});}
   router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{await ensureWebhook(req.params.name);res.json({success:true,data:await evolution('/instance/connect/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{await ensureWebhook(req.params.name);res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(req.params.name),'PUT',{})})}catch(e){fail(res,e.status||502,e.message)}});
@@ -126,6 +138,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.opted_in=true and ($1::text='' or c.group_name=$1) and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
     if(!targets.rows.length){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'No opted-in contacts matched this campaign'}]);return}
     for(const contact of targets.rows){
+      const consent=await pool.query('select opted_in from wa_contacts where id=$1',[contact.id]);
+      if(!consent.rows[0]?.opted_in){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Contact opted out before send'}]);continue}
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
       try{
