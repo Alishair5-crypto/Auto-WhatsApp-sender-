@@ -10,7 +10,7 @@ import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} 
 const {Pool}=pg;
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10});
 const app=express(); app.set('trust proxy',1); app.use(helmet());
-app.use(cors({origin:(process.env.ALLOWED_ORIGINS||'https://auto-whatsapp-sender.vercel.app').split(',').map(x=>x.trim()),allowedHeaders:['Content-Type','X-License-Key','X-Device-Id','X-Admin-Key'],methods:['GET','POST','OPTIONS']}));
+app.use(cors({origin:(process.env.ALLOWED_ORIGINS||'https://auto-whatsapp-sender.vercel.app').split(',').map(x=>x.trim()),allowedHeaders:['Content-Type','X-License-Key','X-Device-Id','X-Admin-Key'],methods:['GET','POST','DELETE','OPTIONS']}));
 app.use(express.json({limit:'10mb'})); app.use(rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
 const TZ='Asia/Karachi', LIMIT=Number(process.env.DAILY_LIMIT||500);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
