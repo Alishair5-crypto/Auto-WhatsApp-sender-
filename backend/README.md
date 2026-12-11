@@ -1,36 +1,49 @@
-# Auto WhatsApp Sender API
+# Auto WhatsApp Sender — Railway backend
 
-Node 20+ / Express API intended for Railway. This service owns all privileged Supabase and Evolution API credentials; never expose them in NEXT_PUBLIC_* variables.
+Node 20+ / Express service for the existing Railway deployment. The backend serves the mobile-friendly admin dashboard and proxies all privileged Evolution API operations. Do not expose admin keys or Evolution API credentials in browser code.
 
 ## Required Railway variables
 
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY` (server-side Supabase secret key; legacy service_role key also works)
-- `ADMIN_KEY` (long random secret, not the example UI password)
-- `EVOLUTION_URL` (base URL of your Evolution API service)
-- `EVOLUTION_API_KEY`
-- `ALLOWED_ORIGINS` (comma-separated trusted frontend origins)
-- optional `DAILY_LIMIT=500`, `PORT` supplied by Railway
+- `DATABASE_URL` — PostgreSQL connection string for the existing database.
+- `ADMIN_KEY` — existing long random admin secret. Do not rotate as part of routine deployments.
+- `SETTINGS_ENCRYPTION_KEY` — 32-byte key encoded as 64 hexadecimal characters. Required to encrypt/decrypt the Evolution API key saved in Settings.
+- `PORT` — supplied by Railway.
 
-## Setup
+Optional:
+- `EVOLUTION_URL` and `EVOLUTION_API_KEY` — server-side fallback credentials. The preferred configuration is the encrypted credential saved at `/settings`.
+- `PUBLIC_BASE_URL` or `RAILWAY_PUBLIC_DOMAIN` — public backend host used to register Evolution webhooks.
+- `DAILY_LIMIT` — campaign send cap (defaults to 500).
+- `PGSSLMODE=disable` — only for database environments that explicitly require disabling TLS.
+- `ALLOWED_ORIGINS` — comma-separated browser origins for the separate license-client API.
 
-1. Apply `sql/001_licenses.sql` to a dedicated Supabase project.
-2. Configure the variables above in Railway.
-3. Deploy this folder as the service root directory, with start command `npm start`.
-4. Configure the frontend backend URL to this service's public HTTPS URL.
-5. Add licenses only after the service health check succeeds.
+## Existing dashboard
 
-## Routes
+- `/` — admin dashboard and metrics
+- `/instances` — Evolution instance creation, QR connection, reconnect and delete
+- `/contacts` — CSV/XLSX preview, import, search, delete and opt-out
+- `/campaigns` — text/image campaigns, group or individual opted-in contacts, scheduling and reports
+- `/settings` — encrypted Evolution API URL/key configuration
 
-- `GET /health`
-- `POST /api/login`
-- `POST /api/can-send`
-- `POST /api/sent`
-- `POST /api/admin/licenses`, `POST /api/admin/renew`, `GET /api/admin/licenses`
-- `POST /api/evolution/:action` where action is `instance-create`, `instance-connect`, `instance-status`, `send-text`, or `send-media`
+All `/api/admin/*` routes require the existing `X-Admin-Key` header. The Evolution webhook uses a generated per-installation token and does not expose the Evolution API key.
 
-License keys are stored as SHA-256 hashes. Device binding is browser/device-ID based, not hardware attestation. The successful-send counter must be recorded only after Evolution confirms a send. The UI must call this backend proxy and must not call Evolution directly.
+## Database
 
-## Compliance
+The backend creates/updates its operational tables at startup: `licenses`, `wa_sender_events`, `app_settings`, `wa_contacts`, `wa_campaigns`, and `wa_campaign_messages`. Existing records are retained; schema changes use additive `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements.
 
-Send only to contacts who have explicitly opted in. Honor STOP/opt-out requests before each send. WhatsApp platform policies and provider restrictions apply; a numeric daily cap or delay is not a guarantee against enforcement.
+## Contact and campaign safeguards
+
+- Imported contacts default to not opted in. Set `Opted_In` to true only when documented consent exists.
+- Incoming STOP, UNSUBSCRIBE, CANCEL, END or QUIT messages automatically opt a matching contact out when the Evolution `MESSAGES_UPSERT` webhook is configured.
+- Campaign workers recheck consent immediately before sending.
+- Campaigns require a connected Evolution instance and a non-empty opted-in audience.
+- Public advertising media URLs must use HTTPS.
+- Campaign sends are restricted to 9 AM–6 PM Pakistan time and the configured daily cap.
+- Respect WhatsApp policies, local law, consent, and all opt-out requests.
+
+## Deployment
+
+Railway deploys the existing backend service from this folder using `npm start`. The `/health` endpoint verifies PostgreSQL connectivity. Do not create a replacement service or database for routine feature work.
+
+## Known production verification limits
+
+A successful Railway deployment and database health check do not prove a real WhatsApp device has scanned its QR code, or that WhatsApp has accepted and delivered a message. Those require a live, opted-in test contact and Evolution webhook verification.
