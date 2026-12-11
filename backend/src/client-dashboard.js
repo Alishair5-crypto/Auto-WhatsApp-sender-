@@ -27,7 +27,6 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
-    alter table wa_contacts drop constraint if exists wa_contacts_phone_key;
     create unique index if not exists wa_contacts_client_phone_uq on wa_contacts(client_id,phone) where client_id is not null;
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
     create index if not exists wa_campaigns_client_idx on wa_campaigns(client_id,created_at desc);
@@ -139,7 +138,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     for(const x of rows){const name=String(x?.name||'').trim().slice(0,160),phone=String(x?.phone||'').replace(/\D/g,'').slice(0,20);
       if(!name||phone.length<8||phone.length>15){invalid++;continue}
       const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
-        values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
+        values($1,$2,$3,$4,$5,$6) on conflict do nothing returning id`,
         [req.client.id,name,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true||String(x.opted_in).toLowerCase()==='true'||String(x.opted_in)==='1']);
       if(q.rowCount)inserted++;else duplicates++;
     }
