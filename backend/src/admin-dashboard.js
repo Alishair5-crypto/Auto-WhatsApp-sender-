@@ -1,7 +1,25 @@
 import express from 'express';
 import XLSX from 'xlsx';
 
-export function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
+export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
+  await pool.query(`create table if not exists wa_contacts(
+    id bigserial primary key,name text not null,phone text not null unique,group_name text not null default '',
+    notes text not null default '',opted_in boolean not null default false,created_at timestamptz not null default now()
+  );
+  create index if not exists wa_contacts_group_idx on wa_contacts(group_name);
+  create table if not exists wa_campaigns(
+    id bigserial primary key,name text not null,instance_name text not null,group_name text not null default '',
+    message text not null,status text not null check(status in ('scheduled','queued','sending','completed','failed')),
+    scheduled_at timestamptz not null,started_at timestamptz,completed_at timestamptz,created_at timestamptz not null default now()
+  );
+  create table if not exists wa_campaign_messages(
+    id bigserial primary key,campaign_id bigint not null references wa_campaigns(id) on delete cascade,
+    contact_id bigint references wa_contacts(id) on delete set null,phone text not null,
+    status text not null check(status in ('sent','delivered','failed','read')),provider_id text,
+    details jsonb not null default '{}',created_at timestamptz not null default now()
+  );
+  create index if not exists wa_campaign_messages_campaign_idx on wa_campaign_messages(campaign_id,created_at desc);
+  create index if not exists wa_campaign_messages_provider_idx on wa_campaign_messages(provider_id);`);
   const router=express.Router();
   router.use(admin);
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
