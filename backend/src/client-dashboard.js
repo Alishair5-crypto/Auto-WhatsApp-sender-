@@ -248,7 +248,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
 
   const clientDashboardScript = `  const $=id=>document.getElementById(id);let token=sessionStorage.getItem('wa_client_token')||'',tab='instances',instances=[],contacts=[];
   const cardObserver=new MutationObserver(()=>document.querySelectorAll('#content table').forEach(t=>{const labels=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());t.querySelectorAll('tr').forEach(r=>[...r.querySelectorAll('td')].forEach((d,i)=>d.dataset.label=labels[i]||'Detail'))}));
-  const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(j.error||'Request failed');return j}
   function say(x){$('msg').textContent=x}
   function show(){if($('content'))cardObserver.observe($('content'),{childList:true,subtree:true}); $('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
