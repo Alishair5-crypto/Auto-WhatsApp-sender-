@@ -246,13 +246,13 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     for(const x of q.rows)runClientCampaign(x.id).catch(e=>console.error(e));
   }catch(e){console.error('Client scheduler',e)}},15000);timer.unref();
 
-  const clientDashboardScript = `  const $=id=>document.getElementById(id);let token=sessionStorage.getItem('wa_client_token')||'',tab='instances',instances=[],contacts=[];
+  const clientDashboardScript = `  const $=id=>document.getElementById(id);let token=sessionStorage.getItem('wa_client_token')||'',tab='instances',instances=[],contacts=[],clientInfo=null;
   const cardObserver=new MutationObserver(()=>document.querySelectorAll('#content table').forEach(t=>{const labels=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());t.querySelectorAll('tr').forEach(r=>[...r.querySelectorAll('td')].forEach((d,i)=>d.dataset.label=labels[i]||'Detail'))}));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(j.error||'Request failed');return j}
   function say(x){$('msg').textContent=x}
-  function show(){if($('content'))cardObserver.observe($('content'),{childList:true,subtree:true}); $('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
-  $('loginBtn').onclick=async()=>{try{const j=await api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})});token=j.token;sessionStorage.setItem('wa_client_token',token);show()}catch(e){$('loginError').textContent=e.message}};
+  function show(me){if(me?.client)clientInfo=me.client;if(clientInfo&&$('tenantTitle'))$('tenantTitle').textContent=clientInfo.username+' · '+clientInfo.clientCode;if($('content'))cardObserver.observe($('content'),{childList:true,subtree:true});$('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
+  $('loginBtn').onclick=async()=>{try{const j=await api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})});token=j.token;clientInfo=j.client;sessionStorage.setItem('wa_client_token',token);show()}catch(e){$('loginError').textContent=e.message}};
   $('logout').onclick=async()=>{try{await api('/api/client/logout',{method:'POST'})}catch{}token='';sessionStorage.removeItem('wa_client_token');show()};
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()});
   async function render(){try{
