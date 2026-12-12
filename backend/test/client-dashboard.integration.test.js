@@ -21,7 +21,7 @@ function createPool() {
     { id: 101, client_id: 1, name: 'Tenant One Contact', phone: '923001111111', group_name: 'A', opted_in: true },
     { id: 202, client_id: 2, name: 'Tenant Two Contact', phone: '923002222222', group_name: 'B', opted_in: true }
   ];
-  let nextTemplateId = 1, nextCampaignId = 100;
+  let nextTemplateId = 1, nextCampaignId = 100, nextContactId = 300;
   return {
     sessions, attempts, templates, campaigns, sentMessages, instances, contacts,
     async query(sql, values = []) {
@@ -65,6 +65,16 @@ function createPool() {
       if (q.startsWith('select instance_name from wa_client_instances where id=$1 and client_id=$2')) {
         const row = instances.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
         return { rows: row ? [{ instance_name: row.instance_name }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select phone from wa_contacts where client_id=$1 and phone=any')) {
+        const rows = contacts.filter(x => x.client_id === values[0] && values[1].includes(x.phone)).map(x => ({ phone: x.phone }));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)')) {
+        const exists = contacts.some(x => x.client_id === values[0] && x.phone === values[2]);
+        if (exists) return { rows: [], rowCount: 0 };
+        const row = { id: nextContactId++, client_id: values[0], name: values[1], phone: values[2], group_name: values[3], notes: values[4], opted_in: values[5] };
+        contacts.push(row); return { rows: [{ id: row.id }], rowCount: 1 };
       }
       if (q.startsWith('select id,name,phone,group_name as')) {
         const rows = contacts.filter(x => x.client_id === values[0] && (!values[1] || (x.name + x.phone).toLowerCase().includes(String(values[1]).toLowerCase())));
@@ -215,4 +225,20 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(sent.values[0], 1);
   assert.equal(sent.values[2], 101);
   assert.equal(sent.values[3], '923001111111');
+});
+
+test('same phone is allowed across clients but duplicate within one client returns 409 without another row', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  const phone = '923009999999';
+  const addA = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Shared Number A', phone }) });
+  const addB = await h.request('/api/client/contacts', { method: 'POST', token: b.data.token, body: JSON.stringify({ name: 'Shared Number B', phone }) });
+  assert.equal(addA.status, 201);
+  assert.equal(addB.status, 201);
+  const duplicate = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Duplicate', phone }) });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json()).error, 'This phone already exists for this client');
+  assert.equal(h.pool.contacts.filter(x => x.client_id === 1 && x.phone === phone).length, 1);
+  assert.equal(h.pool.contacts.filter(x => x.client_id === 2 && x.phone === phone).length, 1);
 });
