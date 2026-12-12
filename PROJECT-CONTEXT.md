@@ -20,7 +20,9 @@
 ## Dashboard UX
 - Shared navy/white accessible SaaS design direction, blue primary actions, responsive app navigation.
 - Admin and client navigation includes Dashboard/Instances/Contacts/Campaigns/Templates/Webhooks/Help as applicable.
+- Client dashboard overview includes connection/contacts/campaign metrics and quick actions.
 - Client templates are stored per client and can be selected in campaign composition.
+- Dashboard tables receive search, pagination and mobile labelled-card behavior.
 - QR UI includes loading feedback, refresh timer, status polling and reconnect action.
 - Mobile table rows are converted to labelled cards by a MutationObserver and responsive CSS.
 - Developer credit is present on dashboard, client administration, settings and help views:
@@ -32,7 +34,7 @@
 
 ## Verification
 - `npm run build`: Node syntax checks for server and dashboard modules.
-- `npm test`: 14 passing tests, including runtime client login/lockout, expiry/logout, tenant contact isolation, QR ownership, template isolation, campaign audience isolation and message send worker.
+- `npm test`: 16 passing tests, including runtime client login/lockout, expiry/logout, tenant contact isolation, QR connect/status/reconnect, template isolation, campaign audience isolation and message send worker.
 - `npm audit --audit-level=high`: clean on GitHub Actions after the SheetJS update.
 - Responsive CSS covers mobile (up to 767px), tablet (768–1023px), and desktop (1024px+). Visual browser screenshots at 390/768/1024/1440 have not yet been captured.
 
