@@ -13,9 +13,9 @@ const [client, admin, server, migration] = await Promise.all([
 test('contact phone uniqueness migration is explicit and backup-gated', () => {
   assert.doesNotMatch(client, /drop constraint if exists wa_contacts_phone_key/i, 'startup must not mutate production phone uniqueness');
   assert.match(migration, /ALTER TABLE wa_contacts DROP CONSTRAINT IF EXISTS wa_contacts_phone_key/i);
-  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_client_phone_uq ON wa_contacts\\(client_id, phone\\) WHERE client_id IS NOT NULL/i);
-  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_admin_phone_uq ON wa_contacts\\(phone\\) WHERE client_id IS NULL/i);
-  assert.match(migration, /BEGIN;[\\s\\S]*COMMIT;/i);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_client_phone_uq ON wa_contacts\(client_id, phone\) WHERE client_id IS NOT NULL/i);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_admin_phone_uq ON wa_contacts\(phone\) WHERE client_id IS NULL/i);
+  assert.match(migration, /BEGIN;[\s\S]*COMMIT;/i);
   assert.doesNotMatch(admin.slice(0, 800), /phone text not null unique/i);
 });
 
@@ -60,7 +60,7 @@ test('webhook STOP and delivery updates are scoped by instance tenant', () => {
 test('client and admin roles remain on separate authentication boundaries', () => {
   assert.match(client, /role:'client'/);
   assert.match(client, /adminRouter\.use\('\/api\/admin',admin\)/);
-  assert.match(server, /async function admin\\(/);\n  assert.match(server, /wa_admin_session/);\n  assert.match(server, /httpOnly:true/);\n  assert.doesNotMatch(server, /headers\\['x-admin-key'\\]/i);\n});
+  assert.match(server, /async function admin\(/);\n  assert.match(server, /wa_admin_session/);\n  assert.match(server, /httpOnly:true/);\n  assert.doesNotMatch(server, /headers\\['x-admin-key'\\]/i);\n});
 
 test('QR reconnect/status and template routes exist', () => {
   assert.match(client, /\/api\/client\/instances\/:id\/reconnect/);
