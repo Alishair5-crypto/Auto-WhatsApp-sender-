@@ -63,8 +63,7 @@ test('client and admin roles remain on separate authentication boundaries', () =
   assert.match(server, /async function admin\(/);
   assert.match(server, /wa_admin_session/);
   assert.match(server, /httpOnly:true/);
-  assert.doesNotMatch(server, /headers\\['x-admin-key'\\]/i);
-});
+  assert.doesNotMatch(server, /x-admin-key/i);\n});
 
 test('QR reconnect/status and template routes exist', () => {
   assert.match(client, /\/api\/client\/instances\/:id\/reconnect/);
