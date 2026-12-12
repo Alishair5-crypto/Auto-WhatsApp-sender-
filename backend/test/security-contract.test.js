@@ -85,3 +85,14 @@ test('responsive breakpoint matrix covers the required viewport widths', () => {
   assert.match(admin, /table-tools/);
   assert.match(client, /table-tools/);
 });
+
+test('embedded dashboard browser scripts parse and do not expose Evolution credentials', () => {
+  const adminScript = admin.match(/const adminScript = `([\\s\\S]*?)`;\\nconst adminHtml/)?.[1];
+  const clientScript = client.match(/const clientDashboardScript = `([\\s\\S]*?)`;\\n  const clientHtml/)?.[1];
+  assert.ok(adminScript);
+  assert.ok(clientScript);
+  assert.doesNotThrow(() => new Function(adminScript));
+  assert.doesNotThrow(() => new Function(clientScript));
+  assert.doesNotMatch(adminScript, /EVOLUTION_API_KEY|encryptedKey/);
+  assert.doesNotMatch(clientScript, /EVOLUTION_API_KEY|encryptedKey/);
+});
