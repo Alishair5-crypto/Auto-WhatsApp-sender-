@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-const [client, admin, server] = await Promise.all([
+const [client, admin, server, migration] = await Promise.all([
   read('../src/client-dashboard.js'),
   read('../src/admin-dashboard.js'),
-  read('../src/server.js')
+  read('../src/server.js'),
+  read('../migrations/20261212_client_phone_uniqueness.sql')
 ]);
 
 test('contact phone uniqueness is tenant-scoped, with separate admin namespace', () => {
