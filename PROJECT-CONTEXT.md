@@ -15,7 +15,8 @@
 - Evolution webhook opt-out and delivery updates resolve the instance owner and apply the matching client scope.
 - Client login: persistent failed-attempt counter; five failures lock the username/client-code pair for 15 minutes.
 - Client sessions: 12-hour expiry; only token hashes are stored; logout deletes the token hash.
-- Admin authentication remains the existing `ADMIN_KEY` middleware; client bearer sessions remain a separate role boundary.
+- Admin authentication uses a server-side PostgreSQL session with a hashed random token in an HttpOnly, Secure, SameSite=Strict cookie; the ADMIN_KEY is accepted only at login and is not persisted in browser storage.
+- The contact uniqueness migration is a separate manual SQL file and must not run automatically at startup; execute only after a verified production backup.
 
 ## Dashboard UX
 - Shared navy/white accessible SaaS design direction, blue primary actions, responsive app navigation.
@@ -41,5 +42,5 @@
 ## Deployment and remaining verification
 - Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1.
 - No Railway deployment, production database operation, credential rotation or Evolution API configuration change has been performed.
-- The additive PostgreSQL migration is applied at backend startup on the next approved deployment.
+- The manual phone uniqueness migration is not run automatically. It must be executed only after a verified production backup and explicit approval.
 - Live Railway database migration, real WhatsApp QR scan, actual message delivery and viewport screenshot checks remain deployment/manual verification items.
