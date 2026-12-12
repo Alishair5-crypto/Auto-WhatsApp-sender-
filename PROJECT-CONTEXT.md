@@ -15,11 +15,14 @@
 - Evolution webhook opt-out and delivery updates resolve the instance owner and apply the matching client scope.
 - Client login: persistent failed-attempt counter; five failures lock the username/client-code pair for 15 minutes.
 - Client sessions: 12-hour expiry; only token hashes are stored; logout deletes the token hash.
-- Admin authentication uses a server-side PostgreSQL session with a hashed random token in an HttpOnly, Secure, SameSite=Strict cookie; the ADMIN_KEY is accepted only at login and is not persisted in browser storage.
+- Admin authentication uses a server-side PostgreSQL session with a hashed random token in an HttpOnly, Secure, SameSite=Strict cookie; the ADMIN_KEY is accepted only at login and is not persisted in browser storage or sent in custom headers.
+- Duplicate client contact inserts return HTTP 409 with `This phone already exists for this client`; cross-client phone reuse is supported by the manual partial-index migration.
 - The contact uniqueness migration is a separate manual SQL file and must not run automatically at startup; execute only after a verified production backup.
 
 ## Dashboard UX
-- Shared navy/white accessible SaaS design direction, blue primary actions, responsive app navigation.
+- Shared navy/white accessible SaaS design direction, blue primary actions, responsive app navigation; admin and client use the same light theme and fixed desktop sidebar / mobile bottom navigation.
+- QR status uses green Connected, red Disconnected and amber Connecting states, with Refresh, 30-second timer and Reconnect actions.
+- Form validation renders field-level errors for required/invalid fields; key server validation failures are mapped to the relevant fields. Save/Send/Connect/Refresh actions show disabled spinner states.
 - Admin and client navigation includes Dashboard/Instances/Contacts/Campaigns/Templates/Webhooks/Help as applicable.
 - Client dashboard overview includes connection/contacts/campaign metrics and quick actions.
 - Client templates are stored per client and can be selected in campaign composition.
@@ -35,12 +38,14 @@
 
 ## Verification
 - `npm run build`: Node syntax checks for server and dashboard modules.
-- `npm test`: 16 passing tests, including runtime client login/lockout, expiry/logout, tenant contact isolation, QR connect/status/reconnect, template isolation, campaign audience isolation and message send worker.
+- `npm test`: 21 passing tests, including runtime client login/lockout, expiry/logout, cross-tenant same-phone reuse and same-tenant HTTP 409 duplicate rejection, tenant contact isolation, QR connect/status/reconnect, template isolation, campaign audience isolation and message send worker.
 - `npm audit --audit-level=high`: clean on GitHub Actions after the SheetJS update.
 - Responsive CSS covers mobile (up to 767px), tablet (768–1023px), and desktop (1024px+). Visual browser screenshots at 390/768/1024/1440 have not yet been captured.
 
 ## Deployment and remaining verification
-- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1.
+- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1. Latest verified head at this update: `e72f0220d548198999a53b2c4adf970d82d7d182`.
 - No Railway deployment, production database operation, credential rotation or Evolution API configuration change has been performed.
+- GitHub Actions run #157 (`49004633914`) passed: `npm run build`, 21/21 `npm test`, and `npm audit --audit-level=high` with 0 vulnerabilities.
+- Railway manual backup was requested with label `before-client-phone-uniqueness` but Railway rejected it because manual volume backups require a Pro workspace; no backup was created. The `pg_dump` option has not been run because a safe DATABASE_URL execution environment is not available in this session. Do not run the production migration until the user completes and verifies a local logical dump or enables a Railway backup.
 - The manual phone uniqueness migration is not run automatically. It must be executed only after a verified production backup and explicit approval.
 - Live Railway database migration, real WhatsApp QR scan, actual message delivery and viewport screenshot checks remain deployment/manual verification items.
