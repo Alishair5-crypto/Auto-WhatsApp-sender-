@@ -121,7 +121,7 @@ function createPool() {
 }
 
 async function setup(t) {
-  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, providerCalls = [];
+  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch, providerCalls = [];
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
     providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
@@ -130,7 +130,7 @@ async function setup(t) {
   const { runClientCampaign } = await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const request = (path, options = {}) => fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers } });
+  const request = (path, options = {}) => nativeFetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers } });
   const login = async (username, password, clientCode) => {
     const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
     return { response, data: await response.json() };
