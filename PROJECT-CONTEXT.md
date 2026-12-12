@@ -24,7 +24,7 @@
 - QR UI includes loading feedback, refresh timer, status polling and reconnect action.
 - Mobile table rows are converted to labelled cards by a MutationObserver and responsive CSS.
 - Developer credit is present on dashboard, client administration, settings and help views:
-  `Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093593`.
+  `Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592`.
 
 ## Spreadsheet parser
 - The npm registry's `xlsx@0.18.5` release triggered two high-severity advisories.
