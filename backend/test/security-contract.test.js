@@ -89,9 +89,9 @@ test('responsive breakpoint matrix covers the required viewport widths', () => {
 test('embedded dashboard browser scripts parse and do not expose Evolution credentials', () => {
   const tick = String.fromCharCode(96);
   const adminStartToken = 'const adminScript = ' + tick;
-  const adminEndToken = tick + ';\\nconst adminHtml';
+  const adminEndToken = tick + ';\nconst adminHtml';
   const clientStartToken = 'const clientDashboardScript = ' + tick;
-  const clientEndToken = tick + ';\\n  const clientHtml';
+  const clientEndToken = tick + ';\n  const clientHtml';
   const adminStart = admin.indexOf(adminStartToken) + adminStartToken.length;
   const adminEnd = admin.indexOf(adminEndToken, adminStart);
   const clientStart = client.indexOf(clientStartToken) + clientStartToken.length;
