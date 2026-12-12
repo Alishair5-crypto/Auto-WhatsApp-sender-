@@ -123,7 +123,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
 
   app.post('/api/client/login',async(req,res)=>{try{
     const username=String(req.body?.username||'').trim().toLowerCase(),password=String(req.body?.password||''),code=String(req.body?.clientCode||'').trim().toUpperCase();
-    if(!username||!password||!code)return fail(res,400,'Username, password and client code are required');
+    if(!username||!password||!code||username.length>40||password.length>200||code.length>32)return fail(res,400,'Username, password and client code are required (maximum lengths: 40, 200 and 32 characters)');
     const lock=await pool.query('select locked_until from wa_client_login_attempts where username=$1 and client_code=$2 and locked_until>now()',[username,code]);
     if(lock.rowCount)return res.status(429).json({success:false,error:'Too many failed attempts. Try again in 15 minutes.',lockedUntil:lock.rows[0].locked_until});
     const q=await pool.query('select * from wa_clients where username=$1 and client_code=$2',[username,code]),c=q.rows[0];
