@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+const [client, admin, server] = await Promise.all([
+  read('../src/client-dashboard.js'),
+  read('../src/admin-dashboard.js'),
+  read('../src/server.js')
+]);
+
+test('contact phone uniqueness is tenant-scoped, with separate admin namespace', () => {
+  assert.match(client, /drop constraint if exists wa_contacts_phone_key/i);
+  assert.match(client, /unique index if not exists wa_contacts_client_phone_uq on wa_contacts\(client_id,phone\) where client_id is not null/i);
+  assert.match(client, /unique index if not exists wa_contacts_admin_phone_uq on wa_contacts\(phone\) where client_id is null/i);
+  assert.doesNotMatch(admin.slice(0, 800), /phone text not null unique/i);
+});
+
+test('client login locks after five failures and clears attempts on success', () => {
+  assert.match(client, /failed_attempts/);
+  assert.match(client, />=5 then now\(\)\+interval '15 minutes'/i);
+  assert.match(client, /Five failed attempts\. Account locked for 15 minutes/i);
+  assert.match(client, /delete from wa_client_login_attempts where username=\$1 and client_code=\$2/i);
+});
+
+test('client sessions enforce expiry and logout invalidates token hash', () => {
+  assert.match(client, /s\.token_hash=\$1 and s\.expires_at>now\(\)/i);
+  assert.match(client, /now\(\)\+interval \\'12 hours\\'/i);
+  assert.match(client, /delete from wa_client_sessions where token_hash=\$1/i);
+});
+
+test('client contacts, campaigns, reports, instances and templates are tenant-scoped', () => {
+  assert.match(client, /where client_id=\$1 and \(\$2=''/i);
+  assert.match(client, /where id=\$1 and client_id=\$2/i);
+  assert.match(client, /where c\.id=\$1 and c\.client_id=\$2 and m\.client_id=\$2/i);
+  assert.match(client, /wa_client_templates where client_id=\$1/i);
+  assert.match(client, /delete from wa_client_templates where id=\$1 and client_id=\$2/i);
+});
+
+test('client campaign worker cannot select another tenant contacts or campaigns', () => {
+  assert.match(client, /where id=\$1 and client_id is not null and status in \('queued','scheduled'\)/i);
+  assert.match(client, /from wa_contacts where client_id=\$1 and opted_in=true/i);
+  assert.match(client, /where id=\$1 and client_id=\$2 and opted_in=true/i);
+});
+
+test('admin campaign worker is restricted to admin-owned (NULL tenant) records', () => {
+  assert.match(admin, /where id=\$1 and client_id is null and status in \('scheduled','queued'\)/i);
+  assert.match(admin, /from wa_contacts c where c\.client_id is null and c\.opted_in=true/i);
+  assert.match(admin, /where c\.client_id is null group by c\.id/i);
+});
+
+test('webhook STOP and delivery updates are scoped by instance tenant', () => {
+  assert.match(admin, /client_id is not distinct from \$2/i);
+  assert.match(admin, /provider_id=\$3 and client_id is not distinct from \$4/i);
+});
+
+test('client and admin roles remain on separate authentication boundaries', () => {
+  assert.match(client, /role:'client'/);
+  assert.match(client, /adminRouter\.use\('\/api\/admin',admin\)/);
+  assert.match(server, /function admin\(/);
+});
+
+test('QR reconnect/status and template routes exist', () => {
+  assert.match(client, /\/api\/client\/instances\/:id\/reconnect/);
+  assert.match(client, /\/api\/client\/instances\/:id\/status/);
+  assert.match(client, /\/api\/client\/templates/);
+});
+
+test('developer credit and responsive layouts are present in both dashboards', () => {
+  assert.match(admin, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
+  assert.match(client, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
+  assert.match(admin, /@media\(max-width:767px\)/);
+  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+  assert.match(client, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+});
