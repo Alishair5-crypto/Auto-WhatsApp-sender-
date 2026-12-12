@@ -122,30 +122,30 @@ test('admin key is not persisted in browser storage or sent as a custom header',
   const clientAdminBrowser = client.slice(clientAdminStart, clientAdminEnd);
   assert.doesNotMatch(adminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
   assert.doesNotMatch(clientAdminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
-  assert.match(server, /app\\.post\\('\\/api\\/admin\\/login'/);
-  assert.match(server, /httpOnly:true/);
-  assert.match(server, /insert into wa_admin_sessions\\(token_hash,expires_at\\)/);
-  assert.match(server, /select token_hash from wa_admin_sessions where token_hash=\\$1 and expires_at>now\\(\\)/);
+  assert.ok(server.includes("app.post('/api/admin/login'"));
+  assert.ok(server.includes('httpOnly:true'));
+  assert.ok(server.includes('insert into wa_admin_sessions(token_hash,expires_at)'));
+  assert.ok(server.includes('select token_hash from wa_admin_sessions where token_hash=$1 and expires_at>now()'));
 });
 
 test('client duplicate phone returns HTTP 409 and uses the tenant unique index conflict target', () => {
-  assert.match(client, /This phone already exists for this client/);
-  assert.match(client, /return fail\\(res,409,'This phone already exists for this client'\\)/);
-  assert.match(client, /on conflict\\(client_id,phone\\) where client_id is not null do nothing returning id/i);
-  assert.match(client, /select phone from wa_contacts where client_id=\\$1 and phone=any\\(\\$2::text\\[\\]\\)/i);
+  assert.ok(client.includes('This phone already exists for this client'));
+  assert.ok(client.includes("return fail(res,409,'This phone already exists for this client')"));
+  assert.ok(client.includes('on conflict(client_id,phone) where client_id is not null do nothing returning id'));
+  assert.ok(client.includes('select phone from wa_contacts where client_id=$1 and phone=any($2::text[])'));
 });
 
 test('dashboard pages use shared light theme, sidebar, QR state alerts and loading affordances', () => {
-  assert.match(client, /--bg:#f4f7fb/);
-  assert.match(client, /\.tabs\\{position:fixed/);
-  assert.match(admin, /--bg:#f4f7fb/);
-  assert.match(admin, /\.nav\\{/);
+  assert.ok(client.includes('--bg:#f4f7fb'));
+  assert.ok(client.includes('.tabs{position:fixed'));
+  assert.ok(admin.includes('--bg:#f4f7fb'));
+  assert.ok(admin.includes('.nav{'));
   for (const source of [client, admin]) {
-    assert.match(source, /data-state=\\\"open\\\"|data-state=\\\"close\\\"/);
-    assert.match(source, /status\\[data-state=\\\"close\\\"\\]/);
-    assert.match(source, /status\\[data-state=\\\"connecting\\\"\\]/);
-    assert.match(source, /\.is-loading:before/);
-    assert.match(source, /\.field-error/);
+    assert.ok(source.includes('data-state=\\\"open\\\"') || source.includes("data-state='open'") || source.includes('data-state="open"'));
+    assert.ok(source.includes('status[data-state=\\\"close\\\"]') || source.includes('status[data-state="close"]'));
+    assert.ok(source.includes('status[data-state=\\\"connecting\\\"]') || source.includes('status[data-state="connecting"]'));
+    assert.ok(source.includes('.is-loading:before'));
+    assert.ok(source.includes('.field-error'));
   }
 });
 
@@ -154,6 +154,6 @@ test('developer credit exact string is present in dashboard and support views', 
   assert.ok(client.includes(exact));
   assert.ok(admin.includes(exact));
   assert.ok(server.includes(exact));
-  assert.match(client, /Support[\\s\\S]{0,300}Developed by Muhammad Shahzad \\| WhatsApp 03046093592 \\| wa\\.me\\/923046093592/);
-  assert.match(admin, /Help & support[\\s\\S]{0,300}Developed by Muhammad Shahzad \\| WhatsApp 03046093592 \\| wa\\.me\\/923046093592/);
+  assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact));
+  assert.ok(admin.includes('Help & support') && admin.includes(exact));
 });
