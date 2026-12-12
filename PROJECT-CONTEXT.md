@@ -1,0 +1,43 @@
+# Slim Smart Auto WhatsApp Sender — Project Context
+
+## Existing architecture (preserved)
+- Node.js 20+, Express 5, PostgreSQL.
+- Existing Railway backend service and existing PostgreSQL database.
+- Evolution API remains server-side only; the API URL/key are read from server settings and decrypted server-side.
+- Separate administrator and client dashboards.
+- Client tenant ownership is represented by the existing `client_id` columns. Do not introduce a parallel `tenant_id` field.
+
+## Security and data ownership
+- Client contacts: unique index on `(client_id, phone)` where `client_id IS NOT NULL`.
+- Global administrator contacts: separate unique index on `phone` where `client_id IS NULL`.
+- Client routes, campaign workers, templates, instance access and reports are scoped by `client_id`.
+- Global admin campaign processing is restricted to records where `client_id IS NULL`.
+- Evolution webhook opt-out and delivery updates resolve the instance owner and apply the matching client scope.
+- Client login: persistent failed-attempt counter; five failures lock the username/client-code pair for 15 minutes.
+- Client sessions: 12-hour expiry; only token hashes are stored; logout deletes the token hash.
+- Admin authentication remains the existing `ADMIN_KEY` middleware; client bearer sessions remain a separate role boundary.
+
+## Dashboard UX
+- Shared navy/white accessible SaaS design direction, blue primary actions, responsive app navigation.
+- Admin and client navigation includes Dashboard/Instances/Contacts/Campaigns/Templates/Webhooks/Help as applicable.
+- Client templates are stored per client and can be selected in campaign composition.
+- QR UI includes loading feedback, refresh timer, status polling and reconnect action.
+- Mobile table rows are converted to labelled cards by a MutationObserver and responsive CSS.
+- Developer credit is present on dashboard, client administration, settings and help views:
+  `Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093593`.
+
+## Spreadsheet parser
+- The npm registry's `xlsx@0.18.5` release triggered two high-severity advisories.
+- The project now uses the patched SheetJS 0.20.3 package tarball from the official SheetJS CDN; import call sites retain the same `XLSX.read` API.
+
+## Verification
+- `npm run build`: Node syntax checks for server and dashboard modules.
+- `npm test`: 14 passing tests, including runtime client login/lockout, expiry/logout, tenant contact isolation, QR ownership, template isolation, campaign audience isolation and message send worker.
+- `npm audit --audit-level=high`: clean on GitHub Actions after the SheetJS update.
+- Responsive CSS covers mobile (up to 767px), tablet (768–1023px), and desktop (1024px+). Visual browser screenshots at 390/768/1024/1440 have not yet been captured.
+
+## Deployment and remaining verification
+- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1.
+- No Railway deployment, production database operation, credential rotation or Evolution API configuration change has been performed.
+- The additive PostgreSQL migration is applied at backend startup on the next approved deployment.
+- Live Railway database migration, real WhatsApp QR scan, actual message delivery and viewport screenshot checks remain deployment/manual verification items.
