@@ -103,11 +103,11 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
   .wrap{max-width:none;margin-left:244px;padding:28px 32px}
   .wrap:before{content:'SLIM SMART';position:fixed;left:24px;top:24px;font-size:14px;font-weight:800;letter-spacing:.12em;color:var(--navy)}
   .tabs{position:fixed;z-index:5;left:0;top:64px;bottom:0;width:220px;margin:0;padding:18px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;background:#fff;border-right:1px solid var(--border)}
-  .tabs button{width:100%;min-height:46px;text-align:left;justify-content:flex-start;background:transparent;color:#334155;border:0;border-radius:9px;font:600 14px inherit}
+  .tabs button{width:100%;min-height:46px;text-align:left;justify-content:flex-start;background:transparent;color:#334155;border:0;border-radius:9px;font:inherit;font-size:14px;font-weight:600}
   .tabs button.active,.tabs button:hover{background:#e0f2fe;color:#075985}
   .card,section{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px #0f172a0a}
   input,textarea,select{background:#fff;color:var(--text);border:1px solid #cbd5e1;border-radius:9px;min-height:44px;font:inherit}
-  button{min-height:44px;background:#f1f5f9;color:var(--navy);border:1px solid #cbd5e1;border-radius:9px;font:600 14px inherit;transition:background .18s,border-color .18s}
+  button{min-height:44px;background:#f1f5f9;color:var(--navy);border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:14px;font-weight:600;transition:background .18s,border-color .18s}
   button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.metric{font-size:26px;font-weight:800}.muted{color:var(--muted)}.connection-badge{display:inline-flex;padding:5px 9px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:700}.connection-badge[data-state="connected"]{background:#dcfce7;color:#166534}.qr-panel{max-width:440px;margin:18px auto;padding:20px;border:1px solid var(--border);border-radius:14px;background:#fff;text-align:center}.qr{width:min(100%,300px);max-width:300px;aspect-ratio:1;object-fit:contain}.qr-error{padding:28px;color:#b91c1c;background:#fef2f2;border-radius:10px}.template-row{padding:14px 0;border-bottom:1px solid var(--border)}
   #msg{padding:10px 12px;border-radius:8px;color:#92400e;background:#fffbeb}
