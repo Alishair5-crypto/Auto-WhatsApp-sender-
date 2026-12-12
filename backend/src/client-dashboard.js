@@ -27,11 +27,19 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_contacts drop constraint if exists wa_contacts_phone_key;
     create unique index if not exists wa_contacts_client_phone_uq on wa_contacts(client_id,phone) where client_id is not null;
+    create unique index if not exists wa_contacts_admin_phone_uq on wa_contacts(phone) where client_id is null;
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
     create index if not exists wa_campaigns_client_idx on wa_campaigns(client_id,created_at desc);
     create index if not exists wa_client_instances_owner_idx on wa_client_instances(client_id);
     create index if not exists wa_client_sessions_expiry_idx on wa_client_sessions(expires_at);
+    create table if not exists wa_client_login_attempts(
+      username text not null, client_code text not null, failed_attempts integer not null default 0,
+      locked_until timestamptz, updated_at timestamptz not null default now(),
+      primary key(username,client_code)
+    );
+    create index if not exists wa_client_login_attempts_locked_idx on wa_client_login_attempts(locked_until);
   `);
 
   async function evolution(path,method='GET',body) {
@@ -53,7 +61,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
         from wa_client_sessions s join wa_clients c on c.id=s.client_id
         where s.token_hash=$1 and s.expires_at>now()`,[hash(token)]);
       if(!q.rowCount||!q.rows[0].enabled)return fail(res,401,'Client session expired or disabled');
-      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code};next();
+      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code,role:'client'};next();
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
@@ -96,8 +104,22 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
 
   app.post('/api/client/login',async(req,res)=>{try{
     const username=String(req.body?.username||'').trim().toLowerCase(),password=String(req.body?.password||''),code=String(req.body?.clientCode||'').trim().toUpperCase();
+    if(!username||!password||!code)return fail(res,400,'Username, password and client code are required');
+    const lock=await pool.query('select locked_until from wa_client_login_attempts where username=$1 and client_code=$2 and locked_until>now()',[username,code]);
+    if(lock.rowCount)return res.status(429).json({success:false,error:'Too many failed attempts. Try again in 15 minutes.',lockedUntil:lock.rows[0].locked_until});
     const q=await pool.query('select * from wa_clients where username=$1 and client_code=$2',[username,code]),c=q.rows[0];
-    if(!c||!c.enabled||!safeEq(passHash(password,c.password_salt),c.password_hash))return fail(res,401,'Invalid client credentials or account disabled');
+    if(!c||!c.enabled||!safeEq(passHash(password,c.password_salt),c.password_hash)){
+      const attempt=await pool.query(`insert into wa_client_login_attempts(username,client_code,failed_attempts,locked_until,updated_at)
+        values($1,$2,1,null,now())
+        on conflict(username,client_code) do update set
+          failed_attempts=case when wa_client_login_attempts.locked_until is not null and wa_client_login_attempts.locked_until<=now() then 1 else wa_client_login_attempts.failed_attempts+1 end,
+          locked_until=case when (case when wa_client_login_attempts.locked_until is not null and wa_client_login_attempts.locked_until<=now() then 1 else wa_client_login_attempts.failed_attempts+1 end)>=5 then now()+interval '15 minutes' else null end,
+          updated_at=now()
+        returning failed_attempts,locked_until`,[username,code]);
+      if(Number(attempt.rows[0]?.failed_attempts)>=5)return res.status(429).json({success:false,error:'Five failed attempts. Account locked for 15 minutes.',lockedUntil:attempt.rows[0].locked_until});
+      return fail(res,401,'Invalid client credentials or account disabled');
+    }
+    await pool.query('delete from wa_client_login_attempts where username=$1 and client_code=$2',[username,code]);
     const token=randomBytes(32).toString('base64url');
     await pool.query('insert into wa_client_sessions(token_hash,client_id,expires_at) values($1,$2,now()+interval \'12 hours\')',[hash(token),c.id]);
     res.json({success:true,token,client:{username:c.username,clientCode:c.client_code},expiresIn:43200});
