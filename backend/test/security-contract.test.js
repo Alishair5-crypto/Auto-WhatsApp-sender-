@@ -87,10 +87,19 @@ test('responsive breakpoint matrix covers the required viewport widths', () => {
 });
 
 test('embedded dashboard browser scripts parse and do not expose Evolution credentials', () => {
-  const adminScript = admin.match(/const adminScript = `([\\s\\S]*?)`;\\nconst adminHtml/)?.[1];
-  const clientScript = client.match(/const clientDashboardScript = `([\\s\\S]*?)`;\\n  const clientHtml/)?.[1];
-  assert.ok(adminScript);
-  assert.ok(clientScript);
+  const tick = String.fromCharCode(96);
+  const adminStartToken = 'const adminScript = ' + tick;
+  const adminEndToken = tick + ';\\nconst adminHtml';
+  const clientStartToken = 'const clientDashboardScript = ' + tick;
+  const clientEndToken = tick + ';\\n  const clientHtml';
+  const adminStart = admin.indexOf(adminStartToken) + adminStartToken.length;
+  const adminEnd = admin.indexOf(adminEndToken, adminStart);
+  const clientStart = client.indexOf(clientStartToken) + clientStartToken.length;
+  const clientEnd = client.indexOf(clientEndToken, clientStart);
+  const adminScript = admin.slice(adminStart, adminEnd);
+  const clientScript = client.slice(clientStart, clientEnd);
+  assert.ok(adminStart >= adminStartToken.length && adminEnd > adminStart);
+  assert.ok(clientStart >= clientStartToken.length && clientEnd > clientStart);
   assert.doesNotThrow(() => new Function(adminScript));
   assert.doesNotThrow(() => new Function(clientScript));
   assert.doesNotMatch(adminScript, /EVOLUTION_API_KEY|encryptedKey/);
