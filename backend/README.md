@@ -30,6 +30,10 @@ All `/api/admin/*` routes require the existing `X-Admin-Key` header. The Evoluti
 
 The backend creates/updates its operational tables at startup: `licenses`, `wa_sender_events`, `app_settings`, `wa_contacts`, `wa_campaigns`, and `wa_campaign_messages`. Existing records are retained; schema changes use additive `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements.
 
+## Spreadsheet parser security
+
+Spreadsheet imports use the patched SheetJS 0.20.3 distribution from the official SheetJS CDN; the stale npm registry release `xlsx@0.18.5` is affected by high-severity advisories.
+
 ## Contact and campaign safeguards
 
 - Imported contacts default to not opted in. Set `Opted_In` to true only when documented consent exists.
