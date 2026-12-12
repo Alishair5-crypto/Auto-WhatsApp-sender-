@@ -78,10 +78,10 @@ test('developer credit and responsive layouts are present in both dashboards', (
 test('responsive breakpoint matrix covers the required viewport widths', () => {
   const layout = (width) => width <= 767 ? 'mobile' : width <= 1023 ? 'tablet' : 'desktop';
   assert.deepEqual([390, 768, 1024, 1440].map(layout), ['mobile', 'tablet', 'desktop', 'desktop']);
-  assert.match(admin, /@media\\(max-width:767px\\)/);
-  assert.match(admin, /@media\\(min-width:768px\\) and \\(max-width:1023px\\)/);
-  assert.match(client, /@media\\(max-width:767px\\)/);
-  assert.match(client, /@media\\(min-width:768px\\) and \\(max-width:1023px\\)/);
+  assert.match(admin, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(min-width:768px\\) and \\(max-width:1023px\)/);
+  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(client, /@media\(min-width:768px\\) and \\(max-width:1023px\)/);
   assert.match(admin, /table-tools/);
   assert.match(client, /table-tools/);
 });
