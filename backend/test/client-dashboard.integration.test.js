@@ -121,7 +121,7 @@ function createPool() {
 }
 
 async function setup(t) {
-  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch, providerCalls = [];
+  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis), providerCalls = [];
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
     providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
