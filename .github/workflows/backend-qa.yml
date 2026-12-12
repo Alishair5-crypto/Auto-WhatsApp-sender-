@@ -20,4 +20,13 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts
       - run: npm test
+      - name: Capture npm audit report
+        if: always()
+        run: npm audit --json > npm-audit-report.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-report
+          path: backend/npm-audit-report.json
+          if-no-files-found: warn
       - run: npm audit --audit-level=high
