@@ -117,7 +117,7 @@ test('admin key is not persisted in browser storage or sent as a custom header',
   const adminStart = admin.indexOf('const adminScript = ' + tick);
   const adminEnd = admin.indexOf(tick + ';\\nconst adminHtml', adminStart);
   const clientAdminStart = client.indexOf('const adminClientsScript = ' + tick);
-  const clientAdminEnd = client.indexOf(tick + ';\\n  const adminClientsPage', clientAdminStart);
+  const clientAdminEnd = client.indexOf('const adminClientsPage=', clientAdminStart);
   const adminBrowser = admin.slice(adminStart, adminEnd);
   const clientAdminBrowser = client.slice(clientAdminStart, clientAdminEnd);
   assert.doesNotMatch(adminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
