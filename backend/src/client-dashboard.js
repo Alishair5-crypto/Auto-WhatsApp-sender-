@@ -245,7 +245,6 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     const q=await pool.query("select id from wa_campaigns where client_id is not null and status in ('scheduled','queued') and scheduled_at<=now() order by scheduled_at limit 5");
     for(const x of q.rows)runClientCampaign(x.id).catch(e=>console.error(e));
   }catch(e){console.error('Client scheduler',e)}},15000);timer.unref();
-  return {runClientCampaign};
 
   const clientDashboardScript = `  const $=id=>document.getElementById(id);let token=sessionStorage.getItem('wa_client_token')||'',tab='instances',instances=[],contacts=[],clientInfo=null;
   const cardObserver=new MutationObserver(()=>document.querySelectorAll('#content table').forEach(t=>{const labels=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());t.querySelectorAll('tr').forEach(r=>[...r.querySelectorAll('td')].forEach((d,i)=>d.dataset.label=labels[i]||'Detail'))}));
@@ -287,4 +286,5 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
   const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
   app.get('/client',clientPage);app.get('/client/',clientPage);
   app.get('/client-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(clientDashboardScript));
+  return {runClientCampaign};
 }
