@@ -111,3 +111,49 @@ test('embedded dashboard browser scripts parse and do not expose Evolution crede
   assert.doesNotMatch(adminScript, /EVOLUTION_API_KEY|encryptedKey/);
   assert.doesNotMatch(clientScript, /EVOLUTION_API_KEY|encryptedKey/);
 });
+
+test('admin key is not persisted in browser storage or sent as a custom header', () => {
+  const tick = String.fromCharCode(96);
+  const adminStart = admin.indexOf('const adminScript = ' + tick);
+  const adminEnd = admin.indexOf(tick + ';\\nconst adminHtml', adminStart);
+  const clientAdminStart = client.indexOf('const adminClientsScript = ' + tick);
+  const clientAdminEnd = client.indexOf(tick + ';\\n  const adminClientsPage', clientAdminStart);
+  const adminBrowser = admin.slice(adminStart, adminEnd);
+  const clientAdminBrowser = client.slice(clientAdminStart, clientAdminEnd);
+  assert.doesNotMatch(adminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
+  assert.doesNotMatch(clientAdminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
+  assert.match(server, /app\\.post\\('\\/api\\/admin\\/login'/);
+  assert.match(server, /httpOnly:true/);
+  assert.match(server, /insert into wa_admin_sessions\\(token_hash,expires_at\\)/);
+  assert.match(server, /select token_hash from wa_admin_sessions where token_hash=\\$1 and expires_at>now\\(\\)/);
+});
+
+test('client duplicate phone returns HTTP 409 and uses the tenant unique index conflict target', () => {
+  assert.match(client, /This phone already exists for this client/);
+  assert.match(client, /return fail\\(res,409,'This phone already exists for this client'\\)/);
+  assert.match(client, /on conflict\\(client_id,phone\\) where client_id is not null do nothing returning id/i);
+  assert.match(client, /select phone from wa_contacts where client_id=\\$1 and phone=any\\(\\$2::text\\[\\]\\)/i);
+});
+
+test('dashboard pages use shared light theme, sidebar, QR state alerts and loading affordances', () => {
+  assert.match(client, /--bg:#f4f7fb/);
+  assert.match(client, /\.tabs\\{position:fixed/);
+  assert.match(admin, /--bg:#f4f7fb/);
+  assert.match(admin, /\.nav\\{/);
+  for (const source of [client, admin]) {
+    assert.match(source, /data-state=\\\"open\\\"|data-state=\\\"close\\\"/);
+    assert.match(source, /status\\[data-state=\\\"close\\\"\\]/);
+    assert.match(source, /status\\[data-state=\\\"connecting\\\"\\]/);
+    assert.match(source, /\.is-loading:before/);
+    assert.match(source, /\.field-error/);
+  }
+});
+
+test('developer credit exact string is present in dashboard and support views', () => {
+  const exact = 'Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592';
+  assert.ok(client.includes(exact));
+  assert.ok(admin.includes(exact));
+  assert.ok(server.includes(exact));
+  assert.match(client, /Support[\\s\\S]{0,300}Developed by Muhammad Shahzad \\| WhatsApp 03046093592 \\| wa\\.me\\/923046093592/);
+  assert.match(admin, /Help & support[\\s\\S]{0,300}Developed by Muhammad Shahzad \\| WhatsApp 03046093592 \\| wa\\.me\\/923046093592/);
+});
