@@ -155,7 +155,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const daily=await pool.query("select count(*)::int total from wa_campaign_messages where client_id is null and status in ('sent','delivered','read') and created_at >= date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'");
     let remaining=Math.max(0,500-daily.rows[0].total);
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.client_id is null and c.opted_in=true and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
-    if(!targets.rows.length){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'No opted-in contacts matched this campaign'}]);return}
+    if(!targets.rows.length){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and client_id is null",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'No opted-in contacts matched this campaign'}]);return}
     for(const contact of targets.rows){
       const consent=await pool.query('select opted_in from wa_contacts where id=$1 and client_id is null',[contact.id]);
       if(!consent.rows[0]?.opted_in){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Contact opted out before send'}]);continue}
