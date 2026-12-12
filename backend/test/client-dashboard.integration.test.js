@@ -184,6 +184,12 @@ test('contacts and QR instance access are isolated between tenants', async t => 
   assert.equal(allowedQr.status, 200);
   assert.equal(h.providerCalls.length, 1);
   assert.match(h.providerCalls[0].url, /tenant1_main/);
+  const status = await h.request('/api/client/instances/11/status', { token: a.data.token });
+  assert.equal(status.status, 200);
+  const reconnect = await h.request('/api/client/instances/11/reconnect', { method: 'POST', token: a.data.token, body: '{}' });
+  assert.equal(reconnect.status, 200);
+  assert.equal(h.providerCalls.length, 3);
+  assert.equal(h.providerCalls[2].method, 'PUT');
 });
 
 test('templates and campaigns remain tenant-scoped; campaign worker sends only the owning tenant audience', async t => {
