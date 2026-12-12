@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createHash, scryptSync } from 'node:crypto';
+import { registerClientDashboard } from '../src/client-dashboard.js';
+
+const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
+const salt = 'integration-test-salt';
+const clients = [
+  { id: 1, username: 'tenantone', client_code: 'TENANT-01', password_salt: salt, password_hash: scryptSync('CorrectPass123!', salt, 64).toString('hex'), enabled: true },
+  { id: 2, username: 'tenanttwo', client_code: 'TENANT-02', password_salt: salt, password_hash: scryptSync('CorrectPass456!', salt, 64).toString('hex'), enabled: true }
+];
+
+function createPool() {
+  const sessions = new Map(), attempts = new Map(), templates = [], campaigns = [], sentMessages = [];
+  const instances = [
+    { id: 11, client_id: 1, instance_name: 'tenant1_main' },
+    { id: 22, client_id: 2, instance_name: 'tenant2_main' }
+  ];
+  const contacts = [
+    { id: 101, client_id: 1, name: 'Tenant One Contact', phone: '923001111111', group_name: 'A', opted_in: true },
+    { id: 202, client_id: 2, name: 'Tenant Two Contact', phone: '923002222222', group_name: 'B', opted_in: true }
+  ];
+  let nextTemplateId = 1, nextCampaignId = 100;
+  return {
+    sessions, attempts, templates, campaigns, sentMessages, instances, contacts,
+    async query(sql, values = []) {
+      const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
+      if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
+      if (q.startsWith('select locked_until from wa_client_login_attempts')) {
+        const a = attempts.get(values[0] + '|' + values[1]);
+        return a?.lockedUntil > Date.now() ? { rows: [{ locked_until: new Date(a.lockedUntil) }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      }
+      if (q.startsWith('select * from wa_clients')) {
+        const c = clients.find(x => x.username === values[0] && x.client_code === values[1]);
+        return { rows: c ? [c] : [], rowCount: c ? 1 : 0 };
+      }
+      if (q.startsWith('insert into wa_client_login_attempts')) {
+        const key = values[0] + '|' + values[1], prior = attempts.get(key);
+        const failedAttempts = prior?.lockedUntil && prior.lockedUntil <= Date.now() ? 1 : (prior?.failedAttempts || 0) + 1;
+        const lockedUntil = failedAttempts >= 5 ? Date.now() + 15 * 60 * 1000 : null;
+        attempts.set(key, { failedAttempts, lockedUntil });
+        return { rows: [{ failed_attempts: failedAttempts, locked_until: lockedUntil ? new Date(lockedUntil) : null }], rowCount: 1 };
+      }
+      if (q.startsWith('delete from wa_client_login_attempts')) {
+        attempts.delete(values[0] + '|' + values[1]); return { rows: [], rowCount: 1 };
+      }
+      if (q.startsWith('insert into wa_client_sessions')) {
+        sessions.set(values[0], { client_id: values[1], expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
+        return { rows: [], rowCount: 1 };
+      }
+      if (q.startsWith('select s.client_id,c.username,c.client_code,c.enabled from wa_client_sessions')) {
+        const session = sessions.get(values[0]), c = clients.find(x => x.id === session?.client_id);
+        return session && session.expiresAt > Date.now() && c?.enabled
+          ? { rows: [{ client_id: c.id, username: c.username, client_code: c.client_code, enabled: c.enabled }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (q.startsWith('delete from wa_client_sessions')) {
+        sessions.delete(values[0]); return { rows: [], rowCount: 1 };
+      }
+      if (q.startsWith('select id,instance_name from wa_client_instances where client_id=$1')) {
+        const rows = instances.filter(x => x.client_id === values[0]);
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select instance_name from wa_client_instances where id=$1 and client_id=$2')) {
+        const row = instances.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
+        return { rows: row ? [{ instance_name: row.instance_name }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select id,name,phone,group_name as')) {
+        const rows = contacts.filter(x => x.client_id === values[0] && (!values[1] || (x.name + x.phone).toLowerCase().includes(String(values[1]).toLowerCase())));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('insert into wa_client_templates')) {
+        let row = templates.find(x => x.client_id === values[0] && x.name === values[1]);
+        if (row) row.body = values[2];
+        else { row = { id: nextTemplateId++, client_id: values[0], name: values[1], body: values[2] }; templates.push(row); }
+        return { rows: [row], rowCount: 1 };
+      }
+      if (q.startsWith('select id,name,body,created_at,updated_at from wa_client_templates')) {
+        const rows = templates.filter(x => x.client_id === values[0]);
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('delete from wa_client_templates')) {
+        const index = templates.findIndex(x => x.id === Number(values[0]) && x.client_id === values[1]);
+        if (index < 0) return { rows: [], rowCount: 0 };
+        const [row] = templates.splice(index, 1); return { rows: [row], rowCount: 1 };
+      }
+      if (q.startsWith('select id from wa_contacts where client_id=$1 and id=any')) {
+        const ids = values[1].map(Number), rows = contacts.filter(x => x.client_id === values[0] && x.opted_in && ids.includes(x.id)).map(x => ({ id: x.id }));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('insert into wa_campaigns(client_id')) {
+        const row = { id: nextCampaignId++, client_id: values[0], name: values[1], instance_name: values[2], message: values[3], contact_ids: values[4], status: values[5], scheduled_at: values[6] };
+        campaigns.push(row); return { rows: [row], rowCount: 1 };
+      }
+      if (q.startsWith("update wa_campaigns set status='sending'")) {
+        const row = campaigns.find(x => x.id === Number(values[0]) && x.client_id !== null);
+        return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select id,name,phone from wa_contacts where client_id=$1 and opted_in=true')) {
+        const ids = values[1] || [];
+        const rows = contacts.filter(x => x.client_id === values[0] && x.opted_in && (!ids.length || ids.includes(x.id)));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select 1 from wa_contacts where id=$1 and client_id=$2 and opted_in=true')) {
+        const row = contacts.find(x => x.id === Number(values[0]) && x.client_id === values[1] && x.opted_in);
+        return { rows: row ? [{ '?column?': 1 }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select config_value from app_settings')) {
+        return { rows: [{ config_value: { url: 'https://evolution.test', encryptedKey: 'test-encrypted-key' } }], rowCount: 1 };
+      }
+      if (q.startsWith('insert into wa_campaign_messages')) {
+        sentMessages.push({ values, query: q }); return { rows: [], rowCount: 1 };
+      }
+      if (q.startsWith("update wa_campaigns set status='completed'")) {
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    }
+  };
+}
+
+async function setup(t) {
+  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, providerCalls = [];
+  app.use(express.json());
+  globalThis.fetch = async (url, options = {}) => {
+    providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
+    return new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const { runClientCampaign } = await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
+  const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const request = (path, options = {}) => fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers } });
+  const login = async (username, password, clientCode) => {
+    const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
+    return { response, data: await response.json() };
+  };
+  t.after(async () => { globalThis.fetch = previousFetch; await new Promise(resolve => server.close(resolve)); });
+  return { pool, providerCalls, runClientCampaign, request, login };
+}
+
+test('client login accepts valid credentials and locks after five invalid attempts', async t => {
+  const h = await setup(t);
+  const valid = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  assert.equal(valid.response.status, 200);
+  for (let i = 0; i < 4; i++) {
+    const bad = await h.login('tenantone', 'WrongPassword!', 'TENANT-01');
+    assert.equal(bad.response.status, 401);
+  }
+  const fifth = await h.login('tenantone', 'WrongPassword!', 'TENANT-01');
+  assert.equal(fifth.response.status, 429);
+  assert.match(fifth.data.error, /Five failed attempts/);
+  const blocked = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  assert.equal(blocked.response.status, 429);
+});
+
+test('expired sessions are rejected and logout invalidates the token', async t => {
+  const h = await setup(t);
+  const first = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  assert.equal(first.response.status, 200);
+  h.pool.sessions.get(tokenHash(first.data.token)).expiresAt = Date.now() - 1;
+  const expired = await h.request('/api/client/me', { token: first.data.token });
+  assert.equal(expired.status, 401);
+  const second = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  assert.equal(second.response.status, 200);
+  const logout = await h.request('/api/client/logout', { method: 'POST', token: second.data.token, body: '{}' });
+  assert.equal(logout.status, 200);
+  const invalidated = await h.request('/api/client/me', { token: second.data.token });
+  assert.equal(invalidated.status, 401);
+});
+
+test('contacts and QR instance access are isolated between tenants', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  const contactsA = await (await h.request('/api/client/contacts', { token: a.data.token })).json();
+  const contactsB = await (await h.request('/api/client/contacts', { token: b.data.token })).json();
+  assert.deepEqual(contactsA.contacts.map(x => x.id), [101]);
+  assert.deepEqual(contactsB.contacts.map(x => x.id), [202]);
+  const blockedQr = await h.request('/api/client/instances/11/connect', { token: b.data.token });
+  assert.equal(blockedQr.status, 404);
+  assert.equal(h.providerCalls.length, 0);
+  const allowedQr = await h.request('/api/client/instances/11/connect', { token: a.data.token });
+  assert.equal(allowedQr.status, 200);
+  assert.equal(h.providerCalls.length, 1);
+  assert.match(h.providerCalls[0].url, /tenant1_main/);
+});
+
+test('templates and campaigns remain tenant-scoped; campaign worker sends only the owning tenant audience', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  const saved = await h.request('/api/client/templates', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Welcome', body: 'Hello {{name}}' }) });
+  assert.equal(saved.status, 201);
+  const savedData = await saved.json();
+  const otherTemplates = await (await h.request('/api/client/templates', { token: b.data.token })).json();
+  assert.equal(otherTemplates.templates.length, 0);
+  const foreignDelete = await h.request('/api/client/templates/' + savedData.template.id, { method: 'DELETE', token: b.data.token });
+  assert.equal(foreignDelete.status, 404);
+  const foreignCampaign = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Hello', contactIds: [202] }) });
+  assert.equal(foreignCampaign.status, 403);
+  const ownCampaign = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Hello {{name}}', contactIds: [101] }) });
+  assert.equal(ownCampaign.status, 201);
+  const ownData = await ownCampaign.json();
+  await h.runClientCampaign(ownData.campaign.id);
+  assert.equal(h.providerCalls.length, 1);
+  assert.match(h.providerCalls[0].url, /message\/sendText\/tenant1_main/);
+  const sent = h.pool.sentMessages[0];
+  assert.equal(sent.values[0], 1);
+  assert.equal(sent.values[2], 101);
+  assert.equal(sent.values[3], '923001111111');
+});
