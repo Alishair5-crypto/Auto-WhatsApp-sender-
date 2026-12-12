@@ -4,7 +4,7 @@ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   await pool.query(`create table if not exists wa_contacts(
-    id bigserial primary key,name text not null,phone text not null unique,group_name text not null default '',
+    id bigserial primary key,name text not null,phone text not null,group_name text not null default '',
     notes text not null default '',opted_in boolean not null default false,opted_out_at timestamptz,created_at timestamptz not null default now()
   );
   alter table wa_contacts add column if not exists opted_out_at timestamptz;
@@ -43,7 +43,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
         const text=String(payload.conversation||payload.extendedTextMessage?.text||payload.imageMessage?.caption||'').trim().toLowerCase();
         if(!['stop','unsubscribe','cancel','end','quit'].includes(text))continue;
         const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\D/g,'');
-        if(phone)await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'[^0-9]','','g')=$1",[phone]);
+        if(phone){const instanceName=String(req.body?.instance||req.body?.instanceName||'');const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}]};if(owner.rowCount!==0||!instanceName)await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'[^0-9]','','g')=$1 and client_id is not distinct from $2",[phone,owner.rows[0]?.client_id??null]);}
       }
     }
     if(event.includes('MESSAGES_UPDATE')){
@@ -52,7 +52,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
       const status=(value===4||value===5||['READ','PLAYED','READ_ACK'].includes(value))?'read':
         (value===3||['DELIVERY_ACK','DELIVERED'].includes(value))?'delivered':
         (value===2||['SERVER_ACK','SENT'].includes(value))?'sent':null;
-      if(id&&status)await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3",[status,JSON.stringify(req.body),String(id)]);
+      if(id&&status){const instanceName=String(req.body?.instance||req.body?.instanceName||'');const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}],rowCount:1};if(owner.rowCount)await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4",[status,JSON.stringify(req.body),String(id),owner.rows[0].client_id??null]);}
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
@@ -70,9 +70,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   router.get('/api/admin/dashboard',async(_req,res)=>{try{
     const [i,c,g,m]=await Promise.all([
       evolution('/instance/fetchInstances').catch(()=>[]),
-      pool.query('select count(*)::int total from wa_contacts'),
-      pool.query('select count(*)::int total from wa_campaigns'),
-      pool.query("select count(*)::int total from wa_campaign_messages where status in ('sent','delivered','read')")
+      pool.query('select count(*)::int total from wa_contacts where client_id is null'),
+      pool.query('select count(*)::int total from wa_campaigns where client_id is null'),
+      pool.query("select count(*)::int total from wa_campaign_messages where client_id is null and status in ('sent','delivered','read')")
     ]);
     const instances=Array.isArray(i)?i:(i.instances||[]);
     res.json({success:true,stats:{instances:instances.length,connected:instances.filter(x=>(x.connectionStatus||x.instance?.state)==='open').length,contacts:c.rows[0].total,campaigns:g.rows[0].total,messagesSent:m.rows[0].total}});
@@ -114,8 +114,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   router.delete('/api/admin/instances/:name',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/delete/'+encodeURIComponent(req.params.name),'DELETE')})}catch(e){fail(res,e.status||502,e.message)}});
   router.get('/api/admin/contacts',async(req,res)=>{try{
     const term=String(req.query.search||'').slice(0,100),group=String(req.query.group||'').slice(0,100);
-    const q=await pool.query("select id,name,phone,group_name as \"group\",notes,opted_in,created_at from wa_contacts where ($1='' or name ilike '%'||$1||'%' or phone ilike '%'||$1||'%') and ($2='' or group_name=$2) order by created_at desc limit 2000",[term,group]);
-    const groups=await pool.query("select distinct group_name from wa_contacts where group_name<>'' order by group_name");
+    const q=await pool.query("select id,name,phone,group_name as \"group\",notes,opted_in,created_at from wa_contacts where client_id is null and ($1='' or name ilike '%'||$1||'%' or phone ilike '%'||$1||'%') and ($2='' or group_name=$2) order by created_at desc limit 2000",[term,group]);
+    const groups=await pool.query("select distinct group_name from wa_contacts where client_id is null and group_name<>'' order by group_name");
     res.json({success:true,contacts:q.rows,groups:groups.rows.map(x=>x.group_name)});
   }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
   router.post('/api/admin/contacts/parse',async(req,res)=>{try{
@@ -134,7 +134,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     for(const row of rows){
       const name=String(row.name||'').trim().slice(0,160),phone=String(row.phone||'').replace(/\D/g,'').slice(0,20);
       if(!name||phone.length<8||phone.length>15){invalid++;continue}
-      const q=await pool.query("insert into wa_contacts(name,phone,group_name,notes,opted_in) values($1,$2,$3,$4,$5) on conflict(phone) do nothing returning id",[name,phone,String(row.group||'').trim().slice(0,100),String(row.notes||'').slice(0,1000),row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1']);
+      const q=await pool.query("insert into wa_contacts(name,phone,group_name,notes,opted_in) values($1,$2,$3,$4,$5) on conflict(phone) where client_id is null do nothing returning id",[name,phone,String(row.group||'').trim().slice(0,100),String(row.notes||'').slice(0,1000),row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1']);
       if(q.rowCount)inserted++;else duplicates++;
     }
     res.json({success:true,inserted,duplicates,invalid});
@@ -143,7 +143,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   router.delete('/api/admin/contacts/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_contacts where id=$1 returning id',[req.params.id]);if(!q.rowCount)return fail(res,404,'Contact not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete contact')}});
   async function runCampaign(id){
     try{
-    const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and status in ('scheduled','queued') returning *",[id]);if(!q.rowCount)return;
+    const q=await pool.query("update wa_campaigns set status='sending',started_at=now() where id=$1 and client_id is null and status in ('scheduled','queued') returning *",[id]);if(!q.rowCount)return;
     const campaign=q.rows[0];
     const localHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
     if(localHour<9||localHour>=18){
@@ -154,10 +154,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     if((connection.instance?.state||connection.state||connection.instance?.connectionStatus)!=='open'){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'WhatsApp instance is not connected'}]);return}
     const daily=await pool.query("select count(*)::int total from wa_campaign_messages where status in ('sent','delivered','read') and created_at >= date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'");
     let remaining=Math.max(0,500-daily.rows[0].total);
-    const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.opted_in=true and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
+    const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.client_id is null and c.opted_in=true and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
     if(!targets.rows.length){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'No opted-in contacts matched this campaign'}]);return}
     for(const contact of targets.rows){
-      const consent=await pool.query('select opted_in from wa_contacts where id=$1',[contact.id]);
+      const consent=await pool.query('select opted_in from wa_contacts where id=$1 and client_id is null',[contact.id]);
       if(!consent.rows[0]?.opted_in){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Contact opted out before send'}]);continue}
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
@@ -185,17 +185,17 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     }
     if(contactIds.length>5000)return fail(res,400,'Select no more than 5000 contacts');
     if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Schedule must be a valid future date/time');
-    if(contactIds.length){const eligible=await pool.query('select count(*)::int total from wa_contacts where id=any($1::bigint[]) and opted_in=true',[contactIds]);if(eligible.rows[0].total!==contactIds.length)return fail(res,400,'One or more selected contacts are missing or have not opted in')}
+    if(contactIds.length){const eligible=await pool.query('select count(*)::int total from wa_contacts where id=any($1::bigint[]) and client_id is null and opted_in=true',[contactIds]);if(eligible.rows[0].total!==contactIds.length)return fail(res,400,'One or more selected contacts are missing or have not opted in')}
     const q=await pool.query("insert into wa_campaigns(name,instance_name,group_name,message,media_url,contact_ids,status,scheduled_at) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,status,scheduled_at",[name,instance,group,message,mediaUrl||null,contactIds,scheduled.getTime()>Date.now()+30000?'scheduled':'queued',scheduled]);
     if(q.rows[0].status==='queued')runCampaign(q.rows[0].id).catch(e=>console.error('Campaign failed',e));
     res.status(201).json({success:true,campaign:q.rows[0]});
   }catch(e){console.error(e);fail(res,500,'Could not create campaign')}});
   router.get('/api/admin/campaigns',async(_req,res)=>{try{
-    const q=await pool.query("select c.id,c.name,c.instance_name,c.group_name,c.message,c.status,c.scheduled_at,c.started_at,c.completed_at,count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,count(m.id) filter(where m.status='read')::int read from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id group by c.id order by c.created_at desc limit 200");
+    const q=await pool.query("select c.id,c.name,c.instance_name,c.group_name,c.message,c.status,c.scheduled_at,c.started_at,c.completed_at,count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,count(m.id) filter(where m.status='read')::int read from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id is null where c.client_id is null group by c.id order by c.created_at desc limit 200");
     res.json({success:true,campaigns:q.rows});
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
   router.get('/api/admin/campaigns/:id/report',async(req,res)=>{try{
-    const q=await pool.query("select phone,status,provider_id,details,created_at from wa_campaign_messages where campaign_id=$1 order by created_at desc",[req.params.id]);
+    const q=await pool.query("select phone,status,provider_id,details,created_at from wa_campaign_messages where campaign_id=$1 and client_id is null order by created_at desc",[req.params.id]);
     res.json({success:true,messages:q.rows});
   }catch(e){fail(res,500,'Could not load report')}});
   app.get('/api/admin/dashboard-meta',admin,async(_req,res)=>res.json({success:true,version:1}));
@@ -208,7 +208,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   app.get('/campaigns',page);
   app.use(router);
   const timer=setInterval(async()=>{try{
-    const q=await pool.query("select id from wa_campaigns where status='scheduled' and scheduled_at<=now() order by scheduled_at limit 5");
+    const q=await pool.query("select id from wa_campaigns where client_id is null and status='scheduled' and scheduled_at<=now() order by scheduled_at limit 5");
     for(const row of q.rows)runCampaign(row.id).catch(e=>console.error('Scheduled campaign failed',e));
   }catch(e){console.error('Campaign scheduler',e)}},15000);timer.unref();
 }
