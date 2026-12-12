@@ -60,7 +60,11 @@ test('webhook STOP and delivery updates are scoped by instance tenant', () => {
 test('client and admin roles remain on separate authentication boundaries', () => {
   assert.match(client, /role:'client'/);
   assert.match(client, /adminRouter\.use\('\/api\/admin',admin\)/);
-  assert.match(server, /async function admin\(/);\n  assert.match(server, /wa_admin_session/);\n  assert.match(server, /httpOnly:true/);\n  assert.doesNotMatch(server, /headers\\['x-admin-key'\\]/i);\n});
+  assert.match(server, /async function admin\(/);
+  assert.match(server, /wa_admin_session/);
+  assert.match(server, /httpOnly:true/);
+  assert.doesNotMatch(server, /headers\\['x-admin-key'\\]/i);
+});
 
 test('QR reconnect/status and template routes exist', () => {
   assert.match(client, /\/api\/client\/instances\/:id\/reconnect/);
