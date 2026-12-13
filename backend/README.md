@@ -24,11 +24,15 @@ Optional:
 - `/campaigns` — text/image campaigns, group or individual opted-in contacts, scheduling and reports
 - `/settings` — encrypted Evolution API URL/key configuration
 
-All `/api/admin/*` routes require the existing `X-Admin-Key` header. The Evolution webhook uses a generated per-installation token and does not expose the Evolution API key.
+All `/api/admin/*` routes require an active server-side administrator session. Authenticate once with `POST /api/admin/login` using the existing backend admin key; the server issues a Secure, HttpOnly, SameSite=Strict session cookie. The key is not stored in browser storage or sent with subsequent API requests. The Evolution webhook uses a generated per-installation token and does not expose the Evolution API key.
 
 ## Database
 
 The backend creates/updates its operational tables at startup: `licenses`, `wa_sender_events`, `app_settings`, `wa_contacts`, `wa_campaigns`, and `wa_campaign_messages`. Existing records are retained; schema changes use additive `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements.
+
+## Spreadsheet parser security
+
+Spreadsheet imports use the patched SheetJS 0.20.3 distribution from the official SheetJS CDN; the stale npm registry release `xlsx@0.18.5` is affected by high-severity advisories.
 
 ## Contact and campaign safeguards
 
@@ -47,3 +51,8 @@ Railway deploys the existing backend service from this folder using `npm start`.
 ## Known production verification limits
 
 A successful Railway deployment and database health check do not prove a real WhatsApp device has scanned its QR code, or that WhatsApp has accepted and delivered a message. Those require a live, opted-in test contact and Evolution webhook verification.
+
+
+## Client phone uniqueness migration
+
+`migrations/20261212_client_phone_uniqueness.sql` is a manual, backup-gated migration. Do not run it at application startup. Take and verify a production backup first, then obtain explicit approval before executing the SQL.

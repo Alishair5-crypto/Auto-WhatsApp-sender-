@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+const [client, admin, server, migration] = await Promise.all([
+  read('../src/client-dashboard.js'),
+  read('../src/admin-dashboard.js'),
+  read('../src/server.js'),
+  read('../migrations/20261212_client_phone_uniqueness.sql')
+]);
+
+test('contact phone uniqueness migration is explicit and backup-gated', () => {
+  assert.doesNotMatch(client, /drop constraint if exists wa_contacts_phone_key/i, 'startup must not mutate production phone uniqueness');
+  assert.match(migration, /ALTER TABLE wa_contacts DROP CONSTRAINT IF EXISTS wa_contacts_phone_key/i);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_client_phone_uq ON wa_contacts\(client_id, phone\) WHERE client_id IS NOT NULL/i);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_admin_phone_uq ON wa_contacts\(phone\) WHERE client_id IS NULL/i);
+  assert.match(migration, /BEGIN;[\s\S]*COMMIT;/i);
+  assert.doesNotMatch(admin.slice(0, 800), /phone text not null unique/i);
+});
+
+test('client login locks after five failures and clears attempts on success', () => {
+  assert.match(client, /failed_attempts/);
+  assert.match(client, />=5 then now\(\)\+interval '15 minutes'/i);
+  assert.match(client, /Five failed attempts\. Account locked for 15 minutes/i);
+  assert.match(client, /delete from wa_client_login_attempts where username=\$1 and client_code=\$2/i);
+});
+
+test('client sessions enforce expiry and logout invalidates token hash', () => {
+  assert.match(client, /s\.token_hash=\$1 and s\.expires_at>now\(\)/i);
+  assert.match(client, /now\(\)\+interval \\'12 hours\\'/i);
+  assert.match(client, /delete from wa_client_sessions where token_hash=\$1/i);
+});
+
+test('client contacts, campaigns, reports, instances and templates are tenant-scoped', () => {
+  assert.match(client, /where client_id=\$1 and \(\$2=''/i);
+  assert.match(client, /where id=\$1 and client_id=\$2/i);
+  assert.match(client, /where c\.id=\$1 and c\.client_id=\$2 and m\.client_id=\$2/i);
+  assert.match(client, /wa_client_templates where client_id=\$1/i);
+  assert.match(client, /delete from wa_client_templates where id=\$1 and client_id=\$2/i);
+});
+
+test('client campaign worker cannot select another tenant contacts or campaigns', () => {
+  assert.match(client, /where id=\$1 and client_id is not null and status in \('queued','scheduled'\)/i);
+  assert.match(client, /from wa_contacts where client_id=\$1 and opted_in=true/i);
+  assert.match(client, /where id=\$1 and client_id=\$2 and opted_in=true/i);
+});
+
+test('admin campaign worker is restricted to admin-owned (NULL tenant) records', () => {
+  assert.match(admin, /where id=\$1 and client_id is null and status in \('scheduled','queued'\)/i);
+  assert.match(admin, /from wa_contacts c where c\.client_id is null and c\.opted_in=true/i);
+  assert.match(admin, /where c\.client_id is null group by c\.id/i);
+});
+
+test('webhook STOP and delivery updates are scoped by instance tenant', () => {
+  assert.match(admin, /client_id is not distinct from \$2/i);
+  assert.match(admin, /provider_id=\$3 and client_id is not distinct from \$4/i);
+});
+
+test('client and admin roles remain on separate authentication boundaries', () => {
+  assert.match(client, /role:'client'/);
+  assert.match(client, /adminRouter\.use\('\/api\/admin',admin\)/);
+  assert.match(server, /async function admin\(/);
+  assert.match(server, /wa_admin_session/);
+  assert.match(server, /httpOnly:true/);
+  assert.doesNotMatch(server, /x-admin-key/i);
+});
+
+test('QR reconnect/status and template routes exist', () => {
+  assert.match(client, /\/api\/client\/instances\/:id\/reconnect/);
+  assert.match(client, /\/api\/client\/instances\/:id\/status/);
+  assert.match(client, /\/api\/client\/templates/);
+});
+
+test('developer credit and responsive layouts are present in both dashboards', () => {
+  assert.match(admin, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
+  assert.match(client, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
+  assert.match(admin, /@media\(max-width:767px\)/);
+  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+  assert.match(client, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+});
+
+test('responsive breakpoint matrix covers the required viewport widths', () => {
+  const layout = (width) => width <= 767 ? 'mobile' : width <= 1023 ? 'tablet' : 'desktop';
+  assert.deepEqual([390, 768, 1024, 1440].map(layout), ['mobile', 'tablet', 'desktop', 'desktop']);
+  assert.match(admin, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(client, /@media\(min-width:768px\) and \(max-width:1023px\)/);
+  assert.match(admin, /table-tools/);
+  assert.match(client, /table-tools/);
+});
+
+test('embedded dashboard browser scripts parse and do not expose Evolution credentials', () => {
+  const tick = String.fromCharCode(96);
+  const adminStartToken = 'const adminScript = ' + tick;
+  const adminEndToken = tick + ';\nconst adminHtml';
+  const clientStartToken = 'const clientDashboardScript = ' + tick;
+  const clientEndToken = tick + ';\n  const clientHtml';
+  const adminStart = admin.indexOf(adminStartToken) + adminStartToken.length;
+  const adminEnd = admin.indexOf(adminEndToken, adminStart);
+  const clientStart = client.indexOf(clientStartToken) + clientStartToken.length;
+  const clientEnd = client.indexOf(clientEndToken, clientStart);
+  const adminScript = admin.slice(adminStart, adminEnd);
+  const clientScript = client.slice(clientStart, clientEnd);
+  assert.ok(adminStart >= adminStartToken.length && adminEnd > adminStart);
+  assert.ok(clientStart >= clientStartToken.length && clientEnd > clientStart);
+  assert.doesNotThrow(() => new Function(adminScript));
+  assert.doesNotThrow(() => new Function(clientScript));
+  assert.doesNotMatch(adminScript, /EVOLUTION_API_KEY|encryptedKey/);
+  assert.doesNotMatch(clientScript, /EVOLUTION_API_KEY|encryptedKey/);
+});
+
+test('admin key is not persisted in browser storage or sent as a custom header', () => {
+  const tick = String.fromCharCode(96);
+  const adminStart = admin.indexOf('const adminScript = ' + tick);
+  const adminEnd = admin.indexOf(tick + ';\\nconst adminHtml', adminStart);
+  const clientAdminStart = client.indexOf('const adminClientsScript = ' + tick);
+  const clientAdminEnd = client.indexOf('const adminClientsPage=', clientAdminStart);
+  const adminBrowser = admin.slice(adminStart, adminEnd);
+  const clientAdminBrowser = client.slice(clientAdminStart, clientAdminEnd);
+  assert.doesNotMatch(adminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
+  assert.doesNotMatch(clientAdminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
+  assert.ok(server.includes("app.post('/api/admin/login'"));
+  assert.ok(server.includes('httpOnly:true'));
+  assert.ok(server.includes('insert into wa_admin_sessions(token_hash,expires_at)'));
+  assert.ok(server.includes('select token_hash from wa_admin_sessions where token_hash=$1 and expires_at>now()'));
+});
+
+test('client duplicate phone returns HTTP 409 and uses the tenant unique index conflict target', () => {
+  assert.ok(client.includes('This phone already exists for this client'));
+  assert.ok(client.includes("return fail(res,409,'This phone already exists for this client')"));
+  assert.ok(client.includes('on conflict(client_id,phone) where client_id is not null do nothing returning id'));
+  assert.ok(client.includes('select phone from wa_contacts where client_id=$1 and phone=any($2::text[])'));
+});
+
+test('dashboard pages use shared light theme, sidebar, QR state alerts and loading affordances', () => {
+  assert.ok(client.includes('--bg:#f4f7fb'));
+  assert.ok(client.includes('.tabs{position:fixed'));
+  assert.ok(admin.includes('--bg:#f4f7fb'));
+  assert.ok(admin.includes('.nav{'));
+  assert.equal((admin.match(/<style>/g)||[]).length, 1, 'admin page must have one valid style block');
+  assert.equal(client.split('<style>').length-1, client.split('</style>').length-1, 'each client and client-admin style block must be balanced');
+  for (const source of [client, admin]) {
+    assert.ok(source.includes('data-state=\\\"open\\\"') || source.includes("data-state='open'") || source.includes('data-state="open"'));
+    assert.ok(source.includes('status[data-state=\\\"close\\\"]') || source.includes('status[data-state="close"]'));
+    assert.ok(source.includes('status[data-state=\\\"connecting\\\"]') || source.includes('status[data-state="connecting"]'));
+    assert.ok(source.includes('.is-loading:before'));
+    assert.ok(source.includes('.field-error'));
+  }
+});
+
+test('developer credit exact string is present in dashboard and support views', () => {
+  const exact = 'Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592';
+  assert.ok(client.includes(exact));
+  assert.ok(admin.includes(exact));
+  assert.ok(server.includes(exact));
+  assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact));
+  assert.ok(admin.includes('Help & support') && admin.includes(exact));
+});
