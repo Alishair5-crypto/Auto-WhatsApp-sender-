@@ -284,7 +284,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
         const reservation=await pool.query("update wa_client_daily_usage set daily_limit=least(daily_limit,$3),sent_count=sent_count+1,updated_at=now() where client_id=$1 and usage_date=$2::date and sent_count<least(daily_limit,$3) returning sent_count",[c.client_id,localDate,Number(c.daily_limit||500)]);
         if(!reservation.rowCount){await pause('Limit Reached');break}
         try{
-          const caption=String(c.message||'').replace(/\\{\\{\\s*name\\s*\\}\\}/gi,t.name);
+          const caption=String(c.message||'').replace(/\{\{\s*name\s*\}\}/gi,t.name);
           const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
         }catch(e){
