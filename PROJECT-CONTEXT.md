@@ -43,9 +43,17 @@
 - Responsive CSS covers mobile (up to 767px), tablet (768–1023px), and desktop (1024px+). Visual browser screenshots at 390/768/1024/1440 have not yet been captured.
 
 ## Deployment and remaining verification
-- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1. Latest verified head at this update: `e72f0220d548198999a53b2c4adf970d82d7d182`.
+- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1. Latest verified head at this update: `fda2c9f11062e9ce581f5e7bca749df939ccbe74`.
 - No Railway deployment, production database operation, credential rotation or Evolution API configuration change has been performed.
-- GitHub Actions run #157 (`49004633914`) passed: `npm run build`, 21/21 `npm test`, and `npm audit --audit-level=high` with 0 vulnerabilities.
-- Railway manual backup was requested with label `before-client-phone-uniqueness` but Railway rejected it because manual volume backups require a Pro workspace; no backup was created. The `pg_dump` option has not been run because a safe DATABASE_URL execution environment is not available in this session. Do not run the production migration until the user completes and verifies a local logical dump or enables a Railway backup.
+- GitHub Actions run #159 (`49004716721`) passed on head `fda2c9f11062e9ce581f5e7bca749df939ccbe74`: `npm run build`, 21/21 `npm test`, and `npm audit --audit-level=high` with 0 vulnerabilities. Audit log: `found 0 vulnerabilities`.
+- Railway manual backup was requested with label `before-client-phone-uniqueness` but Railway rejected it because manual volume backups require a Pro workspace; no backup was created. The PostgreSQL backup inventory was rechecked on 2026-12-13 and contains zero backups. The `pg_dump` option has not been run because a safe DATABASE_URL execution environment is not available in this session. Railway production backend still deploys `main` commit `2ed4a84e80f6f0288256f14bbd0e3cd46f037b0f`; Postgres, Redis, Evolution API and backend are all online with no reported service issues. Do not run the production migration until the user completes and verifies a local logical dump or enables a Railway backup.
 - The manual phone uniqueness migration is not run automatically. It must be executed only after a verified production backup and explicit approval.
 - Live Railway database migration, real WhatsApp QR scan, actual message delivery and viewport screenshot checks remain deployment/manual verification items.
+
+
+## Phase 1 implementation review (2026-12-13)
+- Admin browser script and embedded Client Administration admin script no longer use `sessionStorage`, `localStorage`, or `X-Admin-Key`; admin key is submitted once to `/api/admin/login` and subsequent calls use same-origin cookie credentials.
+- Admin session uses a random token, stores only its hash in `wa_admin_sessions`, expires after 12 hours, and is issued as Secure, HttpOnly, SameSite=Strict cookie. Logout deletes the hashed session.
+- Client duplicate phone endpoint returns HTTP 409 with the requested message; integration test verifies no duplicate row is added.
+- CI #159 verifies 21 passing tests, build success and zero npm audit vulnerabilities. Browser screenshot verification and complete manual visual QA remain outstanding.
+- PR remains DRAFT and unmerged. No Railway deployment, database backup, migration, live QR scan or real WhatsApp send was performed.
