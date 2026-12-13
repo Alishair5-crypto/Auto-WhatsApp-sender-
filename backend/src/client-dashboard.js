@@ -293,6 +293,12 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
+        if(c.campaign_limit!==null&&c.campaign_limit!==undefined){
+          const sentAfter=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status in ('sent','delivered','read')",[c.id]);
+          if(Number(sentAfter.rows[0].count)>=Number(c.campaign_limit)){await pause('Limit Reached');break}
+        }
+        const dailyAfter=await pool.query("select sent_count,daily_limit from wa_client_daily_usage where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
+        if(dailyAfter.rowCount&&Number(dailyAfter.rows[0].sent_count)>=Number(dailyAfter.rows[0].daily_limit)){await pause('Limit Reached');break}
         if(index<targets.rows.length-1&&!paused)await new Promise(resolve=>setTimeout(resolve,Math.max(1,Number(c.delay_seconds)||15)*1000));
       }
       if(!paused)await pool.query("update wa_campaigns set status='completed',status_reason=null,completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);
