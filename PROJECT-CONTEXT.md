@@ -170,3 +170,17 @@
 - Railway production deployment `31c1e713-a567-42d6-8ddd-f0f8fb5c73a6` SUCCESS for merge commit `3be1119280c8d8d4d89bbd34cdd004976e0a3893`, branch `main`. Runtime logs confirm `Migration checked: both indexes OK`, `API listening on 3000`, and Railway `/health` healthcheck succeeded.
 - No live WhatsApp logout, QR scan, or outbound retry message was executed during release verification. Production user-facing behavior still needs an owner-authorized authenticated test for the actual WhatsApp instance and tenant campaign.
 - Estimated project progress after PR #7: 98%. Remaining: authenticated production verification of disconnect/QR refresh and failed-recipient retry; previously documented authenticated end-to-end workflows and live delivery checks remain outstanding.
+
+
+## PR #8 — Tenant-scoped Webhook Management — 2026-12-14
+- PR #8: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/8 — MERGED by squash. Merge commit: `6fbd8dff14f9143a10f72ef3c5dda9a98b943303`; source head: `38c1240984084732bb6a999179d4a37ff6a11732`.
+- Scope was limited to webhook management in the Client Dashboard and webhook regression tests. Disconnect, Campaign Retry, More Menu, Help, and responsive layouts were not changed.
+- Added tenant-owned `wa_client_webhooks` and `wa_client_webhook_deliveries` tables, with `client_id` scoping and owner indexes. Client API routes list, create and configure HTTPS webhook endpoints, test delivery, and retrieve the latest 50 delivery records. Foreign-tenant records are not returned or configurable.
+- Client Dashboard Webhooks page displays endpoint URL, enabled/last-delivery status, selectable supported events, Test Webhook action, delivery response details, and red failed status. Test payload deliveries are recorded. Real campaign events `message.sent`, `message.failed`, and `campaign.completed` are dispatched to enabled tenant subscriptions and logged.
+- Destination validation requires HTTPS, rejects embedded credentials, explicit ports, localhost and literal IP addresses. Delivery requests time out after 10 seconds; response bodies are capped at 1000 characters.
+- Existing Evolution inbound webhook token validation remains in place: missing or invalid token returns HTTP 401 using constant-time comparison.
+- Regression suite includes tenant scoping, HTTPS validation, event dispatch, delivery log cap and token guard. GitHub Actions Backend QA run #246 (`49176975148`) SUCCESS on the final PR head: `npm run build` PASS; `npm test` PASS (32/32); `npm audit --audit-level=high` PASS (0 vulnerabilities).
+- Railway production deployment `e40e5711-2e8c-41df-baba-db6298b0aa47` SUCCESS for merge commit `6fbd8dff14f9143a10f72ef3c5dda9a98b943303`. Runtime logs confirm schema/index startup, `API listening on 3000`, and Railway `/health` healthcheck succeeded.
+- Production URL: https://auto-whatsapp-backend-production.up.railway.app
+- Not yet performed: authenticated tenant browser verification, real receiver endpoint test, or end-to-end live campaign event delivery against an owner-authorized webhook destination. The new database tables are initialized on app startup; no existing tenant records were rewritten.
+- Estimated project progress after PR #8: 99%. Remaining work is authenticated production verification of tenant webhook setup and live event delivery.
