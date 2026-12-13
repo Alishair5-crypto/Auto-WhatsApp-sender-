@@ -100,7 +100,7 @@ function createPool() {
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('insert into wa_campaigns(client_id')) {
-        const row = { id: nextCampaignId++, client_id: values[0], name: values[1], instance_name: values[2], message: values[3], contact_ids: values[4], status: values[5], scheduled_at: values[6] };
+        const row = { id: nextCampaignId++, client_id: values[0], name: values[1], instance_name: values[2], message: values[3], media_url: values[4], contact_ids: values[5], status: values[6], scheduled_at: values[7], delay_seconds: values[8], campaign_limit: values[9], daily_limit: values[10], failure_limit: values[11] };
         campaigns.push(row); return { rows: [row], rowCount: 1 };
       }
       if (q.startsWith("update wa_campaigns set status='sending'")) {
@@ -119,6 +119,10 @@ function createPool() {
       if (q.startsWith('select config_value from app_settings')) {
         return { rows: [{ config_value: { url: 'https://evolution.test', encryptedKey: 'test-encrypted-key' } }], rowCount: 1 };
       }
+      if (q.startsWith('select 1 from wa_campaign_messages where campaign_id=$1 and contact_id=$2')) return { rows: [], rowCount: 0 };
+      if (q.startsWith('insert into wa_client_daily_usage')) return { rows: [], rowCount: 1 };
+      if (q.startsWith('update wa_client_daily_usage set daily_limit=least')) return { rows: [{ sent_count: 1 }], rowCount: 1 };
+      if (q.startsWith('select sent_count,daily_limit from wa_client_daily_usage')) return { rows: [{ sent_count: 1, daily_limit: 500 }], rowCount: 1 };
       if (q.startsWith('insert into wa_campaign_messages')) {
         sentMessages.push({ values, query: q }); return { rows: [], rowCount: 1 };
       }
