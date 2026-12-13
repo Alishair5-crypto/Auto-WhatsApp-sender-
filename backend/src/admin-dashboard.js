@@ -128,13 +128,18 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
           if(!data)throw error;
         }else throw error;
       }
-      await pool.query("update wa_admin_instances set status='QR Pending',updated_at=now() where instance_name=$1",[name]);
       await update('getting_qr',3);
-      let qr=data?.qrcode||data?.qr||data?.base64?data:null;
-      if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64)){
-        const connected=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,10000);
-        qr=connected;
+      const hasCreateQr=Boolean(data?.base64||data?.qrcode?.base64||data?.qrCode?.base64||data?.qrcode?.code||data?.qr);
+      const [verifyData,qrData]=await Promise.all([
+        evolution('/instance/fetchInstances','GET',undefined,10000),
+        hasCreateQr?Promise.resolve(data):evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,10000)
+      ]);
+      const verifyRows=Array.isArray(verifyData)?verifyData:(verifyData.instances||[]);
+      if(!verifyRows.some(x=>(x.instance?.instanceName||x.instanceName||x.name)===name)){
+        throw Object.assign(new Error('Evolution: Instance was not found after creation; no success reported.'),{status:502});
       }
+      await pool.query("update wa_admin_instances set status='QR Pending',updated_at=now() where instance_name=$1",[name]);
+      const qr=qrData?.qrcode||qrData?.qr||qrData?.base64?qrData:null;
       if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64))throw Object.assign(new Error('Evolution did not return a QR code. Try Refresh.'),{status:502});
       await update('completed',3,{qr});
       const hook=webhookUrl();if(hook)evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},10000).catch(error=>console.error('Instance webhook setup failed:',error.message));
