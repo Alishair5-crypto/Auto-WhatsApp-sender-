@@ -107,3 +107,10 @@
 - GitHub Actions Backend QA run #214 passed all steps, including build, tests and `npm audit --audit-level=high`.
 - Railway production deployment `03f6492f-5be2-4842-bdc4-1c107bd47049` for commit `43124066385268e3107080cbe091ac9fb4f663d9` is SUCCESS; `/health` healthcheck succeeded.
 - Browser-based visual checks at 390/768/1024/1440px were not run in this session; responsive breakpoint coverage and embedded-script syntax are checked by CI.
+
+
+## Developer support verification — 2026-12-13
+- Admin dashboard shows `Developer: Muhammad Shahzad` and the clickable WhatsApp support number `03046093592`.
+- Client Administrator sidebar shows the same developer identity and support number.
+- Public/client/admin footers retain `Developed by Muhammad Shahzad`; dashboard Help controls link to `https://wa.me/923046093592`.
+- Final admin/client UI polish was deployed in Railway production commit `eef0fec27fa9bed3e662beb5ada7895850ddec46`; GitHub Backend QA run #216 passed build, tests and high-severity npm audit.
