@@ -140,6 +140,11 @@ function createPool() {
       if (q.startsWith('insert into wa_campaign_messages')) {
         sentMessages.push({ values, query: q }); return { rows: [], rowCount: 1 };
       }
+      if (q.startsWith("update wa_campaigns set status='paused'")) {
+        const row = campaigns.find(x => x.id === Number(values[1]) && x.client_id === values[2]);
+        if (row) { row.status = 'paused'; row.status_reason = values[0]; }
+        return { rows: [], rowCount: row ? 1 : 0 };
+      }
       if (q.startsWith("update wa_campaigns set status='completed'")) {
         return { rows: [], rowCount: 1 };
       }
@@ -247,6 +252,25 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(sent.values[0], 1);
   assert.equal(sent.values[2], 101);
   assert.equal(sent.values[3], '923001111111');
+});
+
+test('campaign delay is enforced and campaign limit 50 pauses before the 51st send', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  for (let id = 102; id <= 151; id++) h.pool.contacts.push({ id, client_id: 1, name: 'Contact ' + id, phone: '92300' + String(id).padStart(7, '0'), opted_in: true });
+  const ids = Array.from({ length: 51 }, (_, i) => 101 + i);
+  const created = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Hello {{name}}', contactIds: ids, delaySeconds: 15, campaignLimit: 50, dailyLimit: 500, failureLimit: 5 }) });
+  assert.equal(created.status, 201);
+  const campaign = await created.json();
+  const originalSetTimeout = globalThis.setTimeout, waits = [];
+  globalThis.setTimeout = (fn, ms, ...args) => { waits.push(ms); return originalSetTimeout(fn, 0, ...args); };
+  try { await h.runClientCampaign(campaign.campaign.id); }
+  finally { globalThis.setTimeout = originalSetTimeout; }
+  assert.equal(h.providerCalls.length, 50);
+  assert.equal(waits.length, 49);
+  assert.ok(waits.every(ms => ms === 15000));
+  assert.equal(h.pool.campaigns[0].status, 'paused');
+  assert.equal(h.pool.campaigns[0].status_reason, 'Limit Reached');
 });
 
 test('same phone is allowed across clients but duplicate within one client returns 409 without another row', async t => {
