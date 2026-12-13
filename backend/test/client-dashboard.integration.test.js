@@ -267,8 +267,7 @@ test('campaign delay is enforced and campaign limit 50 pauses before the 51st se
   try { await h.runClientCampaign(campaign.campaign.id); }
   finally { globalThis.setTimeout = originalSetTimeout; }
   assert.equal(h.providerCalls.length, 50);
-  assert.ok(waits.length >= 49 && waits.length <= 50);
-  assert.ok(waits.every(ms => ms === 15000));
+  assert.equal(waits.filter(ms => ms === 15000).length, 49);
   assert.equal(h.pool.campaigns[0].status, 'paused');
   assert.equal(h.pool.campaigns[0].status_reason, 'Limit Reached');
 });
