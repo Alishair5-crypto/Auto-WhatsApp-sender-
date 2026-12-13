@@ -262,7 +262,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 :root{color-scheme:light;--navy:#0F172A;--blue:#2563EB;--bg:#fff;--surface:#fff;--border:#E2E8F0;--text:#0F172A;--muted:#64748B;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-html,body{background:var(--bg)!important;color:var(--text)!important;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+html,body{background:#fff!important;color:var(--text)!important;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
 h1,h2,h3,h4{color:var(--navy);letter-spacing:-.02em}a{color:#2563EB}
 .card,section,.qr-panel{background:#fff!important;color:var(--text)!important;border:1px solid var(--border)!important;border-radius:8px!important;box-shadow:0 1px 3px rgba(15,23,42,.06)!important}
 input,textarea,select{background:#fff!important;color:var(--text)!important;border:1px solid #CBD5E1!important;border-radius:8px!important;min-height:42px;padding:10px 12px!important;font:inherit}
