@@ -24,6 +24,10 @@ test('webhook destination validation requires HTTPS and delivery logs retain res
   assert.match(client, /response_body text not null default ''/);
   assert.match(client, /responseBody=\(await upstream\.text\(\)\)\.slice\(0,1000\)/);
   assert.match(client, /status=upstream\.ok\?'success':'failed'/);
+  assert.match(client, /async function deliverTenantEvent\(clientId,event,data\)/);
+  assert.match(client, /deliverTenantEvent\(c\.client_id,'message\.sent'/);
+  assert.match(client, /deliverTenantEvent\(c\.client_id,'message\.failed'/);
+  assert.match(client, /deliverTenantEvent\(c\.client_id,'campaign\.completed'/);
 });
 
 test('webhook UI exposes event selection, test action, delivery history and failure state', () => {
