@@ -263,9 +263,9 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
     if(!contactIds.length)return fail(res,409,'No eligible failed recipients to retry');
     const source=original.rows[0],name=(String(source.name||'Campaign')+' (retry)').slice(0,120),limit=contactIds.length;
     const retry=await pool.query(`insert into wa_campaigns(client_id,name,instance_name,message,media_url,contact_ids,status,scheduled_at,delay_seconds,campaign_limit,daily_limit,failure_limit)
-      values($1,$2,$3,$4,$5,$6,'queued',now(),$7,$8,$9,$10)
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       returning id,name,status,scheduled_at,campaign_limit,daily_limit,delay_seconds,failure_limit`,
-      [req.client.id,name,source.instance_name,source.message,source.media_url,contactIds,source.delay_seconds||15,limit,source.daily_limit||500,source.failure_limit||5]);
+      [req.client.id,name,source.instance_name,source.message,source.media_url,contactIds,'queued',new Date(),source.delay_seconds||15,limit,source.daily_limit||500,source.failure_limit||5]);
     res.status(201).json({success:true,retryCampaign:retry.rows[0],retriedRecipients:contactIds.length});
   }catch(e){console.error('Campaign retry failed',e);fail(res,500,'Could not retry failed campaign recipients')}});
   cr.get('/api/client/campaigns/:id/report',async(req,res)=>{try{
