@@ -199,3 +199,18 @@
 - NOT DONE: pixel-level browser verification at 390px, 768px, 1024px and 1440px across Admin Dashboard, Client Dashboard, Instances, Campaigns, Templates and Webhooks. Authenticated dashboard access/browser screenshots were not available in this run, so no visual-overlap PASS is claimed.
 - Production URL: https://auto-whatsapp-backend-production.up.railway.app
 - Estimated project progress remains 99%; remaining work includes authenticated visual QA at the four requested widths and production workflow verification.
+
+
+## PR #10 — Evolution API Connection + QR Reliability — 2026-12-14
+- PR #10: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/10 — MERGED by squash. Merge commit: `09a271bed7fb89c326bb6d305884ae53db056451`; final PR head: `8a63b4e785391c425c375c2b146730af4c7992eb`.
+- Added authenticated `GET /api/admin/evolution-status`, returning `evolution: Online|Offline`, `instances_count` and a provider error when offline. Admin Dashboard and Instances page show a green/red Evolution health indicator.
+- Admin Instances list now includes DB-registered tenant instances absent from the Evolution provider list as `Unavailable`. Sync / Repair checks saved `wa_client_instances`, creates missing Evolution instances, fetches the provider list again, and reports any names still missing. Delete can remove a stale DB mapping even if the provider is unavailable or reports that the instance does not exist.
+- Admin instance creation now performs a second `/instance/fetchInstances` verification after create and returns an error instead of success if the provider does not return the new name.
+- Evolution HTTP requests and response-body reads are bounded by 12 seconds in both Admin and Client Evolution helpers. Provider response errors are preserved to the dashboard; QR UI reports when Evolution returns no QR payload. Admin API 12-second Evolution timeout contract is regression-tested.
+- Startup logs print `Evolution fetchInstances: N instance(s)` and `Evolution Check: Online/Offline`. Production Railway logs for deployment `b488a909-40dc-42f9-83b7-e3aad8c2e343` show `Evolution fetchInstances: 0 instance(s)`, `Evolution Check: Online`, `Migration checked: both indexes OK`, `API listening on 3000`, and Railway `/health` healthcheck succeeded.
+- GitHub Actions PR run #258 (`49178976671`) SUCCESS on final PR head: `npm run build` PASS; `npm test` PASS (39 tests, including Unavailable instance and 12-second QR timeout); `npm audit --audit-level=high` PASS (0 vulnerabilities).
+- Railway production deployment `b488a909-40dc-42f9-83b7-e3aad8c2e343` SUCCESS for merge commit `09a271bed7fb89c326bb6d305884ae53db056451`. Railway startup and healthcheck logs are confirmed. Production URL: https://auto-whatsapp-backend-production.up.railway.app
+- IMPORTANT LIVE PROVIDER OBSERVATION: Evolution answered the startup check successfully but `fetchInstances` returned zero instances. The DB-to-provider Sync / Repair action is available on Admin → Instances; it has NOT been executed in this deployment session because it would create provider instances and should be run by an authenticated admin operator. QR scan and real WhatsApp connection have not yet been live-tested.
+- Explicitly unchanged by scope: Disconnect behavior, Campaign Retry, webhook routes/event dispatch, More Menu, Help and campaign behavior.
+- Developer credit remains present in existing dashboard Footer, Help and Admin surfaces; PR #10 did not alter those components.
+- Estimated project progress: 99% → 99%. Remaining: authenticated Admin operator runs Sync / Repair for the saved DB instances, confirms provider returns the repaired names, scans QR, and verifies WhatsApp connection live.
