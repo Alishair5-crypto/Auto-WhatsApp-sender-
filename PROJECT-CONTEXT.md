@@ -22,11 +22,12 @@
 - Duplicate client contact inserts return HTTP 409: `This phone already exists for this client`.
 
 ## Dashboard UX
-- Shared light navy/white SaaS visual system; fixed desktop sidebar and mobile bottom navigation.
-- QR state indicators, refresh polling, reconnect action, field-level validation and loading states.
-- Tenant-scoped templates, searchable/paginated tables and mobile labelled-card layouts.
-- Developer credit is required in public pages, dashboard/help and admin/settings:
-  `Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592`.
+- All three dashboard surfaces use a light SaaS system: white canvas, navy text `#0F172A`, primary blue `#2563EB`, 8px controls/cards, restrained borders and soft shadows.
+- Admin Dashboard and Client Dashboard use fixed desktop sidebars with mobile bottom navigation; Client Administrator has a dedicated responsive sidebar/navigation.
+- Forms use top labels, field-level red errors and button loading states; tables provide search, discrete-value/status filters, pagination and mobile labelled-card layouts.
+- Floating WhatsApp Help control is present on all three dashboard surfaces.
+- Footer credit is clickable on all three dashboard surfaces: `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`.
+- `taste-skill` and `hallmark` package files were not available in the installed skill catalogue or current Project/Library files; the explicit visual rules in the task brief were implemented directly.
 
 ## Spreadsheet parser
 - Use patched SheetJS 0.20.3 from the official CDN; do not restore npm registry `xlsx@0.18.5`.
@@ -36,8 +37,9 @@
 - `npm test`: regression suite passed in GitHub Actions.
 - `npm audit --audit-level=high`: passed with no high-severity advisories in GitHub Actions.
 - Production health endpoint returns HTTP 200: `{"ok":true,"service":"auto-whatsapp-sender-api","database":"connected"}`.
-- Responsive Playwright checks completed at 390, 768, 1024 and 1440px: HTTP 200, no page errors, and no horizontal document overflow at all four widths.
-- Screenshots captured in QA desktop workspace: `~/pw/screenshots/dashboard-390.jpg`, `dashboard-768.jpg`, `dashboard-1024.jpg`, `dashboard-1440.jpg`.
+- Responsive Playwright checks completed for Admin, Client and Client Administrator at 390, 768, 1024 and 1440px: HTTP 200, no page errors and no horizontal document overflow across all 12 route/viewport combinations.
+- Browser checks confirmed the Help control and developer footer on all three surfaces, plus the requested primary blue `rgb(37, 99, 235)`.
+- Latest screenshots are saved in the QA desktop workspace under `~/qa/shots/` as `<dashboard>-<viewport>.png`.
 
 ## Release state — 2026-12-13
 - PR #1: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/1 — merged into `main`.
@@ -48,4 +50,13 @@
 - Deployment logs explicitly confirm `Migration checked: both indexes OK`, followed by `API listening on 3000` and Railway healthcheck success.
 - Post-deploy PostgreSQL index inspection confirms both `wa_contacts_admin_phone_uq` and `wa_contacts_client_phone_uq` exist, are unique and valid, with the correct partial predicates.
 - Live test client creation and outbound WhatsApp delivery to 03046093592 are NOT DONE. Admin credentials and an authorized Evolution instance/session were not available to the QA session; no test message was sent.
-- Developer credit, Help button and Admin About support placement still require explicit browser verification before claiming full project completion.
+- Developer credit and floating Help links are browser-verified on Admin, Client and Client Administrator dashboards. Admin sidebar/footer exposes the developer support contact.
+
+## Dashboard redesign release — 2026-12-13
+- Admin Dashboard, Client Dashboard and Client Administrator visual refresh committed directly to `main`; design tokens use white, `#0F172A` and `#2563EB`.
+- Added consistent responsive navigation, footer WhatsApp links, floating Help controls, table search/filter/pagination and mobile card treatment.
+- Fixed a pre-existing stray brace in the served Client Administrator browser script that caused `Unexpected token '}'`; the post-deploy browser check reports no page errors.
+- QA coverage: 3 dashboard routes × 4 viewport widths (390/768/1024/1440) = 12 successful HTTP 200 checks, zero page errors, zero horizontal overflow.
+- The final UI screenshots are in the QA desktop workspace at `~/qa/shots/`.
+- Live WhatsApp test remains explicitly PAUSED per owner instruction; no outbound message has been sent.
+- Project progress estimate: 94%; live delivery test and authenticated end-to-end tenant workflow remain pending.
