@@ -73,8 +73,10 @@ test('QR reconnect/status and template routes exist', () => {
 });
 
 test('developer credit and responsive layouts are present in both dashboards', () => {
-  assert.match(admin, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
-  assert.match(client, /Developed by Muhammad Shahzad \| WhatsApp 03046093592/);
+  assert.match(admin, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
+  assert.match(client, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
+  assert.ok(admin.includes('href="https://wa.me/923046093592"'));
+  assert.ok(client.includes('href="https://wa.me/923046093592"'));
   assert.match(admin, /@media\(max-width:767px\)/);
   assert.match(client, /@media\(max-width:767px\)/);
   assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
@@ -151,11 +153,13 @@ test('dashboard pages use shared light theme, sidebar, QR state alerts and loadi
   }
 });
 
-test('developer credit exact string is present in dashboard and support views', () => {
-  const exact = 'Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592';
+test('developer credit is exact and WhatsApp number is clickable in dashboard and support views', () => {
+  const exact = 'Developed by Muhammad Shahzad | Need Help? WhatsApp:';
+  const wa = 'href="https://wa.me/923046093592"';
+  const serverLegacy = 'Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592';
   assert.ok(client.includes(exact));
   assert.ok(admin.includes(exact));
-  assert.ok(server.includes(exact));
-  assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact));
-  assert.ok(admin.includes('Help & support') && admin.includes(exact));
+  assert.ok(server.includes(serverLegacy));
+  assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact) && client.includes(wa));
+  assert.ok(admin.includes('Help & support') && admin.includes(exact) && admin.includes(wa));
 });
