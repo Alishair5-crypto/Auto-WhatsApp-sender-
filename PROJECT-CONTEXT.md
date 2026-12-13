@@ -37,7 +37,7 @@
 - `npm test`: regression suite passed in GitHub Actions.
 - `npm audit --audit-level=high`: passed with no high-severity advisories in GitHub Actions.
 - Production health endpoint returns HTTP 200: `{"ok":true,"service":"auto-whatsapp-sender-api","database":"connected"}`.
-- Responsive Playwright checks completed for Admin, Client and Client Administrator at 390, 768, 1024 and 1440px: HTTP 200, no page errors and no horizontal document overflow across all 12 route/viewport combinations.
+- Responsive Playwright checks completed for Admin, Client and Client Administrator at 390, 768, 1024 and 1440px: HTTP 200, no page errors and no horizontal document overflow across all 12 route/viewport combinations. Screenshots show the logged-out/auth-gated entry screens; authenticated dashboard data views and tenant workflows still need a user-authorized session.
 - Browser checks confirmed the Help control and developer footer on all three surfaces, plus the requested primary blue `rgb(37, 99, 235)`.
 - Latest screenshots are saved in the QA desktop workspace under `~/qa/shots/` as `<dashboard>-<viewport>.png`.
 
@@ -59,4 +59,4 @@
 - QA coverage: 3 dashboard routes × 4 viewport widths (390/768/1024/1440) = 12 successful HTTP 200 checks, zero page errors, zero horizontal overflow.
 - The final UI screenshots are in the QA desktop workspace at `~/qa/shots/`.
 - Live WhatsApp test remains explicitly PAUSED per owner instruction; no outbound message has been sent.
-- Project progress estimate: 94%; live delivery test and authenticated end-to-end tenant workflow remain pending.
+- Project progress estimate: 90%; authenticated dashboard visual QA, live delivery test and authenticated end-to-end tenant workflow remain pending.
