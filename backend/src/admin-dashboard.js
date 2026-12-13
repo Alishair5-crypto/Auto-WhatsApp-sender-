@@ -24,6 +24,14 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
   alter table wa_campaigns add column if not exists contact_ids bigint[] not null default '{}';
   create index if not exists wa_campaign_messages_campaign_idx on wa_campaign_messages(campaign_id,created_at desc);
   create index if not exists wa_campaign_messages_provider_idx on wa_campaign_messages(provider_id);`);
+  await pool.query(`create table if not exists wa_admin_instances(
+    instance_name text primary key,status text not null default 'Draft',created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+  );
+  create table if not exists wa_admin_instance_jobs(
+    id bigserial primary key,instance_name text not null,status text not null default 'saving',
+    step integer not null default 1,error text,qr jsonb,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+  );
+  create index if not exists wa_admin_instance_jobs_created_idx on wa_admin_instance_jobs(created_at desc);`);
   const router=express.Router();
   router.use('/api/admin',admin);
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
@@ -56,13 +64,13 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
-  async function evolution(path,method='GET',body) {
+  async function evolution(path,method='GET',body,timeoutMs=12000) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
     const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
     const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
     let response,raw;
     try{response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
     catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out after 12 seconds. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
@@ -91,8 +99,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const rows=Array.isArray(data)?data:(data.instances||[]);
     const providerRows=rows.map(x=>({name:x.instance?.instanceName||x.instanceName||x.name,status:((x.connectionStatus||x.instance?.state||x.instance?.status)==='open'?'Connected':((x.connectionStatus||x.instance?.state||x.instance?.status)==='close'?'Disconnected':'QR Pending'))}));
     const db=await pool.query('select id,instance_name,client_id from wa_client_instances order by created_at desc');
+    const adminDb=await pool.query('select instance_name,status from wa_admin_instances order by created_at desc');
     const known=new Set(providerRows.map(x=>x.name));
     for(const row of db.rows){if(!known.has(row.instance_name))providerRows.push({id:row.id,name:row.instance_name,status:'Unavailable',clientId:row.client_id,source:'database'});}
+    for(const row of adminDb.rows){if(!known.has(row.instance_name))providerRows.push({name:row.instance_name,status:row.status,source:'admin-database'});}
     res.json({success:true,instances:providerRows});
   }catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/sync',async(_req,res)=>{try{
@@ -105,35 +115,56 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     console.log('Evolution Sync: repaired='+repaired.length+' missing='+missing.length);
     res.json({success:true,repaired,missing,instances_count:verifiedRows.length});
   }catch(e){console.error('Evolution sync failed:',e.message);fail(res,e.status||502,e.message)}});
+  async function runAdminInstanceJob(jobId,name){
+    const update=async(status,step,extra={})=>pool.query('update wa_admin_instance_jobs set status=$2,step=$3,error=$4,qr=$5,updated_at=now() where id=$1',[jobId,status,step,extra.error||null,extra.qr||null]);
+    try{
+      await update('creating_evolution',2);
+      let data;
+      try{data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'},10000)}
+      catch(error){
+        if(error.status===400||error.status===409){
+          const existing=await evolution('/instance/fetchInstances','GET',undefined,10000),rows=Array.isArray(existing)?existing:(existing.instances||[]);
+          data=rows.find(x=>(x.instance?.instanceName||x.instanceName||x.name)===name);
+          if(!data)throw error;
+        }else throw error;
+      }
+      await pool.query("update wa_admin_instances set status='QR Pending',updated_at=now() where instance_name=$1",[name]);
+      await update('getting_qr',3);
+      let qr=data?.qrcode||data?.qr||data?.base64?data:null;
+      if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64)){
+        const connected=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,10000);
+        qr=connected;
+      }
+      if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64))throw Object.assign(new Error('Evolution did not return a QR code. Try Refresh.'),{status:502});
+      await update('completed',3,{qr});
+      const hook=webhookUrl();if(hook)evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},10000).catch(error=>console.error('Instance webhook setup failed:',error.message));
+    }catch(error){
+      const timedOut=/timed out/i.test(error.message||'')||error.name==='AbortError';
+      const message=timedOut?'Failed to create: Evolution timeout. Try again.':String(error.message||'Could not create instance').slice(0,500);
+      await update('failed',0,{error:message});
+      await pool.query("update wa_admin_instances set status='Failed',updated_at=now() where instance_name=$1",[name]).catch(()=>{});
+    }
+  }
   router.post('/api/admin/instances',async(req,res)=>{try{
     const name=String(req.body?.name||'shahzad').trim();
     if(!/^[A-Za-z0-9_-]{1,64}$/.test(name))return fail(res,400,'Invalid instance name');
-    // Make creation idempotent: a previous create may have succeeded even if the
-    // browser lost the response. Reuse that instance instead of returning 400.
-    const existingData=await evolution('/instance/fetchInstances');
-    const existingRows=Array.isArray(existingData)?existingData:(existingData.instances||[]);
-    const existing=existingRows.find(x=>(x.instance?.instanceName||x.instanceName||x.name)===name);
-    let data,alreadyExists=Boolean(existing);
-    if(existing)data=existing;
-    else {
-      try{data=await evolution('/instance/create','POST',{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'});}
-      catch(createError){
-        if(createError.status===400||createError.status===409){
-          const refreshed=await evolution('/instance/fetchInstances');
-          const rows=Array.isArray(refreshed)?refreshed:(refreshed.instances||[]);
-          const found=rows.find(x=>(x.instance?.instanceName||x.instanceName||x.name)===name);
-          if(!found)throw createError;
-          data=found;alreadyExists=true;
-        }else throw createError;
-      }
-    }
-    const verifyData=await evolution('/instance/fetchInstances');const verifyRows=Array.isArray(verifyData)?verifyData:(verifyData.instances||[]);if(!verifyRows.some(x=>(x.instance?.instanceName||x.instanceName||x.name)===name))throw Object.assign(new Error('Evolution: Instance was not found after creation; no success reported.'),{status:502});
-    const hook=webhookUrl();let webhookConfigured=false,webhookWarning='';
-    if(hook){try{await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']});webhookConfigured=true}catch(error){webhookWarning='Instance created; webhook setup needs attention: '+error.message;console.error('Instance webhook setup failed:',error.message)}}
-    // Never return the per-instance API-key hash to the browser.
-    const safeData={instance:data?.instance||{instanceName:name},...(data?.qrcode?{qrcode:data.qrcode}:{})};
-    res.status(alreadyExists?200:201).json({success:true,data:safeData,alreadyExists,webhookConfigured,webhookWarning});
-  }catch(e){console.error('Instance create failed:',e.message);fail(res,e.status||502,e.message||'Could not create instance')}});
+    const saved=await pool.query("insert into wa_admin_instances(instance_name,status) values($1,'Creating') on conflict(instance_name) do update set status='Creating',updated_at=now() returning instance_name",[name]);
+    const job=await pool.query("insert into wa_admin_instance_jobs(instance_name,status,step) values($1,'saving',1) returning id",[name]);
+    const jobId=job.rows[0].id;
+    res.status(202).json({success:true,jobId,instance:name,step:1,status:'saving'});
+    setImmediate(()=>runAdminInstanceJob(jobId,name).catch(error=>console.error('Instance job failed:',error.message)));
+  }catch(e){console.error('Instance draft save failed:',e.message);fail(res,500,e.message||'Could not save instance draft')}});
+  router.get('/api/admin/instances/jobs/:id',async(req,res)=>{try{
+    const q=await pool.query('select id,instance_name,status,step,error,qr,created_at,updated_at from wa_admin_instance_jobs where id=$1',[req.params.id]);
+    if(!q.rowCount)return fail(res,404,'Creation job not found');
+    res.json({success:true,job:q.rows[0]});
+  }catch(e){fail(res,500,'Could not read creation progress')}});
+  router.delete('/api/admin/instances/drafts/:name',async(req,res)=>{try{
+    const name=String(req.params.name||'').trim();
+    await pool.query("delete from wa_admin_instances where instance_name=$1 and status in ('Draft','Failed')",[name]);
+    res.json({success:true});
+  }catch(e){fail(res,500,'Could not delete draft')}});
+
   async function ensureWebhook(name){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']});}
   router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const data=await evolution('/instance/connect/'+encodeURIComponent(req.params.name));let webhookWarning='';try{await ensureWebhook(req.params.name)}catch(e){webhookWarning='QR retrieved, but webhook setup failed: '+e.message}res.json({success:true,data,webhookWarning})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
