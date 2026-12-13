@@ -265,7 +265,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
 
   async function runClientCampaign(id){
     const q=await pool.query("update wa_campaigns set status='sending',status_reason=null,started_at=now() where id=$1 and client_id is not null and status in ('queued','scheduled') and scheduled_at<=now() returning *",[id]);
-    if(!q.rowCount)return;const c=q.rows[0];let paused=false;
+    if(!q.rowCount)return;const c=q.rows[0];let paused=false,campaignSent=0;
     const pause=async reason=>{paused=true;await pool.query("update wa_campaigns set status='paused',status_reason=$1,completed_at=now() where id=$2 and client_id=$3",[reason,id,c.client_id])};
     try{
       const targets=await pool.query("select id,name,phone from wa_contacts where client_id=$1 and opted_in=true and (($2::bigint[]='{}'::bigint[]) or id=any($2::bigint[])) order by id",[c.client_id,c.contact_ids||[]]);
@@ -276,10 +276,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
         const already=await pool.query('select 1 from wa_campaign_messages where campaign_id=$1 and contact_id=$2 limit 1',[c.id,t.id]);
         if(already.rowCount)continue;
         const consent=await pool.query('select 1 from wa_contacts where id=$1 and client_id=$2 and opted_in=true',[t.id,c.client_id]);if(!consent.rowCount)continue;
-        if(c.campaign_limit!==null&&c.campaign_limit!==undefined){
-          const sent=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status in ('sent','delivered','read')",[c.id]);
-          if(Number(sent.rows[0].count)>=Number(c.campaign_limit)){await pause('Limit Reached');break}
-        }
+        if(c.campaign_limit!==null&&c.campaign_limit!==undefined&&campaignSent>=Number(c.campaign_limit)){await pause('Limit Reached');break}
         await pool.query("insert into wa_client_daily_usage(client_id,usage_date,sent_count,daily_limit) values($1,$2,(select count(*)::int from wa_campaign_messages m join wa_campaigns x on x.id=m.campaign_id where x.client_id=$1 and m.status in ('sent','delivered','read') and (m.created_at at time zone 'Asia/Karachi')::date=$2::date),$3) on conflict(client_id,usage_date) do nothing",[c.client_id,localDate,Number(c.daily_limit||500)]);
         const reservation=await pool.query("update wa_client_daily_usage set daily_limit=least(daily_limit,$3),sent_count=sent_count+1,updated_at=now() where client_id=$1 and usage_date=$2::date and sent_count<least(daily_limit,$3) returning sent_count",[c.client_id,localDate,Number(c.daily_limit||500)]);
         if(!reservation.rowCount){await pause('Limit Reached');break}
@@ -287,16 +284,14 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
           const caption=String(c.message||'').replace(/\{\{\s*name\s*\}\}/gi,t.name);
           const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
+          campaignSent++;
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}]);
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
-        if(c.campaign_limit!==null&&c.campaign_limit!==undefined){
-          const sentAfter=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status in ('sent','delivered','read')",[c.id]);
-          if(Number(sentAfter.rows[0].count)>=Number(c.campaign_limit)){await pause('Limit Reached');break}
-        }
+        if(c.campaign_limit!==null&&c.campaign_limit!==undefined&&campaignSent>=Number(c.campaign_limit)){await pause('Limit Reached');break}
         const dailyAfter=await pool.query("select sent_count,daily_limit from wa_client_daily_usage where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
         if(dailyAfter.rowCount&&Number(dailyAfter.rows[0].sent_count)>=Number(dailyAfter.rows[0].daily_limit)){await pause('Limit Reached');break}
         if(index<targets.rows.length-1&&!paused)await new Promise(resolve=>setTimeout(resolve,Math.max(1,Number(c.delay_seconds)||15)*1000));
