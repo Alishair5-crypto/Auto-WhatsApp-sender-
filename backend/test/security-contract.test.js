@@ -262,6 +262,9 @@ test('PR10 Evolution connection status, sync/repair, delete fallback and QR time
   assert.match(admin, /Evolution Check: Offline/);
   assert.match(client, /setTimeout\(\(\)=>controller\.abort\(\),12000\)/);
   assert.match(client, /Evolution: Request timed out after 12 seconds/);
+  assert.match(admin, /\(j\.error\|\|'Request failed'\)/);
+  assert.match(client, /\(j\.error\|\|'Request failed'\)/);
+  assert.match(client, /status:'Unavailable'/);
   assert.match(admin, /id="syncInstances"/);
   assert.match(admin, /id="evolutionHealth"/);
 });
