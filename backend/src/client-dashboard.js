@@ -47,6 +47,19 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     alter table wa_campaigns add column if not exists failure_limit integer not null default 5;
     alter table wa_campaigns add column if not exists status_reason text;
     create table if not exists wa_client_daily_usage(client_id bigint not null references wa_clients(id) on delete cascade,usage_date date not null,sent_count integer not null default 0,daily_limit integer not null,updated_at timestamptz not null default now(),primary key(client_id,usage_date));
+    create table if not exists wa_client_webhooks(
+      id bigserial primary key,client_id bigint not null references wa_clients(id) on delete cascade,
+      url text not null,events text[] not null default '{}',enabled boolean not null default true,
+      created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+    );
+    create index if not exists wa_client_webhooks_owner_idx on wa_client_webhooks(client_id,created_at desc);
+    create table if not exists wa_client_webhook_deliveries(
+      id bigserial primary key,webhook_id bigint not null references wa_client_webhooks(id) on delete cascade,
+      client_id bigint not null references wa_clients(id) on delete cascade,event text not null,
+      status text not null check(status in ('success','failed')),response_status integer,
+      response_body text not null default '',created_at timestamptz not null default now()
+    );
+    create index if not exists wa_client_webhook_deliveries_owner_idx on wa_client_webhook_deliveries(client_id,webhook_id,created_at desc);
   `);
 
   async function evolution(path,method='GET',body) {
@@ -179,6 +192,66 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
 
   const cr=express.Router();cr.use('/api/client',clientAuth);
   cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
+  const webhookEvents=['message.sent','message.failed','campaign.completed'];
+  const validWebhookUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!['localhost','127.0.0.1','::1'].includes(u.hostname)&&!/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(u.hostname)}catch{return false}};
+  async function deliverTenantEvent(clientId,event,data){
+    const hooks=await pool.query('select id,url from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
+    for(const hook of hooks.rows){
+      let status='failed',responseStatus=null,responseBody='';
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+      try{
+        const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0'},body:JSON.stringify({id:randomBytes(8).toString('hex'),event,createdAt:new Date().toISOString(),data}),signal:controller.signal});
+        responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
+      }catch(e){responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000)}
+      finally{clearTimeout(timeout)}
+      await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,clientId,event,status,responseStatus,responseBody]).catch(e=>console.error('Webhook delivery log failed',e));
+    }
+  }
+  cr.get('/api/client/webhooks',async(req,res)=>{try{
+    const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
+      (select d.status from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_status,
+      (select d.created_at from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_delivery
+      from wa_client_webhooks w where w.client_id=$1 order by w.created_at desc`,[req.client.id]);
+    res.json({success:true,webhooks:q.rows,events:webhookEvents});
+  }catch(e){console.error(e);fail(res,500,'Could not load webhooks')}});
+  cr.post('/api/client/webhooks',async(req,res)=>{try{
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[];
+    if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
+    if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
+    const q=await pool.query('insert into wa_client_webhooks(client_id,url,events,enabled) values($1,$2,$3,true) returning id,url,events,enabled,created_at,updated_at',[req.client.id,url,events]);
+    res.status(201).json({success:true,webhook:q.rows[0]});
+  }catch(e){console.error(e);fail(res,500,'Could not create webhook')}});
+  cr.patch('/api/client/webhooks/:id',async(req,res)=>{try{
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=req.body?.enabled!==false;
+    if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
+    if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
+    const q=await pool.query('update wa_client_webhooks set url=$1,events=$2,enabled=$3,updated_at=now() where id=$4 and client_id=$5 returning id,url,events,enabled,created_at,updated_at',[url,events,enabled,req.params.id,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Webhook not found');
+    res.json({success:true,webhook:q.rows[0]});
+  }catch(e){console.error(e);fail(res,500,'Could not update webhook')}});
+  cr.get('/api/client/webhooks/:id/deliveries',async(req,res)=>{try{
+    const own=await pool.query('select id from wa_client_webhooks where id=$1 and client_id=$2',[req.params.id,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'Webhook not found');
+    const q=await pool.query('select id,event,status,response_status,response_body,created_at from wa_client_webhook_deliveries where webhook_id=$1 and client_id=$2 order by created_at desc limit 50',[req.params.id,req.client.id]);
+    res.json({success:true,deliveries:q.rows});
+  }catch(e){console.error(e);fail(res,500,'Could not load delivery logs')}});
+  cr.post('/api/client/webhooks/:id/test',async(req,res)=>{let status='failed',responseStatus=null,responseBody='';try{
+    const own=await pool.query('select id,url,events from wa_client_webhooks where id=$1 and client_id=$2 and enabled=true',[req.params.id,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'Webhook not found or disabled');
+    const hook=own.rows[0],payload={id:'test_'+randomBytes(8).toString('hex'),event:'webhook.test',tenantId:req.client.id,createdAt:new Date().toISOString(),data:{message:'This is a test webhook delivery.'}};
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+    try{
+      const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0'},body:JSON.stringify(payload),signal:controller.signal});
+      responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
+    }finally{clearTimeout(timeout)}
+    await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,req.client.id,'webhook.test',status,responseStatus,responseBody]);
+    res.json({success:status==='success',status,responseStatus,responseBody});
+  }catch(e){
+    responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000);
+    try{await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) select id,$2,$3,$4,$5,$6 from wa_client_webhooks where id=$1 and client_id=$2',[req.params.id,req.client.id,'webhook.test','failed',responseStatus,responseBody])}catch{}
+    res.json({success:false,status:'failed',responseStatus,responseBody});
+  }});
+
   cr.get('/api/client/instances',async(req,res)=>{try{
     const q=await pool.query('select id,instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
     const rows=await Promise.all(q.rows.map(async x=>{try{const d=await evolution('/instance/connectionState/'+encodeURIComponent(x.instance_name));const state=d.instance?.state||d.state||'unknown';return {...x,status:state==='open'?'Connected':state==='close'?'Disconnected':'QR Pending'}}catch{return {...x,status:'Unavailable'}}}));
@@ -301,9 +374,11 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
           const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
           campaignSent++;
+          await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}]);
+          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:String(e.message||'Delivery failed').slice(0,240)});
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
@@ -312,7 +387,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
         if(dailyAfter.rowCount&&Number(dailyAfter.rows[0].sent_count)>=Number(dailyAfter.rows[0].daily_limit)){await pause('Limit Reached');break}
         if(index<targets.rows.length-1&&!paused)await new Promise(resolve=>setTimeout(resolve,Math.max(1,Number(c.delay_seconds)||15)*1000));
       }
-      if(!paused)await pool.query("update wa_campaigns set status='completed',status_reason=null,completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);
+      if(!paused){await pool.query("update wa_campaigns set status='completed',status_reason=null,completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);await deliverTenantEvent(c.client_id,'campaign.completed',{campaignId:c.id,name:c.name,sent:campaignSent});}
     }catch(e){console.error('Client campaign failed',e);await pool.query("update wa_campaigns set status='failed',status_reason=$1,completed_at=now() where id=$2 and client_id=$3",[String(e.message||'Campaign failed').slice(0,240),id,c.client_id])}
   }
   const timer=setInterval(async()=>{try{
@@ -343,7 +418,19 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
       $('import').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({contacts:contactsPreview})});say('Imported '+j.inserted+'; duplicates '+j.duplicates+'; invalid '+j.invalid);render()}catch(e){fieldError('file',e.message)}};
       $('search').oninput=()=>{const t=$('search').value.toLowerCase();$('contactTable').querySelectorAll('tr').forEach((r,i)=>{if(i)r.hidden=!r.textContent.toLowerCase().includes(t)})};
     }
-    if(tab==='webhooks'){$('content').innerHTML='<section><h3>Webhook connection</h3><p>Evolution webhooks are configured server-side for each WhatsApp instance. Message status and opt-out events are processed by the backend.</p><p class="muted">If events stop updating, ask the administrator to verify the Evolution webhook configuration.</p></section>'}
+    if(tab==='webhooks'){
+      const j=await api('/api/client/webhooks');
+      const options=j.events.map(e=>'<label style="display:inline-flex;gap:6px;margin:6px 14px 6px 0"><input type="checkbox" name="webhookEvent" value="'+e+'"> '+e+'</label>').join('');
+      $('content').innerHTML='<section><div class="row" style="justify-content:space-between;align-items:center"><div><h3>Webhook endpoints</h3><p class="muted">Configure HTTPS endpoints and inspect delivery results for this workspace.</p></div><button class="primary" id="addWebhook">+ Add webhook</button></div><div id="webhookForm" hidden><label for="webhookUrl">Endpoint URL</label><input id="webhookUrl" type="url" placeholder="https://example.com/webhooks/slimsmart" required style="width:min(100%,680px)"><div><strong>Events</strong><div id="webhookEvents">'+options+'</div></div><div class="row"><button class="primary" id="saveWebhook">Save webhook</button><button id="cancelWebhook">Cancel</button></div></div><div class="tablewrap"><table><tr><th>URL</th><th>Events</th><th>Status</th><th>Last delivery</th><th>Actions</th></tr>'+j.webhooks.map(w=>'<tr><td>'+String(w.url).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td><td>'+w.events.join(', ')+'</td><td>'+(w.last_status==='failed'?'<span style="color:#b91c1c;font-weight:700">Failed</span>':w.enabled?'Enabled':'Disabled')+'</td><td>'+(w.last_delivery?new Date(w.last_delivery).toLocaleString():'Never')+'</td><td><button data-test-hook="'+w.id+'">Test Webhook</button> <button data-edit-hook="'+w.id+'">Configure</button> <button data-logs-hook="'+w.id+'">Delivery Logs</button></td></tr>').join('')+'</table></div><div id="webhookLogs"></div><p id="webhookResult" role="status"></p></section>';
+      let editing=null;
+      const form=$('webhookForm');
+      $('addWebhook').onclick=()=>{editing=null;$('webhookUrl').value='';document.querySelectorAll('[name=webhookEvent]').forEach(x=>x.checked=false);form.hidden=false};
+      $('cancelWebhook').onclick=()=>{form.hidden=true};
+      $('saveWebhook').onclick=async()=>{const url=$('webhookUrl').value.trim(),events=[...document.querySelectorAll('[name=webhookEvent]:checked')].map(x=>x.value);try{if(!url||!events.length)throw Error('Enter an HTTPS URL and select at least one event');await api(editing?'/api/client/webhooks/'+editing:'/api/client/webhooks',{method:editing?'PATCH':'POST',body:JSON.stringify({url,events})});say('Webhook saved');render()}catch(e){$('webhookResult').textContent=e.message}};
+      document.querySelectorAll('[data-edit-hook]').forEach(b=>b.onclick=()=>{const w=j.webhooks.find(x=>String(x.id)===b.dataset.editHook);if(!w)return;editing=w.id;$('webhookUrl').value=w.url;document.querySelectorAll('[name=webhookEvent]').forEach(x=>x.checked=w.events.includes(x.value));form.hidden=false});
+      document.querySelectorAll('[data-test-hook]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/client/webhooks/'+b.dataset.testHook+'/test',{method:'POST',body:'{}'});$('webhookResult').textContent=r.success?'Test delivered successfully (HTTP '+r.responseStatus+')':'Test failed: '+(r.responseBody||r.responseStatus||'delivery error');}catch(e){$('webhookResult').textContent='Test failed: '+e.message}});
+      document.querySelectorAll('[data-logs-hook]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/client/webhooks/'+b.dataset.logsHook+'/deliveries');$('webhookLogs').innerHTML='<h4>Last 50 deliveries</h4><table><tr><th>Event</th><th>Status</th><th>Time</th><th>Response</th></tr>'+r.deliveries.map(d=>'<tr><td>'+d.event+'</td><td>'+(d.status==='failed'?'<strong style="color:#b91c1c">Failed</strong>':'Success')+'</td><td>'+new Date(d.created_at).toLocaleString()+'</td><td>'+String(d.response_status||'—')+' '+String(d.response_body||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td></tr>').join('')+'</table>'}catch(e){$('webhookLogs').textContent=e.message}});
+    }
     if(tab==='help'){$('content').innerHTML='<section><h3>Getting started</h3><ol><li>Create a WhatsApp instance.</li><li>Scan the QR code using WhatsApp → Linked devices.</li><li>Import contacts and record consent before messaging.</li><li>Create a campaign using opted-in contacts only.</li></ol></section><section><h3>Support</h3><p>Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></p></section>'}
     if(tab==='templates'){const j=await api('/api/client/templates');$('content').innerHTML='<section><div class="row" style="justify-content:space-between;align-items:center"><h3>Message templates</h3><button class="primary" id="newTemplate">+ New Template</button></div><div id="templateForm" hidden><label for="templateName">Template name</label><input id="templateName" maxlength="80" placeholder="Welcome message" required><label for="templateBody">Message / image caption</label><textarea id="templateBody" maxlength="4000" placeholder="Hello {{name}}, welcome to our updates."></textarea><label for="templateImageFile">Template image (JPG, PNG, WEBP · max 10 MB)</label><input id="templateImageFile" type="file" accept="image/jpeg,image/png,image/webp"><div id="templateImagePreview" class="image-preview-wrap">Preview, file size and dimensions appear here.</div><div class="row"><button class="primary" id="saveTemplate">Save template</button><button type="button" id="cancelTemplate">Cancel</button></div></div><div id="templateRows"></div></section>';let templateImage='',editingTemplateId=null;const resetForm=()=>{editingTemplateId=null;$('templateName').value='';$('templateBody').value='';$('templateImageFile').value='';templateImage='';$('templateImagePreview').textContent='Preview, file size and dimensions appear here.';$('saveTemplate').textContent='Save template';$('templateForm').hidden=true};const draw=()=>{$('templateRows').innerHTML=j.templates.length?j.templates.map(t=>'<article class="template-row">'+(t.media_url?'<img class="template-thumb" alt="Template image" src="'+esc(t.media_url)+'">':'')+'<strong>'+esc(t.name)+'</strong><p>'+esc(t.body)+'</p><div class="row"><button data-edit-template="'+t.id+'">Edit</button><button data-delete-template="'+t.id+'">Delete</button></div></article>').join(''):'<p class="muted">No saved templates yet. Select New Template to create one.</p>'};draw();$('newTemplate').onclick=()=>{resetForm();$('templateForm').hidden=false;$('templateName').focus()};$('cancelTemplate').onclick=resetForm;$('templateImageFile').onchange=async()=>{try{templateImage=await compressImageFile($('templateImageFile').files[0],'templateImagePreview')}catch(e){templateImage='';say(e.message)}};$('saveTemplate').onclick=async()=>{try{const x=await api(editingTemplateId?'/api/client/templates/'+editingTemplateId:'/api/client/templates',{method:editingTemplateId?'PATCH':'POST',body:JSON.stringify({name:$('templateName').value,body:$('templateBody').value,mediaData:templateImage})});j.templates=j.templates.filter(t=>String(t.id)!==String(x.template.id));j.templates.push(x.template);resetForm();draw();say('Template saved')}catch(e){fieldError('templateName',e.message)}};document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>{const t=j.templates.find(x=>String(x.id)===b.dataset.editTemplate);if(!t)return;editingTemplateId=t.id;$('templateForm').hidden=false;$('templateName').value=t.name;$('templateBody').value=t.body;$('templateImageFile').value='';templateImage=t.media_url||'';$('templateImagePreview').innerHTML=templateImage?'<img class="image-preview" alt="Template image" src="'+esc(templateImage)+'"><p>Existing template image.</p>':'No image selected.';$('saveTemplate').textContent='Update template';$('templateName').focus()});document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this template?'))return;try{await api('/api/client/templates/'+b.dataset.deleteTemplate,{method:'DELETE'});j.templates=j.templates.filter(t=>String(t.id)!==b.dataset.deleteTemplate);draw()}catch(e){say(e.message)}})}
     if(tab==='campaigns'){const [i,c,t]=await Promise.all([api('/api/client/instances'),api('/api/client/contacts'),api('/api/client/templates')]);instances=i.instances;contacts=c.contacts;let campaignImage='';$('content').innerHTML='<section><h3>Create campaign</h3><label>Campaign name</label><input id="campName" required value="New campaign"><label>WhatsApp instance</label><select id="campInstance" required>'+instances.map(x=>'<option value="'+x.id+'">'+esc(x.instance_name)+' — '+esc(x.status)+'</option>').join('')+'</select><label>Contacts (select opted-in contacts)</label><select id="campContacts" multiple size="7" required>'+contacts.filter(x=>x.opted_in).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' — '+esc(x.phone)+'</option>').join('')+'</select><label>Message template / text</label><select id="template"><option value="">Custom message</option><option value="Hello {{name}}, welcome!">Welcome</option><option value="Hello {{name}}, here is our latest offer. Reply STOP to opt out.">Offer</option>'+t.templates.map(x=>'<option value="'+esc(x.body)+'">'+esc(x.name)+(x.media_url?' · Image':'')+'</option>').join('')+'</select><label>Message type</label><select id="campaignMode"><option value="text">Text Only</option><option value="image">Image + Caption</option></select><textarea id="message" maxlength="4000" placeholder="Hello {{name}}..."></textarea><label for="campaignImageFile">Campaign image (JPG, PNG, WEBP · max 10 MB)</label><input id="campaignImageFile" type="file" accept="image/jpeg,image/png,image/webp"><div id="campaignImagePreview" class="image-preview-wrap">Preview, file size and dimensions appear here.</div><label>Delay Between Messages</label><select id="campaignDelay"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15" selected>15 seconds (default)</option><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option><option value="custom">Custom seconds</option></select><input id="campaignDelayCustom" type="number" min="1" max="3600" step="1" value="15" hidden aria-label="Custom delay in seconds"><p class="muted">Delay protects WhatsApp number from blocking.</p><section class="sending-control"><h4>Sending Control</h4><label for="campaignLimit">Campaign Limit (maximum messages)</label><input id="campaignLimit" type="number" min="1" max="100000" value="50" placeholder="50, 100, 500"><label><input id="campaignUnlimited" type="checkbox" style="width:auto"> Unlimited campaign messages</label><label for="dailyLimit">Daily Limit (across all campaigns)</label><select id="dailyLimit"><option value="100">100 messages/day</option><option value="500" selected>500 messages/day</option><option value="1000">1,000 messages/day</option></select><p class="muted">Per Contact Limit: 1 message per contact per campaign (always enforced).</p><label for="startMode">Start Time</label><select id="startMode"><option value="now" selected>Start Now</option><option value="schedule">Schedule Later</option></select><label for="schedule">Scheduled date and time</label><input id="schedule" type="datetime-local" hidden><label for="failureLimit">Stop after failed messages</label><input id="failureLimit" type="number" min="1" max="1000" value="5"><p class="muted">Campaign automatically pauses when a campaign or daily limit is reached.</p></section><label>Schedule (optional)</label><input id="schedule" type="datetime-local"><button class="primary" id="send">Send now / Schedule</button></section><section><h3>Campaign History</h3><div id="reports"></div></section>';

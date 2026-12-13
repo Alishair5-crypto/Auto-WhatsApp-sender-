@@ -184,3 +184,22 @@ test('admin instance QR uses create response first and bounds Evolution requests
   assert.match(admin, /showQr\(name,j\.data\)/);
   assert.match(admin, /button\.isConnected\)\{button\.disabled=false;button\.classList\.remove\('is-loading'\)/);
 });
+
+test('client webhook management is authenticated, tenant-scoped, and bounded to 50 delivery logs', async () => {
+  const client = await read('../src/client-dashboard.js');
+  assert.match(client, /cr\.get\('\/api\/client\/webhooks'/);
+  assert.match(client, /insert into wa_client_webhooks\(client_id,url,events,enabled\)/);
+  assert.match(client, /where w\.client_id=\$1/);
+  assert.match(client, /where id=\$4 and client_id=\$5/);
+  assert.match(client, /where webhook_id=\$1 and client_id=\$2 order by created_at desc limit 50/);
+  assert.match(client, /where id=\$1 and client_id=\$2 and enabled=true/);
+  assert.match(client, /protocol==='https:'/);
+  assert.match(client, /data-test-hook/);
+  assert.match(client, /Last 50 deliveries/);
+  assert.match(client, /Failed/);
+});
+test('Evolution webhook rejects missing or invalid tokens with HTTP 401', () => {
+  assert.ok(admin.includes("const supplied=String(req.query.token||''),expected=String(webhookToken||'')"));
+  assert.ok(admin.includes("!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))"));
+  assert.ok(admin.includes("return res.sendStatus(401)"));
+});
