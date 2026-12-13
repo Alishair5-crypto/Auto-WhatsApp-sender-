@@ -163,3 +163,12 @@ test('developer credit is exact and WhatsApp number is clickable in dashboard an
   assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact) && client.includes(wa));
   assert.ok(admin.includes('Help & support') && admin.includes(exact) && admin.includes(wa));
 });
+
+test('admin instance QR uses create response first and bounds Evolution requests', () => {
+  assert.match(admin, /AbortController\(\),timeout=setTimeout\(\(\)=>controller\.abort\(\),12000\)/);
+  assert.match(admin, /Instance created; webhook setup needs attention/);
+  assert.match(admin, /const safeData=\{instance:data\?\.instance\|\|\{instanceName:name\},\.\.\.\(data\?\.qrcode\?\{qrcode:data\.qrcode\}:\{\}\)\}/);
+  assert.match(admin, /async function showQr\(name,initialData=null\)/);
+  assert.match(admin, /showQr\(name,j\.data\)/);
+  assert.match(admin, /button\.isConnected\)\{button\.disabled=false;button\.classList\.remove\('is-loading'\)/);
+});
