@@ -68,3 +68,6 @@
 - Backend login trims supplied and configured keys, uses constant-time byte comparison, returns `Wrong Admin Key` for 401, catches DB/session failures as `Server Error`, and preserves HttpOnly cookie sessions.
 - Main commits: frontend `1524db50e742433a82abf924be459492d3376a58`; backend `d637ff3d3b9d0680c47560bf8101b4f8a52c08b2`.
 - GitHub Actions Backend QA run #192 (`49068340182`) triggered by push; pending at time of context update. Railway deployment and live request-log confirmation are pending; do not claim complete until verified.
+- Verification completed: GitHub Actions Backend QA run #192 (`49068340182`) SUCCESS; `npm install`, `npm run build`, `npm test`, and `npm audit --audit-level=high` all passed.
+- Railway production deployment `dc024ca5-9162-44cf-9c1b-8777ff885548` SUCCESS for code commit `d637ff3d3b9d0680c47560bf8101b4f8a52c08b2`; `/health` succeeded, runtime reports `API listening on 3000`, and migration check passed.
+- Post-deploy HTTP logs have not yet shown a new `/api/admin/login` request because no user click has occurred since deployment. The click handler is now explicitly attached and the capture listener excludes the Unlock button. User must click Unlock once to create the live request-log evidence and verify their actual credential/session flow.
