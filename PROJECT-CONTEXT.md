@@ -227,3 +227,16 @@
 - Merge, Railway deployment and production health verification are NOT DONE. Do not merge or deploy until Backend QA passes `npm run build`, `npm test`, and `npm audit --audit-level=high`.
 - Existing Disconnect, Retry, webhook management/event logic, More Menu, campaigns and tenant authentication were not intentionally changed.
 - Progress estimate remains 99%; PR #11 is implementation-in-progress pending CI and production verification.
+
+
+## PR #11 — Professional SaaS Create Instance UX — RELEASED 2026-12-14
+- PR #11: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/11 — MERGED (squash). Merge commit: `1cb59194e4ebf102a3d43e9f1d1e62224081a817`; final PR head: `71ea07f2cbaa5846d77ec088a90e7f6605cf6409`.
+- CI trigger issue resolved: Backend QA already had a pull_request trigger filtered to `backend/**`, but its push trigger omitted the PR feature branch. Added `feat/pr11-professional-instance-create-ux` to the push branch list. Both branch push and PR events executed.
+- Backend QA PR run #267 (`49181548103`) SUCCESS: `npm run build` PASS; `npm test` PASS (41/41); `npm audit --audit-level=high` PASS; 0 vulnerabilities. Final main run #268 (`49181623657`) SUCCESS with the same checks. Vercel integration failure is unrelated and excluded from Backend QA.
+- Restored PR #10 Evolution instance verification inside the async PR #11 flow: QR retrieval and `/instance/fetchInstances` verification run concurrently during Step 3, bounded to 10 seconds per provider request. Missing provider instance returns an explicit failure; no false success.
+- Admin instance creation persists a draft/job then returns HTTP 202 immediately; Evolution creation and QR retrieval run asynchronously. Added job progress polling, explicit failure state, Retry/Delete Draft controls, independent list loading, QR dialog and button cleanup in `finally`.
+- Railway production service `Auto WhatsApp Backend` (`ddccbbef-d983-4c90-ad80-b788d220438a`) automatically deployed merge commit `1cb59194e4ebf102a3d43e9f1d1e62224081a817`: deployment `2fd39ba8-c57c-40d7-8705-2c4dd342867d` status SUCCESS, production environment `756ee9de-a29d-4954-9e19-a0716c5f5eaa`. Logs confirm `Migration checked: both indexes OK`, `API listening on 3000`, and Railway GET healthcheck `/health` succeeded.
+- Health route source returns `{ok:true,service:'auto-whatsapp-sender-api',database:'connected'}` when the database probe succeeds; deployment healthcheck succeeded after startup.
+- PR scope preserved Disconnect, Campaign Retry, webhook management/event logic, More Menu and tenant authentication. No live WhatsApp message or QR scan was performed.
+- Developer footer, floating Help and Admin support credit remain present and unchanged.
+- Project progress estimate remains 99%; remaining work is authenticated production UX/QR scan testing with an owner-authorized WhatsApp number. PR #11 code is merged and deployed.
