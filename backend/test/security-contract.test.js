@@ -176,13 +176,14 @@ test('developer credit is exact and WhatsApp number is clickable in dashboard an
   assert.ok(admin.includes('Help & support') && admin.includes(exact) && admin.includes(wa));
 });
 
-test('admin instance QR uses create response first and bounds Evolution requests', () => {
-  assert.match(admin, /AbortController\(\),timeout=setTimeout\(\(\)=>controller\.abort\(\),12000\)/);
-  assert.match(admin, /Instance created; webhook setup needs attention/);
-  assert.match(admin, /const safeData=\{instance:data\?\.instance\|\|\{instanceName:name\},\.\.\.\(data\?\.qrcode\?\{qrcode:data\.qrcode\}:\{\}\)\}/);
+test('admin instance QR job uses bounded Evolution requests and safe QR display', () => {
+  assert.match(admin, /AbortController\(\),timeout=setTimeout\(\(\)=>controller\.abort\(\),timeoutMs\)/);
+  assert.match(admin, /async function runAdminInstanceJob\(jobId,name\)/);
+  assert.match(admin, /await update\('getting_qr',3\)/);
+  assert.match(admin, /await update\('completed',3,\{qr\}\)/);
   assert.match(admin, /async function showQr\(name,initialData=null\)/);
   assert.match(admin, /showQr\(name,job\.qr\)/);
-  assert.match(admin, /button\.isConnected\)\{button\.disabled=false;button\.classList\.remove\('is-loading'\)/);
+  assert.match(admin, /button\.disabled=false;button\.textContent='＋ Create Instance'/);
 });
 
 test('client webhook management is authenticated, tenant-scoped, and bounded to 50 delivery logs', async () => {
