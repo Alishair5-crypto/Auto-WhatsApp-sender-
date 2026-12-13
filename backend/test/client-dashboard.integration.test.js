@@ -129,6 +129,14 @@ function createPool() {
       if (q.startsWith('insert into wa_client_daily_usage')) return { rows: [], rowCount: 1 };
       if (q.startsWith('update wa_client_daily_usage set daily_limit=least')) return { rows: [{ sent_count: 1 }], rowCount: 1 };
       if (q.startsWith('select sent_count,daily_limit from wa_client_daily_usage')) return { rows: [{ sent_count: 1, daily_limit: 500 }], rowCount: 1 };
+      if (q.startsWith("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status in")) {
+        const count = sentMessages.filter(x => Number(x.values[1]) === Number(values[0]) && /'sent'/.test(x.query)).length;
+        return { rows: [{ count }], rowCount: 1 };
+      }
+      if (q.startsWith("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'")) {
+        const count = sentMessages.filter(x => Number(x.values[1]) === Number(values[0]) && /'failed'/.test(x.query)).length;
+        return { rows: [{ count }], rowCount: 1 };
+      }
       if (q.startsWith('insert into wa_campaign_messages')) {
         sentMessages.push({ values, query: q }); return { rows: [], rowCount: 1 };
       }
