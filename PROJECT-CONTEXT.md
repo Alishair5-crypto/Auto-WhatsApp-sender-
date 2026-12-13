@@ -90,3 +90,12 @@
 - JPG/PNG/WEBP files up to 10 MB are compressed in-browser without cropping; compressed payload limit is 5 MB.
 - Mobile navigation prioritizes Dashboard, Instances, Contacts and Campaigns; duplicate Help tabs are removed while developer Help actions and footer credits remain.
 - CI, responsive browser checks, npm audit and Railway deployment/health verification pending.
+
+
+## PR #3 release verification — 2026-12-13
+- PR #3 merged successfully as squash commit `cbdaeb7d7b2c57377cd129186906a953f86e0f19`.
+- GitHub Actions Backend QA run #210 passed: `npm install --ignore-scripts`, `npm run build`, `npm test`, audit report capture and `npm audit --audit-level=high`.
+- Railway production service `ddccbbef-d983-4c90-ad80-b788d220438a` deployed commit `cbdaeb7d7b2c57377cd129186906a953f86e0f19`; deployment `60cf8a70-1e17-4688-ad23-fd54bda5c8af` status SUCCESS.
+- Railway healthcheck `/health` succeeded. Source route returns `{ok:true, service:'auto-whatsapp-sender-api', database:'connected'}` on successful database probe; deploy logs confirm the healthcheck passed after startup.
+- Vercel preview integration remains unrelated and fails because it runs `npm install` from repository root where no `package.json` exists; Railway service root is correctly `/backend` and its production deployment succeeded.
+- Live mobile browser checks at 390/768/1024/1440 and a direct external JSON-body fetch remain not independently verified in this tool session.
