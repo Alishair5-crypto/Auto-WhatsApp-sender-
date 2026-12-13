@@ -90,6 +90,12 @@ function createPool() {
         const rows = templates.filter(x => x.client_id === values[0]);
         return { rows, rowCount: rows.length };
       }
+      if (q.startsWith('update wa_client_templates set name=$1,body=$2,media_url=$3,updated_at=now()')) {
+        const row = templates.find(x => x.id === Number(values[3]) && x.client_id === values[4]);
+        if (!row) return { rows: [], rowCount: 0 };
+        row.name = values[0]; row.body = values[1]; row.media_url = values[2];
+        return { rows: [row], rowCount: 1 };
+      }
       if (q.startsWith('delete from wa_client_templates')) {
         const index = templates.findIndex(x => x.id === Number(values[0]) && x.client_id === values[1]);
         if (index < 0) return { rows: [], rowCount: 0 };
@@ -215,6 +221,10 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   const savedData = await saved.json();
   const otherTemplates = await (await h.request('/api/client/templates', { token: b.data.token })).json();
   assert.equal(otherTemplates.templates.length, 0);
+  const edited = await h.request('/api/client/templates/' + savedData.template.id, { method: 'PATCH', token: a.data.token, body: JSON.stringify({ name: 'Welcome edited', body: 'Hello again' }) });
+  assert.equal(edited.status, 200);
+  const foreignEdit = await h.request('/api/client/templates/' + savedData.template.id, { method: 'PATCH', token: b.data.token, body: JSON.stringify({ name: 'Hijack', body: 'No' }) });
+  assert.equal(foreignEdit.status, 404);
   const foreignDelete = await h.request('/api/client/templates/' + savedData.template.id, { method: 'DELETE', token: b.data.token });
   assert.equal(foreignDelete.status, 404);
   const foreignCampaign = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Hello', contactIds: [202] }) });
