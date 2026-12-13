@@ -124,3 +124,14 @@
 - Railway production backend service was identified as `ddccbbef-d983-4c90-ad80-b788d220438a`, deploying repository `Alishair5-crypto/Auto-WhatsApp-sender-` from `main`, root directory `/backend`; current latest deployment at inspection was SUCCESS.
 - This execution session had GitHub read/write API access but no repository checkout/build/test shell or isolated Railway fork-creation capability. A local Git clone was attempted and failed because github.com DNS/network access was unavailable. Therefore no unverified code was committed or deployed.
 - Required next execution environment: repository checkout or Railway isolated fork with shell access to implement and run backend tests, `npm run build`, `npm test`, and `npm audit --audit-level=high`; preserve existing campaign/template rows and verify actual delay/limit behavior before production deploy.
+
+
+## Campaign controls and template restoration — implementation branch, 2026-12-13
+- New branch `fix/delay-limit-templates-restore` created from latest `main`; production `main` and existing PostgreSQL campaign/template data remain untouched.
+- Commit `0f202eec43ba0a715430cd0aa5e1f8caedd04a49`: client template list uses tenant-scoped `GET /api/client/templates`; added New Template, Edit and Delete controls and tenant-scoped PATCH update. Existing templates are retained.
+- Commit `10c3cc6bf1d6ad959430cd0aa5e1f8caedd04a49`: campaign delay selector options 5/10/15/30/60/120/custom; default 15 seconds and anti-blocking note.
+- Commit `0574843a36f4c646fb4ad10c2608dfeeeec92ed3`: campaign limit, daily limit, Start Now/Schedule Later, failure threshold and request payload controls.
+- Follow-up commits `cc703cd4509bbb34fcbcfa376193aaa705de655b`, `69ed47e9f7aae628e2fd2e6fa9a4cc3c0a84bd1d`, `24bc9bc63ce51f2a5f844f77b697e2876d2fc501`, `834d69a2dcad29b5670a8dbfb4db77c9cca289e3`, `d7ac6fe88da27a8b7755217bccf3a569230799fa`, `14981e194b3df54ea17c6da91742f860fbc9e675`, `84818cc3faf8498bbe3bfb95857857e7bcb4003d`, and `5f70430eb2fcf0e5b63a4528cd83c33b98cd2328`: persist and validate controls; add tenant/day usage accounting; enforce backend delay, campaign/daily limits, contact dedupe, failure pause and sent/limit reporting; fix validation and scheduling details.
+- The campaign worker is implemented in `backend/src/client-dashboard.js` (not `server.js`); it is registered by the existing server startup and retains the existing authentication middleware.
+- CI/build/tests/audit, PR review/merge, Railway deployment and production `/health` verification are NOT YET VERIFIED. Do not describe this branch as deployed or production-ready until CI and Railway confirm success.
+- Existing campaign and template rows are not deleted or rewritten. New campaign columns are additive migrations; existing campaigns receive defaults (15-second delay, 500 daily cap, five-failure threshold, unlimited campaign cap).

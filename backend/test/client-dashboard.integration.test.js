@@ -90,6 +90,12 @@ function createPool() {
         const rows = templates.filter(x => x.client_id === values[0]);
         return { rows, rowCount: rows.length };
       }
+      if (q.startsWith('update wa_client_templates set name=$1,body=$2,media_url=$3,updated_at=now()')) {
+        const row = templates.find(x => x.id === Number(values[3]) && x.client_id === values[4]);
+        if (!row) return { rows: [], rowCount: 0 };
+        row.name = values[0]; row.body = values[1]; row.media_url = values[2];
+        return { rows: [row], rowCount: 1 };
+      }
       if (q.startsWith('delete from wa_client_templates')) {
         const index = templates.findIndex(x => x.id === Number(values[0]) && x.client_id === values[1]);
         if (index < 0) return { rows: [], rowCount: 0 };
@@ -100,7 +106,7 @@ function createPool() {
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('insert into wa_campaigns(client_id')) {
-        const row = { id: nextCampaignId++, client_id: values[0], name: values[1], instance_name: values[2], message: values[3], contact_ids: values[4], status: values[5], scheduled_at: values[6] };
+        const row = { id: nextCampaignId++, client_id: values[0], name: values[1], instance_name: values[2], message: values[3], media_url: values[4], contact_ids: values[5], status: values[6], scheduled_at: values[7], delay_seconds: values[8], campaign_limit: values[9], daily_limit: values[10], failure_limit: values[11] };
         campaigns.push(row); return { rows: [row], rowCount: 1 };
       }
       if (q.startsWith("update wa_campaigns set status='sending'")) {
@@ -118,6 +124,18 @@ function createPool() {
       }
       if (q.startsWith('select config_value from app_settings')) {
         return { rows: [{ config_value: { url: 'https://evolution.test', encryptedKey: 'test-encrypted-key' } }], rowCount: 1 };
+      }
+      if (q.startsWith('select 1 from wa_campaign_messages where campaign_id=$1 and contact_id=$2')) return { rows: [], rowCount: 0 };
+      if (q.startsWith('insert into wa_client_daily_usage')) return { rows: [], rowCount: 1 };
+      if (q.startsWith('update wa_client_daily_usage set daily_limit=least')) return { rows: [{ sent_count: 1 }], rowCount: 1 };
+      if (q.startsWith('select sent_count,daily_limit from wa_client_daily_usage')) return { rows: [{ sent_count: 1, daily_limit: 500 }], rowCount: 1 };
+      if (q.startsWith("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status in")) {
+        const count = sentMessages.filter(x => Number(x.values[1]) === Number(values[0]) && /'sent'/.test(x.query)).length;
+        return { rows: [{ count }], rowCount: 1 };
+      }
+      if (q.startsWith("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'")) {
+        const count = sentMessages.filter(x => Number(x.values[1]) === Number(values[0]) && /'failed'/.test(x.query)).length;
+        return { rows: [{ count }], rowCount: 1 };
       }
       if (q.startsWith('insert into wa_campaign_messages')) {
         sentMessages.push({ values, query: q }); return { rows: [], rowCount: 1 };
@@ -211,6 +229,10 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   const savedData = await saved.json();
   const otherTemplates = await (await h.request('/api/client/templates', { token: b.data.token })).json();
   assert.equal(otherTemplates.templates.length, 0);
+  const edited = await h.request('/api/client/templates/' + savedData.template.id, { method: 'PATCH', token: a.data.token, body: JSON.stringify({ name: 'Welcome edited', body: 'Hello again' }) });
+  assert.equal(edited.status, 200);
+  const foreignEdit = await h.request('/api/client/templates/' + savedData.template.id, { method: 'PATCH', token: b.data.token, body: JSON.stringify({ name: 'Hijack', body: 'No' }) });
+  assert.equal(foreignEdit.status, 404);
   const foreignDelete = await h.request('/api/client/templates/' + savedData.template.id, { method: 'DELETE', token: b.data.token });
   assert.equal(foreignDelete.status, 404);
   const foreignCampaign = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Hello', contactIds: [202] }) });
