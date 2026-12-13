@@ -60,3 +60,11 @@
 - The final UI screenshots are in the QA desktop workspace at `~/qa/shots/`.
 - Live WhatsApp test remains explicitly PAUSED per owner instruction; no outbound message has been sent.
 - Project progress estimate: 90%; authenticated dashboard visual QA, live delivery test and authenticated end-to-end tenant workflow remain pending.
+
+## Admin unlock click hotfix — 2026-12-13
+- Confirmed exact root cause in `backend/src/admin-dashboard.js`: a document-level CAPTURE click listener disabled every matching action button, including `#unlock`, before its target `onclick` handler could run. This prevented the unlock handler from dispatching `POST /api/admin/login`.
+- Fixed on `main`: capture listener explicitly excludes `#unlock`; unlock now has an explicit `addEventListener('click', unlock)` handler. The handler sends JSON `{adminKey}` to `/api/admin/login` with `credentials: 'include'`, shows dashboard only after successful login, then awaits `render()` which fetches `/api/admin/dashboard`.
+- Added 15-second AbortController timeout and explicit network/server errors; button spinner is always stopped in `finally`. Wrong key shows `Wrong Admin Key` below the input.
+- Backend login trims supplied and configured keys, uses constant-time byte comparison, returns `Wrong Admin Key` for 401, catches DB/session failures as `Server Error`, and preserves HttpOnly cookie sessions.
+- Main commits: frontend `1524db50e742433a82abf924be459492d3376a58`; backend `d637ff3d3b9d0680c47560bf8101b4f8a52c08b2`.
+- GitHub Actions Backend QA run #192 (`49068340182`) triggered by push; pending at time of context update. Railway deployment and live request-log confirmation are pending; do not claim complete until verified.
