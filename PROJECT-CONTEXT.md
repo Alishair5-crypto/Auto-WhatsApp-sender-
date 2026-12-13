@@ -135,3 +135,16 @@
 - The campaign worker is implemented in `backend/src/client-dashboard.js` (not `server.js`); it is registered by the existing server startup and retains the existing authentication middleware.
 - CI/build/tests/audit, PR review/merge, Railway deployment and production `/health` verification are NOT YET VERIFIED. Do not describe this branch as deployed or production-ready until CI and Railway confirm success.
 - Existing campaign and template rows are not deleted or rewritten. New campaign columns are additive migrations; existing campaigns receive defaults (15-second delay, 500 daily cap, five-failure threshold, unlimited campaign cap).
+
+
+## Campaign controls and template restoration — PR #4 released, 2026-12-13
+- PR #4 (`https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/4`) merged successfully by squash. Merge commit: `5738276350a3b57c92a573030a27c79af66e0a61`.
+- New template UI loads tenant-owned records from `GET /api/client/templates`; adds New Template, Edit and Delete. Edit uses tenant-scoped `PATCH /api/client/templates/:id`. Existing template rows are preserved; no template/campaign data was deleted.
+- Campaign form restores delay options 5/10/15/30/60/120/custom seconds (default 15), campaign cap (default 50, with Unlimited), daily cap (100/500/1000), Start Now/Schedule Later, failure threshold (default 5), and Sent X / Limit progress.
+- Backend worker in `backend/src/client-dashboard.js` enforces server-side delay, tenant-wide daily usage reservation, campaign successful-send cap, one attempt per contact per campaign, failure-threshold pause, and automatic `Limit Reached` pause. Existing client auth middleware is unchanged. Additive migrations add delay/limit/status fields and `wa_client_daily_usage`; old campaigns get safe defaults.
+- Additional main commits: `c9ba8e3a3eee443f6abcad127d8ca3edabae5fd4` allows PATCH through CORS; `85f601356afdfb8e56c4ca81f4583e50033e7eee` requires a date/time for Schedule Later; `c72a440d7d04cf69f938c059773b86e7955f91b2` pauses immediately at successful-send cap; `17efe1e79f72f4ab8b17ab41a44fed5e3a419140` adds a regression test for 15-second pacing and a 50-message campaign cap.
+- GitHub Actions Backend QA run #224 passed on the PR merge head: build, tests and high-severity npm audit. Final main run #231 (`49118913607`) SUCCESS: `npm run build` PASS; `npm test` PASS (22/22); `npm audit --audit-level=high` PASS.
+- Railway production deployment `eb023e74-05b1-41c4-89cd-a95b71474769` SUCCESS for final main commit `17efe1e79f72f4ab8b17ab41a44fed5e3a419140`. Runtime logs confirm `Migration checked: both indexes OK`, `API listening on 3000`, and Railway `/health` healthcheck succeeded.
+- Production service: `https://auto-whatsapp-backend-production.up.railway.app`. Existing campaigns and templates were not deleted or overwritten by migrations.
+- Not yet performed: authenticated live UI/browser testing across 390/768/1024/1440px, a real WhatsApp campaign send with 15-second spacing and a 50-message live cap, and validation of the restored 10-template records against an authenticated production tenant. Do not send live WhatsApp messages without an explicitly authorized test audience/consent.
+- Project progress estimate: 97%. Remaining work is authenticated production workflow QA and owner-authorized live delivery test.
