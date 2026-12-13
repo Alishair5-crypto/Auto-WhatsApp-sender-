@@ -114,15 +114,15 @@ body{background:#fff!important;color:#0F172A!important}.client-admin-nav{positio
 .client-admin-nav>a[aria-current],.client-admin-nav>a:hover{background:#EFF6FF;color:#1D4ED8}
 .client-admin-nav .nav-support{margin-top:auto;padding:12px;color:#64748B;font-size:12px;border-top:1px solid #E2E8F0}
 .client-admin-nav .nav-support a{color:#2563EB;font-weight:700;text-decoration:none}
-.client-admin-content{margin-left:224px;max-width:1180px;padding:28px 32px 200px}.admin-brand{font-size:14px;font-weight:800;letter-spacing:.12em;color:#0F172A;margin:0 0 18px}
-.help-fab{position:fixed;right:22px;bottom:22px;z-index:1000;display:inline-flex;align-items:center;gap:8px;padding:11px 16px;background:#2563EB;color:#fff;border:1px solid #2563EB;border-radius:999px;box-shadow:0 4px 12px rgba(15,23,42,.16);text-decoration:none;font-size:14px;font-weight:700}
+.client-admin-content{margin-left:224px;max-width:1180px;padding:28px 32px 200px}.admin-brand{display:none!important;font-size:14px;font-weight:800;letter-spacing:.12em;color:#0F172A;margin:0 0 18px}
+.help-fab{position:fixed;right:16px;bottom:95px;z-index:50;display:inline-flex;align-items:center;gap:8px;padding:11px 16px;background:#2563EB;color:#fff;border:1px solid #2563EB;border-radius:999px;box-shadow:0 4px 12px rgba(15,23,42,.16);text-decoration:none;font-size:14px;font-weight:700}
 .help-fab svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dev-credit{color:#64748B!important;font-size:12px;text-align:center;padding:20px 8px}
 .dev-credit a{color:#2563EB!important;text-decoration:none}
 .client-admin-content button{border-radius:8px;background:#fff;color:#0F172A;border:1px solid #CBD5E1;min-height:42px;font:inherit;font-weight:600}
 .client-admin-content button.primary{background:#2563EB;color:#fff;border-color:#2563EB}
 .client-admin-content .field-error{color:#DC2626}
-@media(max-width:767px){.help-fab{right:14px;bottom:82px;padding:10px 13px}}
+@media(max-width:767px){.help-fab{right:16px;bottom:95px;z-index:50;padding:10px 13px}}
 
 .client-admin-content h1{font-size:26px;margin:0 0 6px}
 .client-admin-content .page-subtitle{color:#64748B;margin:0 0 24px}
@@ -368,7 +368,7 @@ th{font-size:12px;font-weight:700;background:#F8FAFC}
 .field-error{display:block;color:#DC2626;font-size:12px;margin:3px 0 8px}
 .is-invalid{border-color:#DC2626!important}
 button:disabled{opacity:.65;cursor:wait}
-.help-fab{position:fixed;right:22px;bottom:22px;z-index:1000;display:inline-flex;align-items:center;gap:8px;padding:11px 16px;background:#2563EB!important;color:#fff!important;border:1px solid #2563EB!important;border-radius:999px!important;box-shadow:0 4px 12px rgba(15,23,42,.16)!important;text-decoration:none;font-size:14px;font-weight:700}
+.help-fab{position:fixed;right:16px;bottom:95px;z-index:50;display:inline-flex;align-items:center;gap:8px;padding:11px 16px;background:#2563EB!important;color:#fff!important;border:1px solid #2563EB!important;border-radius:999px!important;box-shadow:0 4px 12px rgba(15,23,42,.16)!important;text-decoration:none;font-size:14px;font-weight:700}
 .help-fab svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:767px){
  .tablewrap table,.scroll table{min-width:0;width:100%}
@@ -376,11 +376,38 @@ button:disabled{opacity:.65;cursor:wait}
  .tablewrap tr:not(:has(th)),.scroll tr:not(:has(th)){display:block;background:#fff;border:1px solid var(--border);border-radius:8px;margin:10px 0;padding:6px}
  .tablewrap td,.scroll td{display:flex;justify-content:space-between;gap:12px;text-align:right;white-space:normal;overflow-wrap:anywhere}
  .tablewrap td:before,.scroll td:before{content:attr(data-label);font-weight:700;color:#64748B;text-align:left}
- .help-fab{right:14px;bottom:82px;padding:10px 13px}
+ .help-fab{right:16px;bottom:95px;z-index:50;padding:10px 13px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-.image-preview-wrap{border:1px dashed #CBD5E1;border-radius:10px;padding:12px;margin:8px 0 14px;color:#64748B;font-size:12px}.image-preview{display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:8px;margin:4px 0 8px}.template-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px}.template-row{padding:12px 0;border-bottom:1px solid #E2E8F0}.tabs button[data-tab="dashboard"] svg{color:#2563EB}.tabs button[data-tab="instances"] svg{color:#16A34A}.tabs button[data-tab="contacts"] svg{color:#9333EA}.tabs button[data-tab="campaigns"] svg{color:#EA5808}.tabs button[data-tab="templates"] svg{color:#DB2777}.tabs button[data-tab="webhooks"] svg{color:#0D9488}.client-admin-nav strong{display:none}.client-admin-content{padding-bottom:200px}@media(max-width:767px){.client-admin-content{padding-bottom:200px}.client-admin-nav>a{flex:1;text-align:center;min-width:0}.client-admin-nav>a:nth-child(n+3){display:none}}\n</style><main class="wrap"><div id="login" class="card login"><h2>Client Login</h2><label>Username</label><input id="username" autocomplete="username" required maxlength="40"><label>Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="200"><label>Client Code</label><input id="clientCode" autocomplete="off" required maxlength="32"><button class="primary" id="loginBtn">Login</button><p id="loginError"></p></div><div id="app" class="hidden"><header class="row"><div><div class="brand">SLIM SMART</div><h2 id="tenantTitle">WhatsApp Client</h2><span id="connectionBadge" class="connection-badge" role="status">Checking WhatsApp connection</span></div><button id="logout">Logout</button></header><nav class="tabs"><button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg> Dashboard</button><button data-tab="instances"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h8v8H8z"/></svg> Instance</button><button data-tab="contacts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.4-5 6-5s6 1.8 6 5M17 8h4M19 6v4M17 15c2.5.2 4 1.8 4 4"/></svg> Contacts</button><button data-tab="campaigns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Z"/><path d="m11 14 5-5"/></svg> Campaigns</button><button data-tab="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg> Templates</button><button data-tab="webhooks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m8 11 8-4M8 13l8 4"/></svg> Webhooks</button></nav><div id="msg"></div><div id="content"></div></div><footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></footer></main><a class="help-fab" href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer" aria-label="Contact Muhammad Shahzad on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8.5 8.5c.7 2.4 2.3 4 4.8 4.8"/></svg>Help</a><script src="/client-dashboard.js" defer></script></html>`;
+.image-preview-wrap{border:1px dashed #CBD5E1;border-radius:10px;padding:12px;margin:8px 0 14px;color:#64748B;font-size:12px}.image-preview{display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:8px;margin:4px 0 8px}.template-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px}.template-row{padding:12px 0;border-bottom:1px solid #E2E8F0}.tabs button[data-tab="dashboard"] svg{color:#2563EB}.tabs button[data-tab="instances"] svg{color:#16A34A}.tabs button[data-tab="contacts"] svg{color:#9333EA}.tabs button[data-tab="campaigns"] svg{color:#EA5808}.tabs button[data-tab="templates"] svg{color:#DB2777}.tabs button[data-tab="webhooks"] svg{color:#0D9488}.client-admin-nav strong{display:none}.client-admin-content{padding-bottom:200px}@media(max-width:767px){.client-admin-content{padding-bottom:200px}.client-admin-nav>a{flex:1;text-align:center;min-width:0}.client-admin-nav>a:nth-child(n+3){display:none}}\n
+/* PR #6 final UI regression guardrails */
+.wrap:before{content:none!important;display:none!important}
+.admin-brand{display:none!important}
+.help-fab{position:fixed!important;right:16px!important;bottom:95px!important;z-index:50!important}
+#app{padding-bottom:200px!important}
+#content:has(#campaignImageFile){padding-bottom:200px!important}
+#content:has(#campaignImageFile) label{display:block;min-width:0;overflow-wrap:anywhere}
+#content:has(#campaignImageFile) input:not([type=checkbox]),
+#content:has(#campaignImageFile) select,
+#content:has(#campaignImageFile) textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+#content:has(#campaignImageFile) input[type=file]{min-height:48px;padding:8px 10px!important;white-space:normal;overflow:visible}
+#content:has(#campaignImageFile) textarea{min-height:120px;resize:vertical}
+#content:has(#campaignImageFile) #template{width:100%;min-width:0;max-width:100%}
+#content:has(#campaignImageFile) .sending-control{margin-top:18px!important;padding:16px!important;overflow:visible!important}
+#content:has(#campaignImageFile) .sending-control label{display:block;margin:10px 0 6px}
+#content:has(#campaignImageFile) .sending-control input[type=checkbox]{display:inline-block!important;width:auto!important;min-height:0!important;margin:0 8px 0 0!important;vertical-align:middle}
+#content:has(#campaignImageFile) #campaignDelayCustom[hidden]{display:none!important}
+@media(max-width:767px){
+  .tabs button[data-tab="dashboard"],
+  .tabs button[data-tab="instances"],
+  .tabs button[data-tab="contacts"],
+  .tabs button[data-tab="campaigns"]{display:flex!important;flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
+  .tabs button[data-tab="templates"],
+  .tabs button[data-tab="webhooks"],
+  .tabs button[data-tab="help"]{display:none!important}
+}
+</style><main class="wrap"><div id="login" class="card login"><h2>Client Login</h2><label>Username</label><input id="username" autocomplete="username" required maxlength="40"><label>Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="200"><label>Client Code</label><input id="clientCode" autocomplete="off" required maxlength="32"><button class="primary" id="loginBtn">Login</button><p id="loginError"></p></div><div id="app" class="hidden"><header class="row"><div><div class="brand">SLIM SMART</div><h2 id="tenantTitle">WhatsApp Client</h2><span id="connectionBadge" class="connection-badge" role="status">Checking WhatsApp connection</span></div><button id="logout">Logout</button></header><nav class="tabs"><button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg> Dashboard</button><button data-tab="instances"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h8v8H8z"/></svg> Instance</button><button data-tab="contacts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.4-5 6-5s6 1.8 6 5M17 8h4M19 6v4M17 15c2.5.2 4 1.8 4 4"/></svg> Contacts</button><button data-tab="campaigns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Z"/><path d="m11 14 5-5"/></svg> Campaigns</button><button data-tab="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg> Templates</button><button data-tab="webhooks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m8 11 8-4M8 13l8 4"/></svg> Webhooks</button></nav><div id="msg"></div><div id="content"></div></div><footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></footer></main><a class="help-fab" href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer" aria-label="Contact Muhammad Shahzad on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8.5 8.5c.7 2.4 2.3 4 4.8 4.8"/></svg>Help</a><script src="/client-dashboard.js" defer></script></html>`;
   const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
   app.get('/client',clientPage);app.get('/client/',clientPage);
   app.get('/client-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(clientDashboardScript));
