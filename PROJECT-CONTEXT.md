@@ -31,19 +31,30 @@
 
 ## Verification
 - `npm run build`: syntax checks for server and dashboard modules.
-- `npm test`: branch CI has previously passed the regression suite.
-- `npm audit --audit-level=high`: branch CI has previously passed with zero high-severity advisories.
+- `npm test`: automated regression suite.
+- `npm audit --audit-level=high`: CI gate; latest QA runs #198–#201 passed all steps.
 - Responsive CSS supports mobile (up to 767px), tablet (768–1023px), and desktop (1024px+).
-- Visual browser screenshots at 390/768/1024/1440 are not yet captured.
+- The prior release had Playwright checks at 390, 768, 1024 and 1440px. The new UI changes in PR #2 still require fresh browser/incognito verification at those widths.
 
 ## Current release state — 2026-12-13
-- PR #1: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/1
-- Branch: `fix/tenant-auth-dashboard-qa`; PR was changed from Draft to Ready for review.
-- At the time of this update, PR #1 is open and unmerged. Latest observed head before this context update: `af08417192a27500c9085377845fbda5a6fe45a4`.
-- GitHub Actions push run #172 (`49052787713`) completed successfully on that observed head.
-- Railway project: `Auto WhatsApp Sender`; production environment is online. Backend currently deploys `main`, with successful deployment `571ae3f5-cd1d-4e28-9482-946fa17c750f` from 2026-12-11.
-- Production database index inspection shows `wa_contacts_client_phone_uq` exists and is valid with predicate `client_id IS NOT NULL`. The required `wa_contacts_admin_phone_uq` partial index is not present in the inspected index list.
-- The complete SQL migration transaction has NOT been verified as executed. The available Railway database index management operation cannot express partial-index predicates or execute arbitrary SQL. Do not substitute a global unique index on `phone`, because that would prevent the same phone being used by different tenants.
-- Do not merge/deploy this release until the missing administrator partial index and complete migration state are verified.
-- No new production deploy, live WhatsApp send, QR scan or visual browser screenshot run has been completed in this task.
-- Next actions: execute the exact SQL migration using an authorized PostgreSQL SQL execution channel; verify both partial indexes; rerun CI against the final PR head; merge PR #1; deploy Railway; inspect fresh deployment logs and health; perform a consented live test to 03046093592; capture browser screenshots at 390, 768, 1024 and 1440 pixels.
+- Production backend: https://auto-whatsapp-backend-production.up.railway.app
+- Production Railway project: `Auto WhatsApp Sender`; environment: `production`.
+- Production backend service deploys from `main`. Latest observed successful deployment: `2a5dbf0b-f745-4632-b195-736febac1362` (2026-12-13 05:19 UTC); it has NOT received the UI/image changes from PR #2.
+- Main branch head at this update: `6123307ba9f7259ec30d206956410568d84bb083`.
+- PR #1 was merged as `66bd586d018c0c83861825b5f90f1eda46c3cee3`. Its release record confirms both tenant-specific partial contact indexes, production health HTTP 200 and database connectivity. The previous migration gate is resolved.
+- New work is on `fix/tenant-auth-dashboard-qa`, head `4df68f28d1b8d2672560dd6ead5249c121063a34`.
+- PR #2: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/2 — draft, open, not merged.
+- PR #2 changes: mobile four-tab navigation plus More menu; additional safe top/bottom spacing; mobile labelled table cards; one floating Help action on client/admin dashboards; image upload and preview for client templates/campaigns; tenant-owned image campaign delivery through the shared Evolution API; admin Text Only / Image + Caption campaign controls; admin template image-status visibility.
+- Client template media uses additive `wa_client_templates.media_url`; campaign media uses additive `wa_campaigns.media_url`. Existing `client_id` tenant isolation is preserved.
+- GitHub Actions Backend QA runs #198 (`49099689066`), #199 (`49099748514`), #200 (`49099837508`) and #201 (`49099841143`) completed successfully. Each run passed `npm run build`, `npm test` and `npm audit --audit-level=high`.
+- Railway manual service backup was attempted before deployment. Railway returned that manual backups are Pro-only on this workspace and explicitly confirmed that nothing was backed up or changed.
+- Do NOT merge/deploy PR #2 until a verified database backup is available and fresh browser/incognito checks are completed at 390, 768, 1024 and 1440px. No new Railway deployment or real WhatsApp send/QR test has been completed for PR #2.
+- Developer credit is present in the existing dashboard footers and help content; click-through behavior must be included in the final browser QA.
+- Estimated project progress: 88%. Code and CI for PR #2 are complete; production rollout and browser verification remain.
+
+## Next actions
+1. Obtain a verified PostgreSQL backup through an available backup channel or a Railway Pro workspace.
+2. Run authenticated browser/incognito checks on all dashboard routes at 390, 768, 1024 and 1440px; inspect dropdowns, table cards, pagination, help popup and image upload previews.
+3. Merge PR #2 only after backup and visual QA pass.
+4. Verify the Railway production deployment, fresh runtime logs and `/health`.
+5. Perform a consented live WhatsApp test only after the release is deployed and the sender is confirmed connected.
