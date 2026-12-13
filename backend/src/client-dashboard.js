@@ -68,9 +68,10 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
     const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
     if(!base||!key)throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
-    const up=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);let up;
+    try{up=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal})}catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution: Request timed out after 12 seconds.'),{status:504});throw Object.assign(new Error('Evolution: Could not reach API server.'),{status:502})}finally{clearTimeout(timeout)}
     const raw=await up.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw}};
-    if(!up.ok)throw Object.assign(new Error(data?.message||data?.response?.message||'Evolution API request failed'),{status:up.status});
+    if(!up.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||raw||'Evolution API request failed';throw Object.assign(new Error('Evolution: '+String(Array.isArray(detail)?detail.join('; '):detail).slice(0,500)),{status:up.status});}
     return data;
   }
   async function clientAuth(req,res,next) {
