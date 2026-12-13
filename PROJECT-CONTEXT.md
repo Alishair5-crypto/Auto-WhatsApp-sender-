@@ -148,3 +148,13 @@
 - Production service: `https://auto-whatsapp-backend-production.up.railway.app`. Existing campaigns and templates were not deleted or overwritten by migrations.
 - Not yet performed: authenticated live UI/browser testing across 390/768/1024/1440px, a real WhatsApp campaign send with 15-second spacing and a 50-message live cap, and validation of the restored 10-template records against an authenticated production tenant. Do not send live WhatsApp messages without an explicitly authorized test audience/consent.
 - Project progress estimate: 97%. Remaining work is authenticated production workflow QA and owner-authorized live delivery test.
+
+
+## Admin WhatsApp instance QR reliability fix — 2026-12-13
+- Owner screenshot identified the Admin Dashboard Instances page stuck on the Create Instance spinner while WhatsApp showed Disconnected.
+- Confirmed the admin create flow previously discarded the QR payload returned by `POST /instance/create`, then always made a second `GET /instance/connect/:name` request before displaying any QR. This unnecessary dependency could leave creation appearing incomplete even when Evolution had already generated a QR.
+- Branch `fix/instance-qr-generation` created from latest main `08cb7dbf7957a39fb196843ab8d4864549e05f58`.
+- Commit `0e5a42d1d873f7d29a0eb29b3de0b6dbb1387e31`: bound Evolution API requests to 12 seconds with clear timeout/network errors; made webhook setup best-effort so optional webhook failure does not block instance creation; sanitized create response to avoid exposing the instance API-key hash; render QR from create response first with connect fallback; always release Create Instance loading state.
+- Commit `7febf73ce7e40b357350814e30e798b1f553e351`: added security-contract regression assertions for timeout, QR response handling and loading cleanup.
+- PR #6: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/6 — OPEN; CI/build/tests/npm audit and merge/deploy are NOT YET VERIFIED. Do not claim the production issue is fixed until checks pass, merge completes and Railway production deployment succeeds.
+- Production main and WhatsApp instances were not changed by this branch. No live QR was generated or WhatsApp message sent during this task.
