@@ -1,7 +1,7 @@
 name: Backend QA
 on:
   push:
-    branches: [fix/tenant-auth-dashboard-qa]
+    branches: [main, fix/tenant-auth-dashboard-qa]
   pull_request:
     branches: [main]
     paths:
