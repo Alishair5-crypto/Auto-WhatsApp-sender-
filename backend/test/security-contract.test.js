@@ -219,7 +219,7 @@ test('Admin and Client mobile More menus expose Templates, Webhooks and Help', (
     assert.match(source, /@media\(max-width:767px\)/);
   }
   assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
-  assert.match(client, /data-tab="templates"\],\.tabs button\[data-tab="webhooks"\]\{display:none\}/);
+  assert.ok(client.includes('.tabs button[data-tab="templates"],.tabs button[data-tab="webhooks"],.tabs button[data-tab="help"]{display:none}'));
   assert.match(client, /data-more-tab="templates"/);
   assert.match(client, /data-more-tab="webhooks"/);
 });
