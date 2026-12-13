@@ -71,3 +71,9 @@
 - Verification completed: GitHub Actions Backend QA run #192 (`49068340182`) SUCCESS; `npm install`, `npm run build`, `npm test`, and `npm audit --audit-level=high` all passed.
 - Railway production deployment `dc024ca5-9162-44cf-9c1b-8777ff885548` SUCCESS for code commit `d637ff3d3b9d0680c47560bf8101b4f8a52c08b2`; `/health` succeeded, runtime reports `API listening on 3000`, and migration check passed.
 - Post-deploy HTTP logs have not yet shown a new `/api/admin/login` request because no user click has occurred since deployment. The click handler is now explicitly attached and the capture listener excludes the Unlock button. User must click Unlock once to create the live request-log evidence and verify their actual credential/session flow.
+
+## Client Administrator unlock hotfix — 2026-12-13
+- User reported Admin Dashboard unlock works but Client Administrator `/admin/clients` remains stuck on its Unlock spinner.
+- Confirmed same capture-phase click interception defect in `backend/src/client-dashboard.js`: the document capture listener validated and disabled `#unlock` before its target click handler could execute.
+- Fixed on `main` in commit `b0f516510ee5b5a4763b58f47a05389f9e2ead8d`: capture listener now excludes Unlock; dedicated `addEventListener('click', ...)` handler posts `{adminKey}` to `/api/admin/login` with `credentials: 'include'`; success reveals client create/list and loads `/api/admin/clients`; wrong key displays `Wrong Admin Key`; network/server errors display `Server Error, try again`; 15-second timeout and finally cleanup stop spinner.
+- GitHub Actions Backend QA run #195 (`49070862457`) started for this commit; result pending at time of update. Railway deploy and live `/api/admin/login` log verification pending.
