@@ -63,11 +63,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
-    let response;
-    try{response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal})}
-    catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
+    let response,raw;
+    try{response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
+    catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out after 12 seconds. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
     finally{clearTimeout(timeout)}
-    const raw=await response.text(); let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
+    let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
     if(!response.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||data?.errors?.[0]?.message||raw||'Evolution API request failed';throw Object.assign(new Error(String(Array.isArray(detail)?detail.join('; '):detail).slice(0,600)),{status:response.status,provider:data})}
     if(data?.error===true)throw Object.assign(new Error(data.message||'Evolution API could not generate the QR code'),{status:502,provider:data});
     return data;
