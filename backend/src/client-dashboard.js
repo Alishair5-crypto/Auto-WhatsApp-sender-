@@ -103,6 +103,15 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
 .client-admin-nav .nav-support{margin-top:auto;padding:12px;color:#64748B;font-size:12px;border-top:1px solid #E2E8F0}
 .client-admin-nav .nav-support a{color:#2563EB;font-weight:700;text-decoration:none}
 .client-admin-content{margin-left:224px;max-width:1180px;padding:28px 32px}
+.help-fab{position:fixed;right:22px;bottom:22px;z-index:1000;display:inline-flex;align-items:center;gap:8px;padding:11px 16px;background:#2563EB;color:#fff;border:1px solid #2563EB;border-radius:999px;box-shadow:0 4px 12px rgba(15,23,42,.16);text-decoration:none;font-size:14px;font-weight:700}
+.help-fab svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dev-credit{color:#64748B!important;font-size:12px;text-align:center;padding:20px 8px}
+.dev-credit a{color:#2563EB!important;text-decoration:none}
+.client-admin-content button{border-radius:8px;background:#fff;color:#0F172A;border:1px solid #CBD5E1;min-height:42px;font:inherit;font-weight:600}
+.client-admin-content button.primary{background:#2563EB;color:#fff;border-color:#2563EB}
+.client-admin-content .field-error{color:#DC2626}
+@media(max-width:767px){.help-fab{right:14px;bottom:82px;padding:10px 13px}}
+
 .client-admin-content h1{font-size:26px;margin:0 0 6px}
 .client-admin-content .page-subtitle{color:#64748B;margin:0 0 24px}
 .client-admin-content input{display:block;width:100%;max-width:560px;margin:8px 0 14px}
