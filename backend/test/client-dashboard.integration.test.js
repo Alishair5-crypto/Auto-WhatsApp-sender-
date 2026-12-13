@@ -12,7 +12,7 @@ const clients = [
 ];
 
 function createPool() {
-  const sessions = new Map(), attempts = new Map(), templates = [], campaigns = [], sentMessages = [];
+  const sessions = new Map(), attempts = new Map(), templates = [], campaigns = [], sentMessages = [], campaignMessages = [];
   const instances = [
     { id: 11, client_id: 1, instance_name: 'tenant1_main' },
     { id: 22, client_id: 2, instance_name: 'tenant2_main' }
@@ -23,7 +23,7 @@ function createPool() {
   ];
   let nextTemplateId = 1, nextCampaignId = 100, nextContactId = 300;
   return {
-    sessions, attempts, templates, campaigns, sentMessages, instances, contacts,
+    sessions, attempts, templates, campaigns, sentMessages, campaignMessages, instances, contacts,
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
@@ -103,6 +103,17 @@ function createPool() {
       }
       if (q.startsWith('select id from wa_contacts where client_id=$1 and id=any')) {
         const ids = values[1].map(Number), rows = contacts.filter(x => x.client_id === values[0] && x.opted_in && ids.includes(x.id)).map(x => ({ id: x.id }));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.media_url,c.delay_seconds,c.campaign_limit,c.daily_limit,c.failure_limit from wa_campaigns c where c.id=$1 and c.client_id=$2')) {
+        const row = campaigns.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
+        return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select distinct c.id from wa_campaign_messages m join wa_contacts c')) {
+        const rows = [...new Set(campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1] && x.status === 'failed')
+          .filter(x => contacts.some(c => c.id === x.contact_id && c.client_id === values[1] && c.opted_in))
+          .filter(x => !campaignMessages.some(ok => ok.campaign_id === x.campaign_id && ok.client_id === values[1] && ok.contact_id === x.contact_id && ['sent','delivered','read'].includes(ok.status)))
+          .map(x => x.contact_id))].sort((a,b)=>a-b).map(id=>({id}));
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('insert into wa_campaigns(client_id')) {
@@ -270,6 +281,41 @@ test('campaign delay is enforced and campaign limit 50 pauses before the 51st se
   assert.equal(waits.filter(ms => ms === 15000).length, 49);
   assert.equal(h.pool.campaigns[0].status, 'paused');
   assert.equal(h.pool.campaigns[0].status_reason, 'Limit Reached');
+});
+
+
+test('campaign retry creates a separate campaign for failed-only recipients and enforces tenant ownership', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  h.pool.contacts.push(
+    { id: 102, client_id: 1, name: 'Failed Contact', phone: '923001111112', opted_in: true },
+    { id: 103, client_id: 1, name: 'Already Sent Contact', phone: '923001111113', opted_in: true }
+  );
+  const original = { id: 700, client_id: 1, name: 'Original campaign', instance_name: 'tenant1_main', message: 'Hello {{name}}', media_url: null, delay_seconds: 15, campaign_limit: 50, daily_limit: 500, failure_limit: 5, status: 'completed' };
+  h.pool.campaigns.push(original);
+  h.pool.campaignMessages.push(
+    { campaign_id: 700, client_id: 1, contact_id: 101, status: 'failed' },
+    { campaign_id: 700, client_id: 1, contact_id: 102, status: 'failed' },
+    { campaign_id: 700, client_id: 1, contact_id: 103, status: 'failed' },
+    { campaign_id: 700, client_id: 1, contact_id: 103, status: 'sent' },
+    { campaign_id: 700, client_id: 2, contact_id: 202, status: 'failed' }
+  );
+  const foreign = await h.request('/api/client/campaigns/700/retry', { method: 'POST', token: b.data.token, body: '{}' });
+  assert.equal(foreign.status, 404);
+  assert.equal(h.pool.campaigns.length, 1);
+  const response = await h.request('/api/client/campaigns/700/retry', { method: 'POST', token: a.data.token, body: '{}' });
+  assert.equal(response.status, 201);
+  const data = await response.json();
+  assert.equal(data.retriedRecipients, 2);
+  const retry = h.pool.campaigns.find(x => x.id === data.retryCampaign.id);
+  assert.deepEqual(retry.contact_ids, [101, 102]);
+  assert.equal(retry.client_id, 1);
+  assert.equal(retry.instance_name, 'tenant1_main');
+  assert.equal(retry.message, 'Hello {{name}}');
+  assert.equal(retry.campaign_limit, 2);
+  assert.equal(h.pool.campaignMessages.length, 5, 'original delivery history must remain unchanged');
+  assert.equal(h.providerCalls.length, 0, 'retry creation must not send recipients inline');
 });
 
 test('same phone is allowed across clients but duplicate within one client returns 409 without another row', async t => {
