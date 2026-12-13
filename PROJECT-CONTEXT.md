@@ -60,3 +60,15 @@
 - The final UI screenshots are in the QA desktop workspace at `~/qa/shots/`.
 - Live WhatsApp test remains explicitly PAUSED per owner instruction; no outbound message has been sent.
 - Project progress estimate: 90%; authenticated dashboard visual QA, live delivery test and authenticated end-to-end tenant workflow remain pending.
+
+## Admin unlock hotfix — 2026-12-13
+- User reported the Railway admin unlock request hangs indefinitely.
+- Inspection of production `main` confirmed frontend `POST /api/admin/login` sends `{adminKey}` and backend issues `wa_admin_session` HttpOnly cookie; the methods were aligned, not an old localStorage/header flow.
+- Root defects found: backend login handler had no exception handling around session insert; ADMIN_KEY and supplied key were compared without trimming; frontend fetch had no timeout and could leave the user waiting on a stalled request.
+- Hotfix branch: `hotfix/admin-login-unlock-20261213`.
+- `backend/src/server.js`: trims both configured and supplied key, returns explicit 503 if ADMIN_KEY missing, 400 for empty input, 401 `Wrong Admin Key`, catches session/database errors and returns 500 `Server Error`; preserves hashed random session token and Secure/HttpOnly/SameSite=Strict cookie.
+- `backend/src/admin-dashboard.js`: 15-second request timeout, clear network/server error states, trims the entered key, and always re-enables the unlock button.
+- Latest hotfix commit: `01a022440aa6f52f953f0dc88857863dc30ea8b3` (frontend commit; backend commit is its parent).
+- Production Railway service: `Auto WhatsApp Backend`, service ID `ddccbbef-d983-4c90-ad80-b788d220438a`, production environment `756ee9de-a29d-4954-9e19-a0716c5f5eaa`, normally tracks `main`.
+- Hotfix has not yet been built, tested, deployed or verified live. Do not claim success until CI/build/audit and a Railway deployment are verified.
+- PR #1 remains unmerged; do not merge it as part of this hotfix. A one-off Railway deploy by commit SHA can test the hotfix without changing the service's tracked branch.
