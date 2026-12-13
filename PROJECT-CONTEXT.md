@@ -43,7 +43,7 @@
 - Responsive CSS covers mobile (up to 767px), tablet (768–1023px), and desktop (1024px+). Visual browser screenshots at 390/768/1024/1440 have not yet been captured.
 
 ## Deployment and remaining verification
-- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1. Latest verified head at this update: `8ca5d76bc2e5328befeae71a5e1534e50d5e92b5`.
+- Changes are on branch `fix/tenant-auth-dashboard-qa` and draft PR #1. Latest verified application-code head at this update: `8ca5d76bc2e5328befeae71a5e1534e50d5e92b5`. Latest project-context-only commit: `3412c3fe56b700d42ce2298470d8e95ffbbe0493`.
 - No Railway deployment, production database operation, credential rotation or Evolution API configuration change has been performed.
 - GitHub Actions run #168 (`49052707969`) passed on head `8ca5d76bc2e5328befeae71a5e1534e50d5e92b5`: `npm run build`, 21/21 `npm test`, and `npm audit --audit-level=high` with 0 vulnerabilities. Audit log: `found 0 vulnerabilities`.
 - Railway manual backup was requested with label `before-client-phone-uniqueness` but Railway rejected it because manual volume backups require a Pro workspace; no backup was created. The PostgreSQL backup inventory was rechecked on 2026-12-13 and contains zero backups. The `pg_dump` option has not been run because a safe DATABASE_URL execution environment is not available in this session. Railway production backend still deploys `main` commit `2ed4a84e80f6f0288256f14bbd0e3cd46f037b0f`; Postgres, Redis, Evolution API and backend are all online with no reported service issues. Do not run the production migration until the user completes and verifies a local logical dump or enables a Railway backup.
@@ -59,3 +59,5 @@
 - PR remains DRAFT and unmerged. No Railway deployment, database backup, migration, live QR scan or real WhatsApp send was performed.
 
 - Follow-up QA found and fixed an invalid nested `<style>` opening in the Admin dashboard template; a regression assertion now checks that admin style markup is balanced. The CI check also confirms client and client-admin style blocks are balanced.
+
+- Latest PR branch commit `3412c3fe56b700d42ce2298470d8e95ffbbe0493` updates only this context file; the immediately preceding application-code commit `8ca5d76bc2e5328befeae71a5e1534e50d5e92b5` passed CI run #168.
