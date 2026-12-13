@@ -39,6 +39,12 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
     );
     create index if not exists wa_client_login_attempts_locked_idx on wa_client_login_attempts(locked_until);
     create table if not exists wa_client_templates(id bigserial primary key,client_id bigint not null references wa_clients(id) on delete cascade,name text not null,body text not null,media_url text,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),unique(client_id,name));\n    alter table wa_client_templates add column if not exists media_url text;\n    alter table wa_campaigns add column if not exists media_url text;
+    alter table wa_campaigns add column if not exists delay_seconds integer not null default 15;
+    alter table wa_campaigns add column if not exists campaign_limit integer;
+    alter table wa_campaigns add column if not exists daily_limit integer not null default 500;
+    alter table wa_campaigns add column if not exists failure_limit integer not null default 5;
+    alter table wa_campaigns add column if not exists status_reason text;
+    create table if not exists wa_client_daily_usage(client_id bigint not null references wa_clients(id) on delete cascade,usage_date date not null,sent_count integer not null default 0,daily_limit integer not null,updated_at timestamptz not null default now(),primary key(client_id,usage_date));
   `);
 
   async function evolution(path,method='GET',body) {
@@ -224,7 +230,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
     res.json({success:true,contacts:contacts.slice(0,5000),total:contacts.length});
   }catch(e){fail(res,400,'Invalid CSV/XLSX file; include Name and Phone columns')}});
   cr.get('/api/client/campaigns',async(req,res)=>{try{
-    const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.scheduled_at,c.created_at,
+    const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
       count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
       count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,
       count(m.id) filter(where m.status='read')::int read from wa_campaigns c
@@ -233,15 +239,15 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
     res.json({success:true,campaigns:q.rows});
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
   cr.post('/api/client/campaigns',async(req,res)=>{try{
-    const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),media=String(req.body?.mediaData||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date();
-    if((!message&&!media)||message.length>4000||!Number.isSafeInteger(instanceId))return fail(res,400,'Choose an instance and enter a message or image');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}
+    const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),media=String(req.body?.mediaData||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date(),delaySeconds=Number(req.body?.delaySeconds??15),campaignLimit=req.body?.campaignLimit===null?null:Number(req.body?.campaignLimit??50),dailyLimit=Number(req.body?.dailyLimit??500),failureLimit=Number(req.body?.failureLimit??5);
+    if((!message&&!media)||message.length>4000||!Number.isSafeInteger(instanceId))return fail(res,400,'Choose an instance and enter a message or image');if(!Number.isInteger(delaySeconds)||delaySeconds<1||delaySeconds>3600)return fail(res,400,'Delay must be between 1 and 3600 seconds');if(campaignLimit!==null&&(!Number.isInteger(campaignLimit)||campaignLimit<1||campaignLimit>100000))return fail(res,400,'Campaign limit must be 1-100000 or unlimited');if(![100,500,1000].includes(dailyLimit))return fail(res,400,'Daily limit must be 100, 500 or 1000');if(!Number.isInteger(failureLimit)||failureLimit<1||failureLimit>1000)return fail(res,400,'Failure limit must be between 1 and 1000');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}
     const i=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[instanceId,req.client.id]);if(!i.rowCount)return fail(res,403,'Instance does not belong to this client');
     if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Invalid schedule time');
     let targets;
     if(contactIds.length){targets=await pool.query('select id from wa_contacts where client_id=$1 and id=any($2::bigint[]) and opted_in=true',[req.client.id,contactIds]);if(targets.rowCount!==contactIds.length)return fail(res,403,'Selected contacts must belong to you and be opted in')}
-    const q=await pool.query(`insert into wa_campaigns(client_id,name,instance_name,message,media_url,contact_ids,status,scheduled_at)
-      values($1,$2,$3,$4,$5,$6,$7,$8) returning id,status,scheduled_at`,
-      [req.client.id,name,i.rows[0].instance_name,message,media||null,contactIds,scheduled.getTime()>Date.now()+30000?'scheduled':'queued',scheduled]);
+    const q=await pool.query(`insert into wa_campaigns(client_id,name,instance_name,message,media_url,contact_ids,status,scheduled_at,delay_seconds,campaign_limit,daily_limit,failure_limit)
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id,status,scheduled_at,campaign_limit,daily_limit,delay_seconds,failure_limit`,
+      [req.client.id,name,i.rows[0].instance_name,message,media||null,contactIds,scheduled.getTime()>Date.now()+30000?'scheduled':'queued',scheduled,delaySeconds,campaignLimit,dailyLimit,failureLimit]);
     res.status(201).json({success:true,campaign:q.rows[0]});
   }catch(e){console.error(e);fail(res,500,'Could not create campaign')}});
   cr.get('/api/client/campaigns/:id/report',async(req,res)=>{try{
