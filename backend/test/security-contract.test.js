@@ -72,6 +72,18 @@ test('QR reconnect/status and template routes exist', () => {
   assert.match(client, /\/api\/client\/templates/);
 });
 
+test('admin disconnect and client failed-only retry routes remain present and tenant-scoped', () => {
+  assert.ok(admin.includes("router.post('/api/admin/instances/:id/disconnect'"));
+  assert.ok(admin.includes('select client_id from wa_client_instances where instance_name=$1 and client_id is not null'));
+  assert.ok(admin.includes("'/instance/logout/'"));
+  assert.ok(admin.includes('data-disconnect'));
+  assert.ok(admin.includes('Are you sure?'));
+  assert.ok(client.includes("cr.post('/api/client/campaigns/:id/retry'"));
+  assert.ok(client.includes("m.status='failed'"));
+  assert.ok(client.includes("ok.status in ('sent','delivered','read')"));
+  assert.ok(client.includes('where c.id=$1 and c.client_id=$2'));
+  assert.ok(client.includes('data-retry'));
+});
 test('developer credit and responsive layouts are present in both dashboards', () => {
   assert.match(admin, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
   assert.match(client, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
