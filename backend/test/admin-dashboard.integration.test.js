@@ -9,7 +9,7 @@ function createPool() {
   return {
     tenantInstances, providerCalls,
     async query(sql, values = []) {
-      const q = String(sql).replace(/\\s+/g, ' ').trim().toLowerCase();
+      const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
       if (q.startsWith("select config_value from app_settings where config_key='evolution_webhook_token'")) return { rows: [], rowCount: 0 };
       if (q.startsWith("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token'")) return { rows: [], rowCount: 1 };
@@ -48,7 +48,7 @@ test('admin disconnect calls Evolution logout and reports Disconnected for admin
   assert.equal(data.status, 'Disconnected');
   assert.equal(h.pool.providerCalls.length, 1);
   assert.equal(h.pool.providerCalls[0].method, 'DELETE');
-  assert.match(h.pool.providerCalls[0].url, /\\/instance\\/logout\\/admin-owned$/);
+  assert.ok(h.pool.providerCalls[0].url.endsWith('/instance/logout/admin-owned'));
 });
 
 test('admin disconnect refuses tenant-owned instances without calling Evolution', async t => {

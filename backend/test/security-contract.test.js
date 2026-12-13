@@ -73,18 +73,17 @@ test('QR reconnect/status and template routes exist', () => {
 });
 
 test('admin disconnect and client failed-only retry routes remain present and tenant-scoped', () => {
-  assert.match(admin, /router\\.post\\('\\/api\\/admin\\/instances\\/:id\\/disconnect'/);
-  assert.match(admin, /select client_id from wa_client_instances where instance_name=\\$1 and client_id is not null/i);
-  assert.match(admin, /instance\\/logout\\//);
-  assert.match(admin, /data-disconnect/);
-  assert.match(admin, /Are you sure\\?/);
-  assert.match(client, /cr\\.post\\('\\/api\\/client\\/campaigns\\/:id\\/retry'/);
-  assert.match(client, /m\\.status='failed'/);
-  assert.match(client, /ok\\.status in \\('sent','delivered','read'\\)/);
-  assert.match(client, /where c\\.id=\\$1 and c\\.client_id=\\$2/);
-  assert.match(client, /data-retry/);
+  assert.ok(admin.includes("router.post('/api/admin/instances/:id/disconnect'"));
+  assert.ok(admin.includes('select client_id from wa_client_instances where instance_name=$1 and client_id is not null'));
+  assert.ok(admin.includes("'/instance/logout/'"));
+  assert.ok(admin.includes('data-disconnect'));
+  assert.ok(admin.includes('Are you sure?'));
+  assert.ok(client.includes("cr.post('/api/client/campaigns/:id/retry'"));
+  assert.ok(client.includes("m.status='failed'"));
+  assert.ok(client.includes("ok.status in ('sent','delivered','read')"));
+  assert.ok(client.includes('where c.id=$1 and c.client_id=$2'));
+  assert.ok(client.includes('data-retry'));
 });
-
 test('developer credit and responsive layouts are present in both dashboards', () => {
   assert.match(admin, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
   assert.match(client, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
