@@ -11,8 +11,10 @@
 ## Architecture and security
 - Preserve the existing Express/PostgreSQL stack and `client_id` tenant ownership; do not add a parallel tenant identifier.
 - Evolution API credentials remain server-side and encrypted at rest.
-- Client contacts must use a partial unique index on `(client_id, phone)` for non-NULL client IDs.
-- Global administrator contacts must use a separate partial unique index on `phone` for NULL client IDs.
+- Client contacts use partial unique index `wa_contacts_client_phone_uq` on `(client_id, phone)` for non-NULL client IDs.
+- Global administrator contacts use partial unique index `wa_contacts_admin_phone_uq` on `phone` for NULL client IDs.
+- Both indexes are ensured idempotently during server startup after dashboard schema initialization using `CREATE UNIQUE INDEX IF NOT EXISTS`.
+- Successful startup logs exactly: `Migration checked: both indexes OK`.
 - Client routes, campaigns, templates, instances, reports and webhook updates are scoped to the owning `client_id`.
 - Admin campaign processing is restricted to records where `client_id IS NULL`.
 - Client login locks after five failed attempts for 15 minutes; sessions expire after 12 hours and store token hashes only.
@@ -31,19 +33,19 @@
 
 ## Verification
 - `npm run build`: syntax checks for server and dashboard modules.
-- `npm test`: branch CI has previously passed the regression suite.
-- `npm audit --audit-level=high`: branch CI has previously passed with zero high-severity advisories.
-- Responsive CSS supports mobile (up to 767px), tablet (768–1023px), and desktop (1024px+).
-- Visual browser screenshots at 390/768/1024/1440 are not yet captured.
+- `npm test`: regression suite passed in GitHub Actions.
+- `npm audit --audit-level=high`: passed with no high-severity advisories in GitHub Actions.
+- Production health endpoint returns HTTP 200: `{"ok":true,"service":"auto-whatsapp-sender-api","database":"connected"}`.
+- Responsive Playwright checks completed at 390, 768, 1024 and 1440px: HTTP 200, no page errors, and no horizontal document overflow at all four widths.
+- Screenshots captured in QA desktop workspace: `~/pw/screenshots/dashboard-390.jpg`, `dashboard-768.jpg`, `dashboard-1024.jpg`, `dashboard-1440.jpg`.
 
-## Current release state — 2026-12-13
-- PR #1: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/1
-- Branch: `fix/tenant-auth-dashboard-qa`; PR was changed from Draft to Ready for review.
-- At the time of this update, PR #1 is open and unmerged. Latest observed head before this context update: `af08417192a27500c9085377845fbda5a6fe45a4`.
-- GitHub Actions push run #172 (`49052787713`) completed successfully on that observed head.
-- Railway project: `Auto WhatsApp Sender`; production environment is online. Backend currently deploys `main`, with successful deployment `571ae3f5-cd1d-4e28-9482-946fa17c750f` from 2026-12-11.
-- Production database index inspection shows `wa_contacts_client_phone_uq` exists and is valid with predicate `client_id IS NOT NULL`. The required `wa_contacts_admin_phone_uq` partial index is not present in the inspected index list.
-- The complete SQL migration transaction has NOT been verified as executed. The available Railway database index management operation cannot express partial-index predicates or execute arbitrary SQL. Do not substitute a global unique index on `phone`, because that would prevent the same phone being used by different tenants.
-- Do not merge/deploy this release until the missing administrator partial index and complete migration state are verified.
-- No new production deploy, live WhatsApp send, QR scan or visual browser screenshot run has been completed in this task.
-- Next actions: execute the exact SQL migration using an authorized PostgreSQL SQL execution channel; verify both partial indexes; rerun CI against the final PR head; merge PR #1; deploy Railway; inspect fresh deployment logs and health; perform a consented live test to 03046093592; capture browser screenshots at 390, 768, 1024 and 1440 pixels.
+## Release state — 2026-12-13
+- PR #1: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/1 — merged into `main`.
+- Merge commit: `66bd586d018c0c83861825b5f90f1eda46c3cee3`.
+- Feature commit: `0824a52ca47ef26f933393aff25d8fecaf938ffc`.
+- GitHub Actions Backend QA run #176 (`49054427997`): SUCCESS. npm install, build, tests and npm audit all passed.
+- Railway production deployment: `894f90c8-03fe-4587-af17-5a3191e611db` — SUCCESS, branch `main`, merge commit above.
+- Deployment logs explicitly confirm `Migration checked: both indexes OK`, followed by `API listening on 3000` and Railway healthcheck success.
+- Post-deploy PostgreSQL index inspection confirms both `wa_contacts_admin_phone_uq` and `wa_contacts_client_phone_uq` exist, are unique and valid, with the correct partial predicates.
+- Live test client creation and outbound WhatsApp delivery to 03046093592 are NOT DONE. Admin credentials and an authorized Evolution instance/session were not available to the QA session; no test message was sent.
+- Developer credit, Help button and Admin About support placement still require explicit browser verification before claiming full project completion.
