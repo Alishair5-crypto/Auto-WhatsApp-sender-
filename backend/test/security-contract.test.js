@@ -140,6 +140,8 @@ test('dashboard pages use shared light theme, sidebar, QR state alerts and loadi
   assert.ok(client.includes('.tabs{position:fixed'));
   assert.ok(admin.includes('--bg:#f4f7fb'));
   assert.ok(admin.includes('.nav{'));
+  assert.equal((admin.match(/<style>/g)||[]).length, 1, 'admin page must have one valid style block');
+  assert.equal((client.match(/<style>/g)||[]).length, 1, 'client page must have one valid style block');
   for (const source of [client, admin]) {
     assert.ok(source.includes('data-state=\\\"open\\\"') || source.includes("data-state='open'") || source.includes('data-state="open"'));
     assert.ok(source.includes('status[data-state=\\\"close\\\"]') || source.includes('status[data-state="close"]'));
