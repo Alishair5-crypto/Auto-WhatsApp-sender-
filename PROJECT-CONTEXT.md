@@ -184,3 +184,18 @@
 - Production URL: https://auto-whatsapp-backend-production.up.railway.app
 - Not yet performed: authenticated tenant browser verification, real receiver endpoint test, or end-to-end live campaign event delivery against an owner-authorized webhook destination. The new database tables are initialized on app startup; no existing tenant records were rewritten.
 - Estimated project progress after PR #8: 99%. Remaining work is authenticated production verification of tenant webhook setup and live event delivery.
+
+
+## PR #9 — UI + Mobile Navigation + Responsive Fixes — 2026-12-14
+- PR #9: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/9 — MERGED by squash. Merge commit: `6cf73ad77891a62c0cbeaf82773aad1d622c6fd6`; source head: `3901e2aae7285db55941cd4f6594278e870b8457`.
+- Scope: Admin + Client dashboard More Menu, mobile Templates/Webhooks access, duplicate campaign schedule input removal, and in-page Help dialogs. No Disconnect, Campaign Retry, webhook API/event logic, or campaign backend logic was intentionally changed.
+- Admin nav adds a More menu with Templates, Webhooks and Help; Client nav adds More menu actions for Templates and Webhooks plus Help. Client menu actions switch the dashboard tab and close the menu.
+- Floating Help controls now open an in-page support dialog with Developer Muhammad Shahzad, WhatsApp 03046093592 and a separate Chat on WhatsApp action. Footer and admin About developer credit remain present.
+- Removed the duplicate Client campaign `id="schedule"` input; main source contains exactly one occurrence.
+- Added regression tests for unique schedule ID, Admin/Client More menu entries and actions, Help dialog behavior, and responsive CSS breakpoints.
+- GitHub Actions PR branch run #250 (`49177621756`) SUCCESS before merge: `npm run build` PASS; `npm test` PASS (36/36); `npm audit --audit-level=high` PASS (0 vulnerabilities). Main run #251 (`49177735673`) also SUCCESS.
+- Railway deployment `e13a1b5f-c526-41c6-8c92-90517bfdd585` SUCCESS for merge commit `6cf73ad77891a62c0cbeaf82773aad1d622c6fd6`. Deployment logs show initial transient healthcheck retries while the service booted, followed by successful `/health` healthcheck.
+- Static source checks confirm one schedule ID, More menu markup in both dashboards, Help dialogs in both dashboards, and client More-menu event handlers.
+- NOT DONE: pixel-level browser verification at 390px, 768px, 1024px and 1440px across Admin Dashboard, Client Dashboard, Instances, Campaigns, Templates and Webhooks. Authenticated dashboard access/browser screenshots were not available in this run, so no visual-overlap PASS is claimed.
+- Production URL: https://auto-whatsapp-backend-production.up.railway.app
+- Estimated project progress remains 99%; remaining work includes authenticated visual QA at the four requested widths and production workflow verification.
