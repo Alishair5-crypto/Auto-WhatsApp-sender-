@@ -116,3 +116,11 @@
 - Final admin/client UI polish was deployed in Railway production commit `eef0fec27fa9bed3e662beb5ada7895850ddec46`; GitHub Backend QA run #216 passed build, tests and high-severity npm audit.
 
 - Current project progress estimate after PR #3: 94%. Remaining: manually verify the new campaign/template image workflows and mobile visual layout at 390/768/1024/1440px; authenticated tenant E2E and live WhatsApp delivery remain untested/paused.
+
+
+## Campaign controls and template restoration request — 2026-12-13
+- Owner requested restoration of campaign sending controls: configurable per-message delay (default 15s), campaign cap, global daily cap, per-contact deduplication, scheduling, failure threshold, automatic pause and sent/limit progress; also restoration of the existing 10 templates with create/edit/delete.
+- Scope is accepted, but implementation is NOT DONE. No source files, schema, or production data were changed in this task.
+- Railway production backend service was identified as `ddccbbef-d983-4c90-ad80-b788d220438a`, deploying repository `Alishair5-crypto/Auto-WhatsApp-sender-` from `main`, root directory `/backend`; current latest deployment at inspection was SUCCESS.
+- This execution session had GitHub read/write API access but no repository checkout/build/test shell or isolated Railway fork-creation capability. A local Git clone was attempted and failed because github.com DNS/network access was unavailable. Therefore no unverified code was committed or deployed.
+- Required next execution environment: repository checkout or Railway isolated fork with shell access to implement and run backend tests, `npm run build`, `npm test`, and `npm audit --audit-level=high`; preserve existing campaign/template rows and verify actual delay/limit behavior before production deploy.
