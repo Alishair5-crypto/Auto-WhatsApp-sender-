@@ -192,8 +192,21 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
 
   const cr=express.Router();cr.use('/api/client',clientAuth);
   cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
-  const webhookEvents=['message.sent','message.delivered','message.failed','contact.opted_out','campaign.completed'];
+  const webhookEvents=['message.sent','message.failed','campaign.completed'];
   const validWebhookUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!['localhost','127.0.0.1','::1'].includes(u.hostname)&&!/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(u.hostname)}catch{return false}};
+  async function deliverTenantEvent(clientId,event,data){
+    const hooks=await pool.query('select id,url from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
+    for(const hook of hooks.rows){
+      let status='failed',responseStatus=null,responseBody='';
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+      try{
+        const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0'},body:JSON.stringify({id:randomBytes(8).toString('hex'),event,createdAt:new Date().toISOString(),data}),signal:controller.signal});
+        responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
+      }catch(e){responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000)}
+      finally{clearTimeout(timeout)}
+      await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,clientId,event,status,responseStatus,responseBody]).catch(e=>console.error('Webhook delivery log failed',e));
+    }
+  }
   cr.get('/api/client/webhooks',async(req,res)=>{try{
     const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
       (select d.status from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_status,
@@ -361,9 +374,11 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
           const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
           campaignSent++;
+          await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}]);
+          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:String(e.message||'Delivery failed').slice(0,240)});
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
@@ -372,7 +387,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
         if(dailyAfter.rowCount&&Number(dailyAfter.rows[0].sent_count)>=Number(dailyAfter.rows[0].daily_limit)){await pause('Limit Reached');break}
         if(index<targets.rows.length-1&&!paused)await new Promise(resolve=>setTimeout(resolve,Math.max(1,Number(c.delay_seconds)||15)*1000));
       }
-      if(!paused)await pool.query("update wa_campaigns set status='completed',status_reason=null,completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);
+      if(!paused){await pool.query("update wa_campaigns set status='completed',status_reason=null,completed_at=now() where id=$1 and client_id=$2",[id,c.client_id]);await deliverTenantEvent(c.client_id,'campaign.completed',{campaignId:c.id,name:c.name,sent:campaignSent});}
     }catch(e){console.error('Client campaign failed',e);await pool.query("update wa_campaigns set status='failed',status_reason=$1,completed_at=now() where id=$2 and client_id=$3",[String(e.message||'Campaign failed').slice(0,240),id,c.client_id])}
   }
   const timer=setInterval(async()=>{try{
