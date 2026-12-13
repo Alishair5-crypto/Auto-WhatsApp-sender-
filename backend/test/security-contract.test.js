@@ -247,3 +247,21 @@ test('dashboard layouts define mobile, tablet and desktop responsive breakpoints
     assert.match(source, /\.dev-credit/);
   }
 });
+
+
+test('PR10 Evolution connection status, sync/repair, delete fallback and QR timeout contracts', () => {
+  assert.match(admin, /router\.get\('\/api\/admin\/evolution-status'/);
+  assert.match(admin, /evolution:'Online',instances_count:rows\.length,error:null/);
+  assert.match(admin, /evolution:'Offline',instances_count:0,error:error\.message/);
+  assert.match(admin, /router\.post\('\/api\/admin\/instances\/sync'/);
+  assert.match(admin, /Evolution Sync: repaired=/);
+  assert.match(admin, /providerDeleted/);
+  assert.match(admin, /Instance was not found after creation/);
+  assert.match(admin, /Evolution: QR code was not included in the response/);
+  assert.match(admin, /Evolution Check: Online/);
+  assert.match(admin, /Evolution Check: Offline/);
+  assert.match(client, /setTimeout\(\(\)=>controller\.abort\(\),12000\)/);
+  assert.match(client, /Evolution: Request timed out after 12 seconds/);
+  assert.match(admin, /id="syncInstances"/);
+  assert.match(admin, /id="evolutionHealth"/);
+});
