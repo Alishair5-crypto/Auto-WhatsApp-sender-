@@ -214,3 +214,16 @@
 - Explicitly unchanged by scope: Disconnect behavior, Campaign Retry, webhook routes/event dispatch, More Menu, Help and campaign behavior.
 - Developer credit remains present in existing dashboard Footer, Help and Admin surfaces; PR #10 did not alter those components.
 - Estimated project progress: 99% → 99%. Remaining: authenticated Admin operator runs Sync / Repair for the saved DB instances, confirms provider returns the repaired names, scans QR, and verifies WhatsApp connection live.
+
+
+## PR #11 — Professional SaaS Create Instance UX — 2026-12-14
+- PR #11: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/11 — OPEN, branch `feat/pr11-professional-instance-create-ux`, based on latest main at branch creation.
+- Added persisted admin instance drafts and creation-job records (`wa_admin_instances`, `wa_admin_instance_jobs`). Admin POST now saves the draft/job and returns HTTP 202 with a job ID; Evolution creation and QR retrieval run asynchronously.
+- Added authenticated job progress polling and draft deletion endpoints. Evolution create and QR-connect calls in this flow use 10-second request timeouts; timeout failures return `Failed to create: Evolution timeout. Try again.`.
+- Admin Instances UI now gives immediate `Creating...` feedback, displays the three progress stages, polls without blocking the Instances list, offers Retry/Delete Draft on failure, and opens a QR dialog with the existing 30-second refresh behavior and Close action. QR polling stops when the dialog closes. Create button cleanup is in `finally`.
+- Added static regression contracts for persisted async jobs, progress, timeout handling, retry/delete controls, independent list loading and button cleanup.
+- PR head: `e86fe42e5657605ba8399d344cf304a766a73b09`; commits: `977c0e1`, `de0349e`, `125acb4`, `46c4b28`, `e86fe42`.
+- Verification: GitHub Actions workflow run lookup currently returns no run for the PR head. Combined commit status currently shows only the Vercel integration failure (known unrelated root-level Vercel build configuration); Backend QA result is NOT YET VERIFIED. No local build/test/audit shell was available in this execution.
+- Merge, Railway deployment and production health verification are NOT DONE. Do not merge or deploy until Backend QA passes `npm run build`, `npm test`, and `npm audit --audit-level=high`.
+- Existing Disconnect, Retry, webhook management/event logic, More Menu, campaigns and tenant authentication were not intentionally changed.
+- Progress estimate remains 99%; PR #11 is implementation-in-progress pending CI and production verification.

@@ -176,13 +176,14 @@ test('developer credit is exact and WhatsApp number is clickable in dashboard an
   assert.ok(admin.includes('Help & support') && admin.includes(exact) && admin.includes(wa));
 });
 
-test('admin instance QR uses create response first and bounds Evolution requests', () => {
-  assert.match(admin, /AbortController\(\),timeout=setTimeout\(\(\)=>controller\.abort\(\),12000\)/);
-  assert.match(admin, /Instance created; webhook setup needs attention/);
-  assert.match(admin, /const safeData=\{instance:data\?\.instance\|\|\{instanceName:name\},\.\.\.\(data\?\.qrcode\?\{qrcode:data\.qrcode\}:\{\}\)\}/);
+test('admin instance QR job uses bounded Evolution requests and safe QR display', () => {
+  assert.match(admin, /AbortController\(\),timeout=setTimeout\(\(\)=>controller\.abort\(\),timeoutMs\)/);
+  assert.match(admin, /async function runAdminInstanceJob\(jobId,name\)/);
+  assert.match(admin, /await update\('getting_qr',3\)/);
+  assert.match(admin, /await update\('completed',3,\{qr\}\)/);
   assert.match(admin, /async function showQr\(name,initialData=null\)/);
-  assert.match(admin, /showQr\(name,j\.data\)/);
-  assert.match(admin, /button\.isConnected\)\{button\.disabled=false;button\.classList\.remove\('is-loading'\)/);
+  assert.match(admin, /showQr\(name,job\.qr\)/);
+  assert.match(admin, /button\.disabled=false;button\.textContent='＋ Create Instance'/);
 });
 
 test('client webhook management is authenticated, tenant-scoped, and bounded to 50 delivery logs', async () => {
@@ -267,4 +268,27 @@ test('PR10 Evolution connection status, sync/repair, delete fallback and QR time
   assert.match(client, /status:'Unavailable'/);
   assert.match(admin, /id="syncInstances"/);
   assert.match(admin, /id="evolutionHealth"/);
+});
+
+test('admin instance creation is persisted and asynchronous with bounded provider steps', () => {
+  assert.match(admin, /create table if not exists wa_admin_instances/i);
+  assert.match(admin, /create table if not exists wa_admin_instance_jobs/i);
+  assert.match(admin, /router\.post\('\/api\/admin\/instances'/);
+  assert.match(admin, /res\.status\(202\)\.json\(\{success:true,jobId,instance:name,step:1,status:'saving'\}\)/);
+  assert.match(admin, /setImmediate\(\(\)=>runAdminInstanceJob\(jobId,name\)/);
+  assert.match(admin, /router\.get\('\/api\/admin\/instances\/jobs\/:id'/);
+  assert.match(admin, /timeoutMs=12000/);
+  assert.match(admin, /'POST',\{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'\},10000/);
+  assert.match(admin, /Failed to create: Evolution timeout\. Try again\./);
+  assert.match(admin, /router\.delete\('\/api\/admin\/instances\/drafts\/:name'/);
+});
+test('admin create UX reports progress, isolates list loading, retries and always restores button state', () => {
+  assert.match(admin, /Creating\.\.\./);
+  assert.match(admin, /Step '\+step\+'\/3/);
+  assert.match(admin, /loadInstances\(\)\.then\(list=>/);
+  assert.match(admin, /retryInstance/);
+  assert.match(admin, /deleteDraft/);
+  assert.match(admin, /button\.disabled=false;button\.textContent='＋ Create Instance'/);
+  assert.match(admin, /instanceQrModal/);
+  assert.match(admin, /qrClose/);
 });
