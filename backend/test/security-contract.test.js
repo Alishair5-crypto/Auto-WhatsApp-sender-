@@ -199,6 +199,7 @@ test('client webhook management is authenticated, tenant-scoped, and bounded to 
   assert.match(client, /Failed/);
 });
 test('Evolution webhook rejects missing or invalid tokens with HTTP 401', () => {
-  assert.match(server, /const supplied=String\(req\.query\.token\|\|''\),expected=String\(webhookToken\|\|''\)/);
-  assert.match(server, /timingSafeEqual\(Buffer\.from\(supplied\),Buffer\.from\(expected\)\)\)return res\.sendStatus\(401\)/);
+  assert.ok(server.includes("const supplied=String(req.query.token||''),expected=String(webhookToken||'')"));
+  assert.ok(server.includes("!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))"));
+  assert.ok(server.includes("return res.sendStatus(401)"));
 });
