@@ -1,7 +1,7 @@
 name: Backend QA
 on:
   push:
-    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions, fix/pr14-mobile-login-help, fix/pr15-hide-login-help-card, fix/pr16-restore-branding-remove-floating-help, fix/shared-original-whatsapp-logo]
+    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions, fix/pr14-mobile-login-help, fix/pr15-hide-login-help-card, fix/pr16-restore-branding-remove-floating-help, fix/shared-original-whatsapp-logo, fix/csv-import-10k-p0]
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +10,22 @@ on:
 jobs:
   test-and-audit:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: autowhatsapp_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d autowhatsapp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/autowhatsapp_test
     defaults:
       run:
         working-directory: backend
