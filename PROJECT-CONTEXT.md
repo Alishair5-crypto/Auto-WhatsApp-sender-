@@ -308,3 +308,13 @@
 - GitHub Actions Backend QA run #335 (`49208298604`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55, 1.883s); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
 - Production Railway deployment, `/health` verification and mobile screenshots are pending.
 - Progress estimate: 99.5%; release gates pending.
+
+
+## PR #16 production verification — 2026-12-14
+- PR #16 merge commit: `31153816bcf9cda7810971982e21e87af43608b4`; duplicate PR #17 was closed without merging.
+- Main Backend QA run #339 (`49208410775`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
+- Railway production deployment `1b4e40e9-0ada-41e5-a1ef-65a523ab46a2` for the PR #16 merge commit reached SUCCESS. Auto WhatsApp Backend is Online with 1/1 replica; Postgres, Redis and Evolution API are Online; zero Railway service issues.
+- Railway deployment runtime logs confirm the configured `/health` healthcheck succeeded. RailQL production HTTP records independently confirm GET `/health` returned HTTP 200 at 03:54:18Z, 03:38:16Z and 03:21:52Z on 2026-12-14 (plus one earlier successful check).
+- Source verification on production main: no legacy brand strings and no floating Help widget/dialog references in either Admin or Client dashboard source. Developer WhatsApp credit remains in footers; Admin developer support remains present.
+- NOT DONE: new mobile screenshots of Client and Admin after PR #16 were not captured. Responsive visual browser QA at 390/768/1024/1440 and authenticated client/admin interactions remain pending. No credentials were available for authenticated flows; no WhatsApp QR scan or outbound message was attempted.
+- Progress estimate: 99.5% -> 99.7%. Remaining release evidence: mobile visual screenshots and owner-authorized authenticated smoke testing.
