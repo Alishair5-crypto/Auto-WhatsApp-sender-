@@ -1,4 +1,3 @@
-BEGIN;
 ALTER TABLE wa_campaigns ADD COLUMN IF NOT EXISTS status_reason text;
 DO $$
 DECLARE constraint_row record;
@@ -16,4 +15,3 @@ END $$;
 ALTER TABLE wa_campaigns
   ADD CONSTRAINT wa_campaigns_status_check
   CHECK (status IN ('scheduled','queued','sending','paused','completed','failed'));
-COMMIT;
