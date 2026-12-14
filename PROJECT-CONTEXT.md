@@ -311,13 +311,13 @@
 - Historical comparison: the pre-PR12 snapshot did not match the explicitly requested product-name target, so PR #16 restored the requested branding without wholesale-reverting backend changes.
 - PR16 scope complete. Overall project progress: 99.5% → 99.8%; authenticated QR/Connect and live-send flows remain separate release verification items. Tablet/desktop viewport QA at 768/1024/1440 is not part of this 390px screenshot pass.
 
+
 ## PR #18 — Shared original WhatsApp logo — 2026-12-14
-- Open PR: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/18; branch `fix/shared-original-whatsapp-logo`, based on current `main`.
-- Added one shared `backend/src/whatsapp-logo.js` component and imported it in Admin Dashboard and Client Dashboard rendering.
-- Admin header, Client Login and authenticated Client Dashboard now use the same SVG source: green `#25D366` circle, white chat bubble and handset.
-- Removed the Client Login blue generic icon styling. Logo mark dimensions are 36×36px with 10px logo-to-wordmark gap on all three surfaces. Product name remains Auto WhatsApp Sender.
-- Added shared-logo contract test and updated existing dashboard branding contract tests.
-- Changed files: Admin dashboard, Client dashboard, shared logo module, two contract test files, Backend QA workflow branch trigger.
-- Backend QA run, npm build/test/audit proof, merge, Railway deployment/health verification and production screenshots are NOT YET VERIFIED. Do not merge or claim release until CI passes.
-- No authentication/session, API, tenant isolation, Help, bottom navigation, Evolution/QR or database logic was changed.
-- Progress estimate remains 99.8%; this branding task is implementation-in-progress pending CI and production verification.
+- PR #18 merged successfully: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/18
+- Merge commit: `7ce160e717f4497b2e1404e35cf75ed504de0366`.
+- CI run #347: SUCCESS. `npm run build` PASS; `npm test` PASS 56/56 (0 failed); `npm audit --audit-level=high` PASS, 0 vulnerabilities. The requested 54 tests were exceeded by the new shared-logo regression coverage.
+- Railway production deployment for merge commit: SUCCESS (deployment `2bcdafcb-af50-45f1-bf31-51000a40e58e`); `/health` HTTP 200 and database connected. Evolution API reported online in startup logs.
+- One shared `backend/src/whatsapp-logo.js` component is used by Admin Dashboard, Client Login and authenticated Client Dashboard. Green circle `#25D366`, white chat bubble/handset, shared 36×36px mark and 10px wordmark gap. Product name remains Auto WhatsApp Sender.
+- Client Login live production screen visually checked; same shared green WhatsApp logo is visible.
+- Admin authenticated dashboard and Client authenticated dashboard screenshots remain NOT VERIFIED / NOT CAPTURED. Both require authorized production login sessions; do not mark visual release fully complete until those two views and the Client Login screenshot are captured and reviewed.
+- Auth/session logic, tenant isolation, APIs, Help behavior, bottom navigation, Evolution/QR behavior and database schema were not intentionally changed.
