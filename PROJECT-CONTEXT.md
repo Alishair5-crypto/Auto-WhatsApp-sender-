@@ -305,5 +305,6 @@
 - Removed remaining legacy product wording from active dashboard UI and built-in campaign preset labels/copy. Existing saved tenant records and campaign data were not rewritten.
 - Preserved authentication IDs, login endpoint/payload, session handling, tenant isolation, Evolution API, QR and campaign behavior.
 - Regression coverage enforces product branding, footer-only support, absence of floating Help markup and unchanged login contract.
-- CI, production deployment, health verification and mobile screenshots are pending.
+- GitHub Actions Backend QA run #335 (`49208298604`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55, 1.883s); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
+- Production Railway deployment, `/health` verification and mobile screenshots are pending.
 - Progress estimate: 99.5%; release gates pending.
