@@ -1,7 +1,7 @@
 name: Backend QA
 on:
   push:
-    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux]
+    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions]
   pull_request:
     branches: [main]
     paths:
@@ -20,7 +20,8 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts
       - run: npm run build
-      - run: npm test
+      - name: Run tests (10s per test, 3m total)
+        run: timeout --signal=TERM --kill-after=5s 180s npm test
       - name: Capture npm audit report
         if: always()
         run: npm audit --json > npm-audit-report.json || true

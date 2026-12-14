@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test",
+    "test": "node --test --test-timeout=10000",
     "build": "node --check src/server.js && node --check src/admin-dashboard.js && node --check src/client-dashboard.js"
   },
   "engines": {
