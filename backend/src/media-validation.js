@@ -33,3 +33,11 @@ export function parseImageBase64(value, declaredMime) {
   if (!detected || (declaredMime && String(declaredMime).toLowerCase() !== detected.mime)) throw new Error('Invalid mimetype');
   return { buffer, base64: buffer.toString('base64'), mimetype: detected.mime, extension: detected.extension, size: buffer.length };
 }
+
+export function instanceConnectionState(connection) {
+  return connection?.instance?.state || connection?.state || connection?.instance?.connectionStatus || connection?.connectionStatus || 'unknown';
+}
+
+export function isInstanceConnected(connection) {
+  return instanceConnectionState(connection) === 'open';
+}
