@@ -541,7 +541,8 @@ button:disabled{opacity:.65;cursor:wait}
 .login-help{display:block;box-sizing:border-box;width:100%;max-width:440px;margin:0;padding:12px 16px;border:1px solid #DBEAFE;border-radius:10px;background:#EFF6FF;color:#1D4ED8!important;font-size:13px;font-weight:600;line-height:1.5;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:anywhere;word-break:normal}
 .login-help:hover{background:#DBEAFE;text-decoration:underline}
 body:has(#login:not(.hidden)) .help-fab,
-body:has(#login:not(.hidden)) .help-dialog{display:none!important}
+body:has(#login:not(.hidden)) .help-dialog,
+body:has(#login:not(.hidden)) .help-dialog-card{display:none!important}
 @media(max-width:480px){
 body:has(#login:not(.hidden)) .wrap{box-sizing:border-box;width:100%;min-height:100svh;padding:20px 16px;gap:14px;overflow-x:hidden}
 body:has(#login:not(.hidden)) .login{width:100%;max-width:440px;min-width:0;padding:22px 20px}
