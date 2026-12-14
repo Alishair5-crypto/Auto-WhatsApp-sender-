@@ -12,7 +12,7 @@ test('client login preserves auth contract, Auto WhatsApp Sender branding and fo
     assert.ok(loginMarkup.includes('id="' + id + '"'), id + ' DOM ID must remain unchanged');
   }
   assert.ok(loginMarkup.includes('aria-label="Auto WhatsApp Sender"') && loginMarkup.includes('<span>Auto WhatsApp Sender</span>'), 'login must use the product brand');
-  assert.ok(loginMarkup.includes('</svg>Auto WhatsApp Sender</div>'), 'authenticated client header must include WhatsApp mark and product name');
+  assert.ok(source.includes('</svg>Auto WhatsApp Sender</div>'), 'authenticated client header must include WhatsApp mark and product name');
   assert.ok(!/Slim Smart|SLIM SMART/i.test(source), 'client UI must not contain Slim Smart branding');
   assert.ok(!source.includes('class="login-help"') && !source.includes('Need Help? Contact Developer'), 'support must not be duplicated outside the footer');
   assert.ok(!source.includes('class="help-fab"') && !source.includes('class="help-dialog"') && !source.includes('data-open-help') && !source.includes('data-close-help'), 'client and client-admin pages must not render floating Help or Help dialogs');
