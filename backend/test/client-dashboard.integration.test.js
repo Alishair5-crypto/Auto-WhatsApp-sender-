@@ -298,7 +298,7 @@ test('disconnected Evolution instance pauses the campaign and sends no messages'
   assert.equal(created.status, 201);
   const campaign = await created.json();
   await h.runClientCampaign(campaign.campaign.id);
-  assert.equal(h.providerCalls.filter(x => /message\\/send(?:Text|Media)\\//.test(x.url)).length, 0);
+  assert.equal(h.providerCalls.filter(x => /message\/send(?:Text|Media)\\//.test(x.url)).length, 0);
   assert.equal(h.pool.campaigns[0].status, 'paused');
   assert.equal(h.pool.campaigns[0].status_reason, 'WhatsApp Disconnected - Reconnect QR');
 });
