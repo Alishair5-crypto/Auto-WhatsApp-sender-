@@ -290,6 +290,21 @@ test('campaign delay is enforced and campaign limit 50 pauses before the 51st se
 });
 
 
+test('campaign media rejects false MIME and sends validated JPEG as image/jpeg', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const jpeg = Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]).toString('base64');
+  const invalid = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Invalid', mediaData: 'data:false;base64,'+jpeg, contactIds: [101] }) });
+  assert.equal(invalid.status, 400);
+  const valid = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'JPEG', mediaData: 'data:image/jpeg;base64,'+jpeg, contactIds: [101] }) });
+  assert.equal(valid.status, 201);
+  const campaign = await valid.json();
+  await h.runClientCampaign(campaign.campaign.id);
+  const mediaCall = h.providerCalls.find(x => /message\/sendMedia\//.test(x.url));
+  assert.ok(mediaCall);
+  assert.equal(JSON.parse(mediaCall.body).mimetype, 'image/jpeg');
+});
+
 test('disconnected Evolution instance pauses the campaign and sends no messages', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
@@ -298,7 +313,7 @@ test('disconnected Evolution instance pauses the campaign and sends no messages'
   assert.equal(created.status, 201);
   const campaign = await created.json();
   await h.runClientCampaign(campaign.campaign.id);
-  assert.equal(h.providerCalls.filter(x => /message\/send(?:Text|Media)\\//.test(x.url)).length, 0);
+  assert.equal(h.providerCalls.filter(x => /message\/send(?:Text|Media)\//.test(x.url)).length, 0);
   assert.equal(h.pool.campaigns[0].status, 'paused');
   assert.equal(h.pool.campaigns[0].status_reason, 'WhatsApp Disconnected - Reconnect QR');
 });
