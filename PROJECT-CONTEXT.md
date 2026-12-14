@@ -310,3 +310,14 @@
 - Captured Client Login and Admin entry/login mobile screenshots at 390×844 using production Playwright. Both routes returned HTTP 200; `scrollWidth=390` at a 390px viewport; DOM checks show no legacy brand and no Help widget; developer footer is present. Client had no browser errors. Admin entry had one expected 401 from its protected dashboard-data request while unauthenticated. Authenticated Client/Admin inner pages were not opened because no login credentials were supplied; their branding is covered by source regression tests.
 - Historical comparison: the pre-PR12 snapshot did not match the explicitly requested product-name target, so PR #16 restored the requested branding without wholesale-reverting backend changes.
 - PR16 scope complete. Overall project progress: 99.5% → 99.8%; authenticated QR/Connect and live-send flows remain separate release verification items. Tablet/desktop viewport QA at 768/1024/1440 is not part of this 390px screenshot pass.
+
+## PR #18 — Shared original WhatsApp logo — 2026-12-14
+- Open PR: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/18; branch `fix/shared-original-whatsapp-logo`, based on current `main`.
+- Added one shared `backend/src/whatsapp-logo.js` component and imported it in Admin Dashboard and Client Dashboard rendering.
+- Admin header, Client Login and authenticated Client Dashboard now use the same SVG source: green `#25D366` circle, white chat bubble and handset.
+- Removed the Client Login blue generic icon styling. Logo mark dimensions are 36×36px with 10px logo-to-wordmark gap on all three surfaces. Product name remains Auto WhatsApp Sender.
+- Added shared-logo contract test and updated existing dashboard branding contract tests.
+- Changed files: Admin dashboard, Client dashboard, shared logo module, two contract test files, Backend QA workflow branch trigger.
+- Backend QA run, npm build/test/audit proof, merge, Railway deployment/health verification and production screenshots are NOT YET VERIFIED. Do not merge or claim release until CI passes.
+- No authentication/session, API, tenant isolation, Help, bottom navigation, Evolution/QR or database logic was changed.
+- Progress estimate remains 99.8%; this branding task is implementation-in-progress pending CI and production verification.
