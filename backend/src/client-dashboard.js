@@ -20,6 +20,17 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
       token_hash text primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       expires_at timestamptz not null, created_at timestamptz not null default now()
     );
+    create table if not exists wa_contact_import_jobs(
+      id uuid primary key default gen_random_uuid(),
+      client_id bigint not null references wa_clients(id) on delete cascade,
+      status text not null default 'queued' check(status in ('queued','processing','completed','failed')),
+      payload jsonb not null default '[]'::jsonb, total integer not null,
+      imported integer not null default 0, duplicates integer not null default 0, failed integer not null default 0,
+      failed_rows jsonb not null default '[]'::jsonb, claimed_at timestamptz,
+      error_message text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+    );
+    create index if not exists wa_contact_import_jobs_worker_idx on wa_contact_import_jobs(status,claimed_at,created_at);
+    create index if not exists wa_contacts_client_phone_idx on wa_contacts(client_id,phone);
     create table if not exists wa_client_instances(
       id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       instance_name text not null unique, created_at timestamptz not null default now()
@@ -299,33 +310,109 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(q.rows[0].instance_name))});
   }catch(e){fail(res,e.status||502,e.message)}});
   cr.get('/api/client/contacts',async(req,res)=>{try{
-    const q=await pool.query(`select id,name,phone,group_name as "group",notes,opted_in,created_at from wa_contacts
-      where client_id=$1 and ($2='' or name ilike '%'||$2||'%' or phone ilike '%'||$2||'%') order by created_at desc limit 2000`,[req.client.id,String(req.query.search||'').slice(0,100)]);
-    res.json({success:true,contacts:q.rows});
+    const search=String(req.query.search||'').trim().slice(0,100),page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page||'1',10)||1)),limit=50,offset=(page-1)*limit;
+    const params=[req.client.id,search];
+    const where=`client_id=$1 and ($2='' or name ilike '%'||$2||'%' or phone ilike '%'||$2||'%' or coalesce(email,'') ilike '%'||$2||'%')`;
+    const [q,count]=await Promise.all([
+      pool.query(`select id,name,phone,email,group_name as "group",notes,opted_in,created_at from wa_contacts where ${where} order by created_at desc limit ${limit} offset ${offset}`,params),
+      pool.query(`select count(*)::int total from wa_contacts where ${where}`,params)
+    ]);
+    res.json({success:true,contacts:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
   }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
   cr.post('/api/client/contacts',async(req,res)=>{try{
-    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[req.body];
-    if(!rows.length||rows.length>5000)return fail(res,400,'Add 1-5000 contacts');
-    let inserted=0,invalid=0;
-    const normalized=rows.map(x=>({source:x,name:String(x?.name||'').trim().slice(0,160),phone:String(x?.phone||'').replace(/\D/g,'').slice(0,20)}));
-    const valid=normalized.filter(x=>x.name&&x.phone.length>=8&&x.phone.length<=15);
-    invalid=normalized.length-valid.length;
-    const phones=valid.map(x=>x.phone);
-    if(new Set(phones).size!==phones.length)return fail(res,409,'This phone already exists for this client');
-    if(phones.length){const existing=await pool.query('select phone from wa_contacts where client_id=$1 and phone=any($2::text[])',[req.client.id,phones]);if(existing.rowCount)return fail(res,409,'This phone already exists for this client');}
-    for(const x of valid){const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
-        values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
-        [req.client.id,x.name,x.phone,String(x.source.group||'').slice(0,100),String(x.source.notes||'').slice(0,1000),x.source.opted_in===true||String(x.source.opted_in).toLowerCase()==='true'||String(x.source.opted_in)==='1']);
-      if(!q.rowCount)return fail(res,409,'This phone already exists for this client');inserted++;
-    }
-    res.status(201).json({success:true,inserted,duplicates:0,invalid});
-  }catch(e){console.error(e);fail(res,500,'Could not save contacts')}});
+    const x=req.body||{},name=String(x.name||'').trim().slice(0,160),phoneRaw=String(x.phone||'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
+    const phone=/^03\d{9}$/.test(phoneRaw)?'92'+phoneRaw.slice(1):phoneRaw;
+    if(!/^923\d{9}$/.test(phone))return fail(res,400,'Please enter a valid Pakistani mobile number');
+    const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
+      values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
+      [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true]);
+    if(!q.rowCount)return fail(res,409,'This phone already exists for this client');
+    res.status(201).json({success:true,inserted:1});
+  }catch(e){console.error(e);fail(res,500,'Could not save contact')}});
   cr.post('/api/client/contacts/parse',async(req,res)=>{try{
-    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');if(!raw||raw.length>12000000)return fail(res,400,'Choose a file smaller than 9 MB');
-    const wb=XLSX.read(Buffer.from(raw,'base64'),{type:'buffer'}),sheet=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
-    const contacts=rows.map(row=>{const o={};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','group','groupname','notes','optedin'].includes(key))o[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return o}).filter(x=>x.name&&x.phone);
-    res.json({success:true,contacts:contacts.slice(0,5000),total:contacts.length});
-  }catch(e){fail(res,400,'Invalid CSV/XLSX file; include Name and Phone columns')}});
+    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');
+    if(!raw)return fail(res,400,'Please select CSV or Excel file only');
+    if(raw.length>14000000)return fail(res,400,'File is too big, please make file smaller than 10 MB');
+    const wb=XLSX.read(Buffer.from(raw,'base64'),{type:'base64'}),sheet=wb.Sheets[wb.SheetNames[0]];
+    if(!sheet)return fail(res,400,'Please select CSV or Excel file only');
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
+    if(rows.length>10000)return fail(res,400,'File has more than 10,000 contacts, please split into 2 files');
+    const contacts=rows.map((row,index)=>{const o={_row:index+2};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','email','group','groupname','notes','optedin'].includes(key))o[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return o});
+    const headers=Object.keys(rows[0]||{}).map(k=>String(k).toLowerCase().replace(/[^a-z]/g,''));
+    if(!headers.includes('name')||!headers.includes('phone'))return fail(res,400,'File must include Name and Phone columns');
+    res.json({success:true,contacts,total:contacts.length});
+  }catch(e){fail(res,400,'Please select CSV or Excel file only')}});
+
+  async function runContactImportWorker(){
+    const client=await pool.connect();
+    let job;
+    try{
+      await client.query('begin');
+      const claimed=await client.query(`select id,client_id,payload,total,imported,duplicates,failed,failed_rows
+        from wa_contact_import_jobs where status='queued' or (status='processing' and claimed_at < now()-interval '30 seconds')
+        order by created_at for update skip locked limit 1`);
+      if(!claimed.rowCount){await client.query('commit');return}
+      job=claimed.rows[0];
+      await client.query("update wa_contact_import_jobs set status='processing',claimed_at=now(),updated_at=now() where id=$1",[job.id]);
+      await client.query('commit');
+    }catch(error){await client.query('rollback').catch(()=>{});throw error}
+    finally{client.release()}
+    if(!job)return;
+    try{
+      const rows=Array.isArray(job.payload)?job.payload:[];
+      const failedRows=Array.isArray(job.failed_rows)?job.failed_rows:[];
+      const offset=Number(job.imported)+Number(job.duplicates)+Number(job.failed);
+      const batch=rows.slice(offset,offset+1000);
+      if(!batch.length){
+        await pool.query("update wa_contact_import_jobs set status='completed',payload='[]'::jsonb,claimed_at=null,updated_at=now() where id=$1",[job.id]);return;
+      }
+      const valid=[],bad=[];
+      for(const row of batch){
+        let phone=String(row.phone??'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
+        if(/^03\d{9}$/.test(phone))phone='92'+phone.slice(1);
+        if(!/^923\d{9}$/.test(phone)){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone:String(row.phone||''),reason:'Invalid or empty phone'});continue}
+        valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email:String(row.email||'').trim().slice(0,254),group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
+      }
+      let inserted=0;
+      if(valid.length){
+        const vals=[job.client_id,valid.map(x=>x.name),valid.map(x=>x.phone),valid.map(x=>x.email),valid.map(x=>x.group),valid.map(x=>x.notes),valid.map(x=>x.opted)];
+        const q=await pool.query(`insert into wa_contacts(client_id,name,phone,email,group_name,notes,opted_in)
+          select $1,v.name,v.phone,nullif(v.email,''),v.grp,v.notes,v.opted
+          from unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::boolean[])
+          as v(name,phone,email,grp,notes,opted)
+          on conflict(client_id,phone) where client_id is not null do nothing returning id`,vals);
+        inserted=q.rowCount;
+      }
+      const duplicates=valid.length-inserted,failed=bad.length;
+      await pool.query(`update wa_contact_import_jobs set imported=imported+$2,duplicates=duplicates+$3,failed=failed+$4,
+        failed_rows=failed_rows || $5::jsonb,claimed_at=now(),updated_at=now(),
+        status=case when imported+duplicates+failed+$2+$3+$4 >= total then 'completed' else 'processing' end
+        where id=$1`,[job.id,inserted,duplicates,failed,JSON.stringify(bad)]);
+    }catch(error){
+      await pool.query("update wa_contact_import_jobs set status='failed',error_message='Import could not be completed',claimed_at=null,updated_at=now() where id=$1",[job.id]).catch(()=>{});
+      console.error('Contact import worker failed',error);
+    }
+  }
+  let contactWorkerRunning=false;
+  setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
+
+  cr.post('/api/client/contacts/import',async(req,res)=>{try{
+    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
+    if(!rows.length)return fail(res,400,'Please select a file first');
+    if(rows.length>10000)return fail(res,400,'File has more than 10,000 contacts, please split into 2 files');
+    const job=await pool.query(`insert into wa_contact_import_jobs(client_id,total,payload,status)
+      values($1,$2,$3::jsonb,'queued') returning id,total,status`,[req.client.id,rows.length,JSON.stringify(rows)]);
+    res.status(202).json({success:true,jobId:job.rows[0].id,totalRows:job.rows[0].total,status:'processing'});
+  }catch(e){console.error(e);fail(res,500,'Could not start contact import')}});
+
+  cr.get('/api/client/contacts/import/:jobId/status',async(req,res)=>{try{
+    const q=await pool.query(`select id,total,imported,duplicates,failed,status,failed_rows,error_message
+      from wa_contact_import_jobs where id=$1 and client_id=$2`,[req.params.jobId,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Import job not found');
+    const j=q.rows[0];res.json({success:true,jobId:j.id,total:j.total,imported:j.imported,duplicates:j.duplicates,failed:j.failed,
+      progress:Math.min(100,Math.round((j.imported+j.duplicates+j.failed)*100/Math.max(1,j.total))),status:j.status,
+      failedRows:j.failed_rows,error:j.error_message});
+  }catch(e){fail(res,500,'Could not check import progress')}});
   cr.get('/api/client/campaigns',async(req,res)=>{try{
     const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
       count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
