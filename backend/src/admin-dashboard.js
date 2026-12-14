@@ -73,7 +73,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
     let response,raw;
     try{response=await fetchImpl(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
-    catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out after ${timeoutMs / 1000} seconds. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
+    catch(error){if(error.name==='AbortError')throw Object.assign(new Error(`Evolution API timed out after ${timeoutMs / 1000} seconds. Check that the shared WhatsApp server is online, then retry.`),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
     finally{clearTimeout(timeout)}
     let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
     if(!response.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||data?.errors?.[0]?.message||raw||'Evolution API request failed';throw Object.assign(new Error(String(Array.isArray(detail)?detail.join('; '):detail).slice(0,600)),{status:response.status,provider:data})}
