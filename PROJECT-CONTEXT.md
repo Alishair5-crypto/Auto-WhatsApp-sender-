@@ -248,3 +248,12 @@
 - backend/package.json test script now runs Node's supported --test-timeout=10000 (10 seconds per test). Backend QA wraps the test suite in a 180-second process timeout, so orphaned handles cannot stall CI indefinitely.
 - Fix commits on fix/pr12-shahzad-qr-actions: edbdf4281e0cbad8d338e766a808e6f1c2007cf7 (provider injection and scheduler), 1201f9e07638f6b6575364b15178888c49d0f931 (isolated test mocks and server cleanup), 83854e154e0e7eba4591ad26c639cebc79a221aa (10-second per-test timeout), ad336c5c759af51be25ce4fba539f427c6beb8ec (3-minute CI hard cap).
 - CI rerun, full suite, build and npm audit are pending. PR #12 remains open and must not merge until all checks pass. No Railway deployment performed.
+
+### PR #12 CI verification update — 2026-12-14
+- GitHub Actions Backend QA run #285 (`49198033623`) SUCCESS on head commit `d1750d2d1b70fc18c5c0e7cb941bec3d9c304242`.
+- `npm install --ignore-scripts`: PASS; 0 vulnerabilities reported during install.
+- `npm run build`: PASS.
+- `npm test`: PASS — 53 tests, 53 passed, 0 failed, 1,718ms test-runner duration. The process exited normally; it did not hang. Each test is limited to 10 seconds and CI has a 180-second hard cap.
+- `npm audit --audit-level=high`: PASS; 0 vulnerabilities.
+- CI run: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/49198033623
+- Local shell execution was not available in this API-only session, so local npm test is NOT independently verified. PR #12 remains open and unmerged pending that local confirmation and normal PR review. No Railway deployment performed.
