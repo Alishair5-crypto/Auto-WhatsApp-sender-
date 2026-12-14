@@ -1,7 +1,7 @@
 name: Backend QA
 on:
   push:
-    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux]
+    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions]
   pull_request:
     branches: [main]
     paths:
