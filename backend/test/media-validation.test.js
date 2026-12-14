@@ -36,3 +36,10 @@ test('only an open Evolution instance is eligible to send', () => {
     assert.equal(isInstanceConnected({ instance: { state } }), false);
   }
 });
+
+test('media proxy rejects missing or false MIME and accepts matching binary MIME', () => {
+  const encoded = jpeg.toString('base64');
+  assert.throws(() => parseImageBase64(encoded, undefined), /Invalid mimetype/);
+  assert.throws(() => parseImageBase64(encoded, 'false'), /Invalid mimetype/);
+  assert.equal(parseImageBase64(encoded, 'image/jpeg').mimetype, 'image/jpeg');
+});
