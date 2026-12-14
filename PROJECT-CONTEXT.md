@@ -279,17 +279,20 @@
 
  
 ## PR #14 — Mobile client login Help correction — 2026-12-14
-- Scope: logged-out `/client` presentation only; no authentication, login request, session, or dashboard behavior changes.
-- Moved the single `Need Help? Contact Developer` support link outside and below the login card; made it a full-width wrapping block with dedicated 360–480px layout rules.
-- Explicitly suppresses the floating Help control and Help dialog while the login form is visible, preventing the overlapping pill and cramped Chat/Close actions. Dashboard Help remains unchanged after login.
-- Preserved the username, password, clientCode, loginBtn and loginError DOM IDs and the existing login endpoint/payload.
-- Regression contract updated to enforce one support entry, placement outside the card, hidden floating Help/dialog, wrapping text, and narrow mobile CSS.
-- Branch: `fix/pr14-mobile-login-help`. CI, screenshot QA at 360/390/414px, PR review/merge, Railway deploy and production verification are pending.
+- PR #14 merged as `cadbf6a2825d2c32362824dc922ce7b17a930b5c`.
+- CI Backend QA run #297 passed: `npm run build`, 54/54 tests, `npm audit --audit-level=high`, 0 vulnerabilities.
+- Moved the single `Need Help? Contact Developer` link outside and below the login card; it is full-width, wraps, and has dedicated narrow-screen rules.
+- Preserved username, password, clientCode, loginBtn and loginError IDs, login endpoint/payload, authentication/session behavior and dashboard behavior.
+- First production screenshot found a detached Help card still showing Chat/Close actions; corrected in PR #15 below. PR #14 by itself is superseded by the final PR #15 release.
 
  
-## PR #15 — Hide detached Help card on logged-out login — 2026-12-14
-- Production Playwright screenshot/DOM inspection after PR #14 found the Chat on WhatsApp / Close card is a separate `.help-dialog-card` element, not contained by the hidden `.help-dialog` element.
-- Add a logged-out-only CSS rule to hide that detached card alongside the floating Help control and dialog. Authenticated dashboard Help behavior remains unchanged.
-- Extend the existing login UI contract test to prevent regression; keep the 54-test suite count unchanged.
-- Scope: presentation only; no login/authentication/session/backend changes.
-- Branch: `fix/pr15-hide-login-help-card`. CI, production deployment and final mobile screenshots at 360/390/414px pending.
+## PR #15 — Final mobile login Help correction — 2026-12-14
+- PR #15 merged as `cfd8860a36597888898f2073d9ae86bbf6c9295e`.
+- CI Backend QA run #303 SUCCESS: build PASS; 54/54 tests PASS; `npm audit --audit-level=high` PASS; 0 vulnerabilities.
+- Root cause: Chat on WhatsApp / Close controls were rendered in a detached `.help-dialog-card`, outside the hidden `.help-dialog`. Added a logged-out-only rule to hide the detached card as well as the floating Help control and dialog.
+- Production Railway deployment `8b4fabda-026b-44c0-9b0b-7aa0475434b8` SUCCESS for merge commit above. Backend is Online (1/1 replica); Postgres, Redis and Evolution API are Online; zero Railway service issues.
+- Production `GET /health`: HTTP 200, response `{"ok":true,"service":"auto-whatsapp-sender-api","database":"connected"}`.
+- Production Playwright checks at 360px, 390px and 414px: `/client` HTTP 200; login visible; exactly one support link; floating Help, dialog and detached Help card all computed `display:none`; Chat/Close text not visible; document width equals viewport width (no horizontal overflow).
+- Final screenshots captured for 360px, 390px and 414px. At all three widths the single support link is below the card, text is fully visible/wrapping, and developer credit footer appears once.
+- No authentication, login endpoint/payload, session or dashboard logic changed. Authenticated client login and QR/WhatsApp live-send flows were not exercised; no outbound message was sent.
+- Project progress estimate: 99.5%. Remaining: owner-authorized authenticated login/QR/Connect and live WhatsApp delivery verification.
