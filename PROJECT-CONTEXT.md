@@ -257,3 +257,14 @@
 - `npm audit --audit-level=high`: PASS; 0 vulnerabilities.
 - CI run: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/49198033623
 - Local shell execution was not available in this API-only session, so local npm test is NOT independently verified. PR #12 remains open and unmerged pending that local confirmation and normal PR review. No Railway deployment performed.
+
+## PR #12 release — 2026-12-14
+- PR #12 merged to main as `ee8e6b26431bcd629c237d52260222551932cdee`; GitHub Backend QA run #285 passed build, 53/53 tests (1.718s), and `npm audit --audit-level=high` with 0 vulnerabilities.
+- Railway production deployment `4fd56554-601a-4c48-ae52-3d40ed47ef49` for the merge commit reached SUCCESS; environment status confirms Auto WhatsApp Backend online (1/1 replica), Postgres online, Redis online, Evolution API online, and zero recent deployment failures.
+- Production domain: `https://auto-whatsapp-backend-production.up.railway.app`; Railway healthcheck path is `/health`. Authenticated live QR scan/Connect and login have not yet been independently exercised in a browser session.
+
+## PR #13 — Client Login UI rebase — 2026-12-14
+- PR #13 remains open; login-only UI changes were reapplied on top of PR #12 merge commit to avoid overwriting PR #12 or unrelated `client-dashboard.js` changes.
+- Scope preserved: client login presentation only; existing username/password/clientCode IDs, login request payload/endpoint, authentication/session logic and dashboard behavior unchanged. Floating Help hidden only while login is visible; one developer credit footer retained.
+- Original CI run #274 passed build, tests 42/42, and high-severity audit (0 vulnerabilities). Re-run CI after rebase is required before merge.
+- Responsive browser QA at 390/768/1024/1440 and authenticated production login remain pending.
