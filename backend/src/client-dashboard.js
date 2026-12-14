@@ -2,7 +2,7 @@ import express from 'express';
 import {randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
-import { parseImageDataUrl } from './media-validation.js';
+import { parseImageDataUrl, instanceConnectionState, isInstanceConnected } from './media-validation.js';
 
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
 const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
@@ -382,9 +382,9 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     try{
       const targets=await pool.query("select id,name,phone from wa_contacts where client_id=$1 and opted_in=true and (($2::bigint[]='{}'::bigint[]) or id=any($2::bigint[])) order by id",[c.client_id,c.contact_ids||[]]);
       if(!targets.rowCount)throw new Error('No opted-in contacts selected');
-      const initialConnection=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name));
-      const initialInstanceState=initialConnection.instance?.state||initialConnection.state||initialConnection.instance?.connectionStatus||initialConnection.connectionStatus||'unknown';
-      if(initialInstanceState!=='open'){await pause('WhatsApp Disconnected - Reconnect QR');return}
+      let initialConnection=null;try{initialConnection=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name))}catch{}
+      const initialInstanceState=instanceConnectionState(initialConnection);
+      if(!isInstanceConnected(initialConnection)){await pause('WhatsApp Disconnected - Reconnect QR');return}
       const image=c.media_url?parseImageDataUrl(c.media_url):null;
       const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       for(let index=0;index<targets.rows.length;index++){
@@ -393,7 +393,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(already.rowCount)continue;
         const consent=await pool.query('select 1 from wa_contacts where id=$1 and client_id=$2 and opted_in=true',[t.id,c.client_id]);if(!consent.rowCount)continue;
         let liveInstanceState='unknown';
-        try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name));liveInstanceState=live.instance?.state||live.state||live.instance?.connectionStatus||live.connectionStatus||'unknown'}catch{}
+        try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name));liveInstanceState=instanceConnectionState(live)}catch{}
         if(liveInstanceState!=='open'){await pause('WhatsApp Disconnected - Reconnect QR');break}
         if(c.campaign_limit!==null&&c.campaign_limit!==undefined&&campaignSent>=Number(c.campaign_limit)){await pause('Limit Reached');break}
         await pool.query("insert into wa_client_daily_usage(client_id,usage_date,sent_count,daily_limit) values($1,$2,(select count(*)::int from wa_campaign_messages m join wa_campaigns x on x.id=m.campaign_id where x.client_id=$1 and m.status in ('sent','delivered','read') and (m.created_at at time zone 'Asia/Karachi')::date=$2::date),$3) on conflict(client_id,usage_date) do nothing",[c.client_id,localDate,Number(c.daily_limit||500)]);
