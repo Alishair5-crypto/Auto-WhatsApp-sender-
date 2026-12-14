@@ -16,7 +16,7 @@ test('client login presentation preserves auth contract and single responsive he
   assert.ok(!loginMarkup.includes('class="help-fab"'), 'floating dashboard Help must not be inside the login card');
   assert.ok(source.includes('body:has(#login:not(.hidden)) .help-fab,') && source.includes('body:has(#login:not(.hidden)) .help-dialog{display:none!important}'), 'floating Help and dialog must be hidden while logged out');
   const supportStart = source.indexOf('class="login-help"');
-  assert.ok(supportStart > appStart, 'single support entry must be outside the login card');
+  assert.ok(supportStart > loginStart && supportStart < appStart, 'single support entry must be outside the login card and before the dashboard app');
   assert.equal(source.split('Need Help? Contact Developer').length - 1, 1, 'only one login support entry may be rendered');
   assert.ok(source.includes('white-space:normal;overflow-wrap:anywhere'), 'support text must wrap without truncation');
   assert.ok(source.includes('@media(max-width:480px)'), 'mobile login layout must have dedicated narrow-screen rules');
