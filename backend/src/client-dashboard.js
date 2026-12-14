@@ -2,6 +2,7 @@ import express from 'express';
 import {randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
+import { parseImageDataUrl } from './media-validation.js';
 
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
 const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
@@ -337,7 +338,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
   cr.post('/api/client/campaigns',async(req,res)=>{try{
     const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),media=String(req.body?.mediaData||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date(),delaySeconds=Number(req.body?.delaySeconds??15),campaignLimit=req.body?.campaignLimit===null?null:Number(req.body?.campaignLimit??50),dailyLimit=Number(req.body?.dailyLimit??500),failureLimit=Number(req.body?.failureLimit??5);
-    if((!message&&!media)||message.length>4000||!Number.isSafeInteger(instanceId))return fail(res,400,'Choose an instance and enter a message or image');if(!Number.isInteger(delaySeconds)||delaySeconds<1||delaySeconds>3600)return fail(res,400,'Delay must be between 1 and 3600 seconds');if(campaignLimit!==null&&(!Number.isInteger(campaignLimit)||campaignLimit<1||campaignLimit>100000))return fail(res,400,'Campaign limit must be 1-100000 or unlimited');if(![100,500,1000].includes(dailyLimit))return fail(res,400,'Daily limit must be 100, 500 or 1000');if(!Number.isInteger(failureLimit)||failureLimit<1||failureLimit>1000)return fail(res,400,'Failure limit must be between 1 and 1000');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}
+    if((!message&&!media)||message.length>4000||!Number.isSafeInteger(instanceId))return fail(res,400,'Choose an instance and enter a message or image');if(!Number.isInteger(delaySeconds)||delaySeconds<1||delaySeconds>3600)return fail(res,400,'Delay must be between 1 and 3600 seconds');if(campaignLimit!==null&&(!Number.isInteger(campaignLimit)||campaignLimit<1||campaignLimit>100000))return fail(res,400,'Campaign limit must be 1-100000 or unlimited');if(![100,500,1000].includes(dailyLimit))return fail(res,400,'Daily limit must be 100, 500 or 1000');if(!Number.isInteger(failureLimit)||failureLimit<1||failureLimit>1000)return fail(res,400,'Failure limit must be between 1 and 1000');if(media){try{parseImageDataUrl(media)}catch(error){return fail(res,400,error.message||'Invalid mimetype')}}
     const i=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[instanceId,req.client.id]);if(!i.rowCount)return fail(res,403,'Instance does not belong to this client');
     if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Invalid schedule time');
     let targets;
@@ -381,19 +382,27 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     try{
       const targets=await pool.query("select id,name,phone from wa_contacts where client_id=$1 and opted_in=true and (($2::bigint[]='{}'::bigint[]) or id=any($2::bigint[])) order by id",[c.client_id,c.contact_ids||[]]);
       if(!targets.rowCount)throw new Error('No opted-in contacts selected');
+      const initialConnection=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name));
+      const initialInstanceState=initialConnection.instance?.state||initialConnection.state||initialConnection.instance?.connectionStatus||initialConnection.connectionStatus||'unknown';
+      if(initialInstanceState!=='open'){await pause('WhatsApp Disconnected - Reconnect QR');return}
+      const image=c.media_url?parseImageDataUrl(c.media_url):null;
       const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       for(let index=0;index<targets.rows.length;index++){
         const t=targets.rows[index];
         const already=await pool.query('select 1 from wa_campaign_messages where campaign_id=$1 and contact_id=$2 limit 1',[c.id,t.id]);
         if(already.rowCount)continue;
         const consent=await pool.query('select 1 from wa_contacts where id=$1 and client_id=$2 and opted_in=true',[t.id,c.client_id]);if(!consent.rowCount)continue;
+        let liveInstanceState='unknown';
+        try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(c.instance_name));liveInstanceState=live.instance?.state||live.state||live.instance?.connectionStatus||live.connectionStatus||'unknown'}catch{}
+        if(liveInstanceState!=='open'){await pause('WhatsApp Disconnected - Reconnect QR');break}
         if(c.campaign_limit!==null&&c.campaign_limit!==undefined&&campaignSent>=Number(c.campaign_limit)){await pause('Limit Reached');break}
         await pool.query("insert into wa_client_daily_usage(client_id,usage_date,sent_count,daily_limit) values($1,$2,(select count(*)::int from wa_campaign_messages m join wa_campaigns x on x.id=m.campaign_id where x.client_id=$1 and m.status in ('sent','delivered','read') and (m.created_at at time zone 'Asia/Karachi')::date=$2::date),$3) on conflict(client_id,usage_date) do nothing",[c.client_id,localDate,Number(c.daily_limit||500)]);
         const reservation=await pool.query("update wa_client_daily_usage set daily_limit=least(daily_limit,$3),sent_count=sent_count+1,updated_at=now() where client_id=$1 and usage_date=$2::date and sent_count<least(daily_limit,$3) returning sent_count",[c.client_id,localDate,Number(c.daily_limit||500)]);
         if(!reservation.rowCount){await pause('Limit Reached');break}
         try{
           const caption=String(c.message||'').replace(/\{\{\s*name\s*\}\}/gi,t.name);
-          const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
+          console.info('[WhatsApp send]',JSON.stringify({campaignId:c.id,instance:c.instance_name,phoneLast4:String(t.phone).slice(-4),mimetype:image?.mimetype||null,instanceState:liveInstanceState}));
+          const d=image?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.base64,caption,fileName:'campaign-image.'+image.extension}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
           campaignSent++;
           await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
