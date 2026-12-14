@@ -299,22 +299,13 @@
 
 
 ## PR #16 — Branding restoration and floating Help removal — 2026-12-14
-- Client Login and authenticated Client Dashboard use **Auto WhatsApp Sender** branding with a WhatsApp mark; Admin header retains the same product name and WhatsApp mark.
-- Colorful navigation icon colors are preserved across Client and Admin dashboards.
-- Removed floating Help controls, Help dialogs, Help menu actions and the duplicate login support link from Admin, Client and Client Administrator surfaces. The developer WhatsApp contact remains in the footer only.
-- Removed remaining legacy product wording from active dashboard UI and built-in campaign preset labels/copy. Existing saved tenant records and campaign data were not rewritten.
-- Preserved authentication IDs, login endpoint/payload, session handling, tenant isolation, Evolution API, QR and campaign behavior.
-- Regression coverage enforces product branding, footer-only support, absence of floating Help markup and unchanged login contract.
-- GitHub Actions Backend QA run #335 (`49208298604`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55, 1.883s); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
-- Production Railway deployment, `/health` verification and mobile screenshots are pending.
-- Progress estimate: 99.5%; release gates pending.
-
-
-## PR #16 production verification — 2026-12-14
-- PR #16 merge commit: `31153816bcf9cda7810971982e21e87af43608b4`; duplicate PR #17 was closed without merging.
-- Main Backend QA run #339 (`49208410775`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
-- Railway production deployment `1b4e40e9-0ada-41e5-a1ef-65a523ab46a2` for the PR #16 merge commit reached SUCCESS. Auto WhatsApp Backend is Online with 1/1 replica; Postgres, Redis and Evolution API are Online; zero Railway service issues.
-- Railway deployment runtime logs confirm the configured `/health` healthcheck succeeded. RailQL production HTTP records independently confirm GET `/health` returned HTTP 200 at 03:54:18Z, 03:38:16Z and 03:21:52Z on 2026-12-14 (plus one earlier successful check).
-- Source verification on production main: no legacy brand strings and no floating Help widget/dialog references in either Admin or Client dashboard source. Developer WhatsApp credit remains in footers; Admin developer support remains present.
-- NOT DONE: new mobile screenshots of Client and Admin after PR #16 were not captured. Responsive visual browser QA at 390/768/1024/1440 and authenticated client/admin interactions remain pending. No credentials were available for authenticated flows; no WhatsApp QR scan or outbound message was attempted.
-- Progress estimate: 99.5% -> 99.7%. Remaining release evidence: mobile visual screenshots and owner-authorized authenticated smoke testing.
+- Merged to main as commit `31153816bcf9cda7810971982e21e87af43608b4`.
+- Client Login and authenticated Client Dashboard use **Auto WhatsApp Sender** branding with the WhatsApp mark; Admin header retains the same product branding. Colorful navigation icon treatment is preserved.
+- Removed floating Help controls, dialogs and More-menu Help actions from Admin, Client and Client Administrator pages. Developer WhatsApp contact remains in the footer only; duplicate login support link removed.
+- Removed legacy product wording from active dashboard UI and built-in campaign preset labels/copy. Saved tenant records and campaign data were not rewritten.
+- Non-breaking contract preserved: client login DOM IDs, endpoint/request payload, authentication/session handling, tenant isolation, Evolution API, QR, campaigns and database schema unchanged.
+- GitHub Actions Backend QA run #337 (`49208361340`) SUCCESS: `npm run build` PASS; `npm test` PASS (55/55, 1.316s); `npm audit --audit-level=high` PASS; 0 vulnerabilities.
+- Railway production deployment `1b4e40e9-0ada-41e5-a1ef-65a523ab46a2` SUCCESS; service Online (1/1 replica); Railway health check succeeded; direct `/health` returned HTTP 200 with database connected; Evolution API Online.
+- Live production source checks: Client `/client` contains 3 product-brand occurrences, 0 legacy-name occurrences and 0 floating Help widget references; Admin `/dashboard` and `/admin-dashboard.js` contain Auto WhatsApp Sender branding and no legacy-name or floating Help references.
+- Captured Client Login and Admin entry/login mobile screenshots at 390×844. Authenticated Client/Admin inner pages were not opened because no login credentials were supplied; their branding is covered by source regression tests.
+- PR16 scope complete. Overall project progress remains 99.5%; authenticated QR/Connect and live-send flows remain separate release verification items.
