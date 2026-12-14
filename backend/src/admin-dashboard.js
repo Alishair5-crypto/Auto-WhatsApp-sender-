@@ -2,6 +2,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import { parseImageDataUrl, instanceConnectionState, isInstanceConnected } from './media-validation.js';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
   await pool.query(`create table if not exists wa_contacts(
@@ -222,39 +223,40 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       const next=new Date();next.setUTCHours(4,0,0,0);if(next<=new Date())next.setUTCDate(next.getUTCDate()+1);
       await pool.query("update wa_campaigns set status='scheduled',scheduled_at=$2 where id=$1 and client_id is null",[id,next]);return;
     }
-    const connection=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name));
-    if((connection.instance?.state||connection.state||connection.instance?.connectionStatus)!=='open'){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and client_id is null",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'WhatsApp instance is not connected'}]);return}
+    let connection=null;try{connection=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name))}catch{}
+    const initialInstanceState=instanceConnectionState(connection);
+    if(!isInstanceConnected(connection)){const reason='WhatsApp Disconnected - Reconnect QR';await pool.query("update wa_campaigns set status='paused',status_reason=$2,completed_at=now() where id=$1 and client_id is null",[id,reason]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:reason,instanceState:initialInstanceState}]);return}
     const daily=await pool.query("select count(*)::int total from wa_campaign_messages where client_id is null and status in ('sent','delivered','read') and created_at >= date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'");
     let remaining=Math.max(0,500-daily.rows[0].total);
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.client_id is null and c.opted_in=true and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
     if(!targets.rows.length){await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and client_id is null",[id]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:'No opted-in contacts matched this campaign'}]);return}
+    const image=campaign.media_url?parseImageDataUrl(campaign.media_url):null;
+    let disconnected=false;
     for(const contact of targets.rows){
       const consent=await pool.query('select opted_in from wa_contacts where id=$1 and client_id is null',[contact.id]);
       if(!consent.rows[0]?.opted_in){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Contact opted out before send'}]);continue}
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
+      let liveInstanceState='unknown';
+      try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name));liveInstanceState=instanceConnectionState(live)}catch{}
+      if(liveInstanceState!=='open'){disconnected=true;const reason='WhatsApp Disconnected - Reconnect QR';await pool.query("update wa_campaigns set status='paused',status_reason=$2,completed_at=now() where id=$1 and client_id is null",[id,reason]);await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:reason,instanceState:liveInstanceState}]);break}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
+      console.info('[WhatsApp send]',JSON.stringify({campaignId:id,instance:campaign.instance_name,phoneLast4:String(contact.phone).slice(-4),mimetype:image?.mimetype||null,instanceState:liveInstanceState}));
       try{
-        const result=campaign.media_url
-          ?await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:campaign.media_url.startsWith('data:')?campaign.media_url.slice(5,campaign.media_url.indexOf(';')):undefined,media:campaign.media_url.startsWith('data:')?campaign.media_url.slice(campaign.media_url.indexOf(',')+1):campaign.media_url,caption:body,fileName:'campaign-image'})
+        const result=image
+          ?await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:image.mimetype,media:image.base64,caption:body,fileName:'campaign-image.'+image.extension})
           :await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);remaining--;await new Promise(resolve=>setTimeout(resolve,1000));
       }catch(e){
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:e.message}]);
       }
     }
-    await pool.query("update wa_campaigns set status='completed',completed_at=now() where id=$1 and client_id is null",[id]);
+    if(!disconnected)await pool.query("update wa_campaigns set status='completed',completed_at=now() where id=$1 and client_id is null",[id]);
     }catch(error){console.error('Campaign execution failed',error);await pool.query("update wa_campaigns set status='failed',completed_at=now() where id=$1 and client_id is null and status='sending'",[id]).catch(()=>{});await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:String(error.message||'Campaign execution failed').slice(0,500)}]).catch(()=>{});}
   }
   router.post('/api/admin/campaigns',async(req,res)=>{try{
     const name=String(req.body?.name||'Campaign').trim().slice(0,120),instance=String(req.body?.instance||'').trim(),message=String(req.body?.message||'').trim(),group=String(req.body?.group||'').trim(),mediaUrl=String(req.body?.mediaData||req.body?.mediaUrl||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date();
     if(!instance||(!message&&!mediaUrl)||message.length>4000)return fail(res,400,'Instance and a message or image are required');
-    if(mediaUrl){
-      if(mediaUrl.startsWith('data:')){
-        const match=mediaUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-        if(!match)return fail(res,400,'Image must be JPG, PNG or WEBP');
-        if(match[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB');
-      }else{try{const u=new URL(mediaUrl);if(u.protocol!=='https:'||u.username||u.password||/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(u.hostname))throw new Error()}catch{return fail(res,400,'Image URL must be a public HTTPS URL')}}
-    }
+    if(mediaUrl){try{parseImageDataUrl(mediaUrl)}catch(error){return fail(res,400,error.message||'Invalid mimetype')}}
     if(contactIds.length>5000)return fail(res,400,'Select no more than 5000 contacts');
     if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()-60000)return fail(res,400,'Schedule must be a valid future date/time');
     if(contactIds.length){const eligible=await pool.query('select count(*)::int total from wa_contacts where id=any($1::bigint[]) and client_id is null and opted_in=true',[contactIds]);if(eligible.rows[0].total!==contactIds.length)return fail(res,400,'One or more selected contacts are missing or have not opted in')}

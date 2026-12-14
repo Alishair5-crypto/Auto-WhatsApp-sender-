@@ -6,6 +6,10 @@ import rateLimit from 'express-rate-limit';
 import pg from 'pg';
 import {registerAdminDashboard} from './admin-dashboard.js';
 import {registerClientDashboard} from './client-dashboard.js';
+import { parseImageBase64, instanceConnectionState, isInstanceConnected } from './media-validation.js';
+import { readdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
 
 const {Pool}=pg;
@@ -61,11 +65,35 @@ app.post('/api/evolution/:action',auth,async(r,s)=>{let reserved=false,dest='';t
  if(sending){if(hour()<9||hour()>=18)return fail(s,403,'Sending hours are 9 AM–6 PM PKT');if(!r.license.numbers.includes(instance))return fail(s,403,'Instance not authorized');dest=String(payload.number||'').replace(/\\D/g,'');if(!dest)return fail(s,400,'Payload recipient number required');
  const q=await pool.query("update licenses set sent_today=case when last_sent_date=$1::date then sent_today+1 else 1 end,last_sent_date=$1::date,updated_at=now() where license_hash=$2 and active=true and expiry >= $1::date and (last_sent_date is distinct from $1::date or sent_today<$3) returning sent_today",[today(),hash(r.licenseKey),LIMIT]);if(!q.rowCount)return fail(s,429,'Daily limit reached');reserved=true;
  }
- const saved=await pool.query("select config_value from app_settings where config_key='evolution'");const cfg=saved.rows[0]?.config_value||{};const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');const apiKey=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');if(!base||!apiKey)return fail(s,503,'Evolution API credentials are not configured');const url=base+a.path+(r.params.action==='instance-create'?'':'/'+encodeURIComponent(instance));
+ const saved=await pool.query("select config_value from app_settings where config_key='evolution'");const cfg=saved.rows[0]?.config_value||{};const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');const apiKey=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');if(!base||!apiKey){if(reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}return fail(s,503,'Evolution API credentials are not configured')}if(sending){
+   let connectionResponse,connectionData;
+   try{connectionResponse=await fetch(base+'/instance/connectionState/'+encodeURIComponent(instance),{headers:{apikey:apiKey}});connectionData=await connectionResponse.json()}catch{if(reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}return fail(s,502,'Could not verify WhatsApp instance connection')}
+   const instanceState=instanceConnectionState(connectionData);
+   if(!connectionResponse.ok||!isInstanceConnected(connectionData)){
+     if(reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}
+     return fail(s,409,'Instance Disconnected - Reconnect QR');
+   }
+   if(r.params.action==='send-media'){
+     try{const media=parseImageBase64(payload.media,payload.mimetype);payload.media=media.base64;payload.mimetype=media.mimetype;payload.fileName=payload.fileName||('media.'+media.extension)}
+     catch(error){if(reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}return fail(s,400,error.message||'Invalid mimetype')}
+   }
+   console.info('[WhatsApp send]',JSON.stringify({instance,phoneLast4:dest.slice(-4),mimetype:payload.mimetype||null,instanceState}));
+ }
+ const url=base+a.path+(r.params.action==='instance-create'?'':'/'+encodeURIComponent(instance));
  const up=await fetch(url,{method:a.method,headers:{'Content-Type':'application/json','apikey':apiKey},...(a.method==='POST'?{body:JSON.stringify(payload)}:{})});
  const body=await up.text();if(!up.ok&&reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}
  if(up.ok&&reserved)await log(hash(r.licenseKey),'sent',dest,{});
  s.status(up.status).type(up.headers.get('content-type')||'application/json').send(body);
  }catch(e){if(reserved)await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]).catch(()=>{});console.error(e);fail(s,502,'Evolution API request failed')}});
 const port=Number(process.env.PORT||3000);
-async function start(){await pool.query(`create table if not exists licenses(license_hash text primary key,client_name text not null,numbers text[] not null default '{}',expiry date not null,device_id text,sent_today integer not null default 0 check(sent_today>=0),last_sent_date date,active boolean not null default true,created_at timestamptz not null default now(),updated_at timestamptz not null default now());create table if not exists wa_sender_events(id bigint generated always as identity primary key,license_hash text not null references licenses(license_hash) on delete cascade,event_type text not null check(event_type in ('sent','failed','blocked','login','device_unlock','renewal')),destination text,details jsonb not null default '{}'::jsonb,created_at timestamptz not null default now());create table if not exists app_settings(config_key text primary key,config_value jsonb not null,updated_at timestamptz not null default now());create table if not exists wa_admin_sessions(token_hash text primary key,expires_at timestamptz not null,created_at timestamptz not null default now());create index if not exists wa_admin_sessions_expiry_idx on wa_admin_sessions(expires_at);create index if not exists licenses_active_expiry_idx on licenses(active,expiry);create index if not exists wa_sender_events_license_created_idx on wa_sender_events(license_hash,created_at desc);`);await registerAdminDashboard(app,{pool,admin,decryptSecret});await registerClientDashboard(app,{pool,admin,decryptSecret});await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_admin_phone_uq ON wa_contacts(phone) WHERE client_id IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_client_phone_uq ON wa_contacts(client_id, phone) WHERE client_id IS NOT NULL');console.log('Migration checked: both indexes OK');app.listen(port,()=>console.log('API listening on '+port))}start().catch(e=>{console.error('Startup database initialization failed',e);process.exit(1)});
+async function applyMigrations(){
+ await pool.query('create table if not exists schema_migrations(name text primary key, applied_at timestamptz not null default now())');
+ const dir=join(dirname(fileURLToPath(import.meta.url)),'..','migrations');
+ const files=(await readdir(dir)).filter(x=>x.endsWith('.sql')).sort();
+ for(const name of files){
+  const client=await pool.connect();
+  try{await client.query('begin');const exists=await client.query('select 1 from schema_migrations where name=$1',[name]);if(!exists.rowCount){const sql=await readFile(join(dir,name),'utf8');await client.query(sql);await client.query('insert into schema_migrations(name) values($1)',[name])}await client.query('commit')}
+  catch(error){await client.query('rollback');throw error}finally{client.release()}
+ }
+}
+async function start(){await pool.query(`create table if not exists licenses(license_hash text primary key,client_name text not null,numbers text[] not null default '{}',expiry date not null,device_id text,sent_today integer not null default 0 check(sent_today>=0),last_sent_date date,active boolean not null default true,created_at timestamptz not null default now(),updated_at timestamptz not null default now());create table if not exists wa_sender_events(id bigint generated always as identity primary key,license_hash text not null references licenses(license_hash) on delete cascade,event_type text not null check(event_type in ('sent','failed','blocked','login','device_unlock','renewal')),destination text,details jsonb not null default '{}'::jsonb,created_at timestamptz not null default now());create table if not exists app_settings(config_key text primary key,config_value jsonb not null,updated_at timestamptz not null default now());create table if not exists wa_admin_sessions(token_hash text primary key,expires_at timestamptz not null,created_at timestamptz not null default now());create index if not exists wa_admin_sessions_expiry_idx on wa_admin_sessions(expires_at);create index if not exists licenses_active_expiry_idx on licenses(active,expiry);create index if not exists wa_sender_events_license_created_idx on wa_sender_events(license_hash,created_at desc);`);await registerAdminDashboard(app,{pool,admin,decryptSecret});await registerClientDashboard(app,{pool,admin,decryptSecret});await applyMigrations();await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_admin_phone_uq ON wa_contacts(phone) WHERE client_id IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS wa_contacts_client_phone_uq ON wa_contacts(client_id, phone) WHERE client_id IS NOT NULL');console.log('Migration checked: both indexes OK');app.listen(port,()=>console.log('API listening on '+port))}start().catch(e=>{console.error('Startup database initialization failed',e);process.exit(1)});
