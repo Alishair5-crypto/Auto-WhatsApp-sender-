@@ -9,7 +9,7 @@ const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));ret
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
 
-export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
+export async function registerClientDashboard(app,{pool,admin,decryptSecret,startContactImportWorker=true}) {
   await pool.query(`
     create table if not exists wa_clients(
       id bigserial primary key, client_code text not null unique, username text not null unique,
@@ -353,7 +353,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     try{
       await client.query('begin');
       const claimed=await client.query(`select id,client_id,payload,total,imported,duplicates,failed,failed_rows
-        from wa_contact_import_jobs where status='queued' or (status='processing' and claimed_at < now()-interval '30 seconds')
+        from wa_contact_import_jobs where status='queued' or (status='processing' and (claimed_at is null or claimed_at < now()-interval '30 seconds'))
         order by created_at for update skip locked limit 1`);
       if(!claimed.rowCount){await client.query('commit');return}
       job=claimed.rows[0];
@@ -367,6 +367,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       const failedRows=Array.isArray(job.failed_rows)?job.failed_rows:[];
       const offset=Number(job.imported)+Number(job.duplicates)+Number(job.failed);
       const batch=rows.slice(offset,offset+1000);
+      const batchNumber=Math.floor(offset/1000)+1,totalBatches=Math.ceil(Number(job.total)/1000);
       if(!batch.length){
         await pool.query("update wa_contact_import_jobs set status='completed',payload='[]'::jsonb,claimed_at=null,updated_at=now() where id=$1",[job.id]);return;
       }
@@ -375,7 +376,9 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         let phone=String(row.phone??'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
         if(/^03\d{9}$/.test(phone))phone='92'+phone.slice(1);
         if(!/^923\d{9}$/.test(phone)){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone:String(row.phone||''),reason:'Invalid or empty phone'});continue}
-        valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email:String(row.email||'').trim().slice(0,254),group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
+        const email=String(row.email||'').trim().slice(0,254);
+        if(!email){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone,reason:'Email is required'});continue}
+        valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email,group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
       }
       let inserted=0;
       if(valid.length){
@@ -389,16 +392,17 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       }
       const duplicates=valid.length-inserted,failed=bad.length;
       await pool.query(`update wa_contact_import_jobs set imported=imported+$2,duplicates=duplicates+$3,failed=failed+$4,
-        failed_rows=failed_rows || $5::jsonb,claimed_at=now(),updated_at=now(),
+        failed_rows=failed_rows || $5::jsonb,claimed_at=null,updated_at=now(),
         status=case when imported+duplicates+failed+$2+$3+$4 >= total then 'completed' else 'processing' end
         where id=$1`,[job.id,inserted,duplicates,failed,JSON.stringify(bad)]);
+      console.log(`Batch ${batchNumber}/${totalBatches} done`);
     }catch(error){
       await pool.query("update wa_contact_import_jobs set status='failed',error_message='Import could not be completed',claimed_at=null,updated_at=now() where id=$1",[job.id]).catch(()=>{});
       console.error('Contact import worker failed',error);
     }
   }
   let contactWorkerRunning=false;
-  setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
+  if(startContactImportWorker)setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
 
   cr.post('/api/client/contacts/import',async(req,res)=>{try{
     const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
@@ -664,5 +668,5 @@ body:has(#login:not(.hidden)) .dev-credit{width:100%;max-width:440px;box-sizing:
   const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
   app.get('/client',clientPage);app.get('/client/',clientPage);
   app.get('/client-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(clientDashboardScript));
-  return {runClientCampaign};
+  return {runClientCampaign,runContactImportWorker};
 }
