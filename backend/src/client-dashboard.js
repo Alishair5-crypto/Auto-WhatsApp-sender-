@@ -402,7 +402,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     }
   }
   let contactWorkerRunning=false;
-  if(startContactImportWorker)setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
+  if(startContactImportWorker&&typeof pool.connect==='function')setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
 
   cr.post('/api/client/contacts/import',async(req,res)=>{try{
     const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
