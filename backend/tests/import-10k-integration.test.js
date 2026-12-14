@@ -137,10 +137,21 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
     assert.equal(checkpoint.rows[0].claimed_at, null, 'completed batch releases the lease for a safe restart');
     console.log('BROWSER CLOSE SIMULATION: client stopped polling after batch 3; persisted job checkpoint:', JSON.stringify(checkpoint.rows[0]));
 
-    // Simulate a fresh worker process: it reads the same persisted job and resumes at offset 3,000.
-    await runContactImportWorker();
-    assert.ok(batchLogs.includes('Batch 4/10 done'), 'restarted worker must resume at batch 4, not batch 1');
-    for (let i = 5; i <= 10; i++) await runContactImportWorker();
+    // Simulate a restarted worker with a fresh PostgreSQL connection pool.
+    const restartedPool = new Pool({ connectionString: DATABASE_URL, max: 4 });
+    try {
+      const restartedWorker = await registerClientDashboard(express(), {
+        pool: restartedPool,
+        admin: (_req, _res, next) => next(),
+        decryptSecret: () => 'test-only-secret',
+        startContactImportWorker: false
+      });
+      await restartedWorker.runContactImportWorker();
+      assert.ok(batchLogs.includes('Batch 4/10 done'), 'restarted worker must resume at batch 4, not batch 1');
+      for (let i = 5; i <= 10; i++) await restartedWorker.runContactImportWorker();
+    } finally {
+      await restartedPool.end();
+    }
   } finally {
     console.log = originalLog;
   }
