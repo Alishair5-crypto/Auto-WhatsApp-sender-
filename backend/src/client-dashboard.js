@@ -30,14 +30,14 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
       error_message text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
     );
     create index if not exists wa_contact_import_jobs_worker_idx on wa_contact_import_jobs(status,claimed_at,created_at);
-    create index if not exists wa_contacts_client_phone_idx on wa_contacts(client_id,phone);
-    create index if not exists wa_contacts_client_email_idx on wa_contacts(client_id,email);
     create table if not exists wa_client_instances(
       id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       instance_name text not null unique, created_at timestamptz not null default now()
     );
     alter table wa_contacts add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_contacts add column if not exists email text;
+    create index if not exists wa_contacts_client_phone_idx on wa_contacts(client_id,phone);
+    create index if not exists wa_contacts_client_email_idx on wa_contacts(client_id,email);
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
