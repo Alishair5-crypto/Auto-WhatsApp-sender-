@@ -321,3 +321,14 @@
 - Client Login live production screen visually checked; same shared green WhatsApp logo is visible.
 - Admin authenticated dashboard and Client authenticated dashboard screenshots remain NOT VERIFIED / NOT CAPTURED. Both require authorized production login sessions; do not mark visual release fully complete until those two views and the Client Login screenshot are captured and reviewed.
 - Auth/session logic, tenant isolation, APIs, Help behavior, bottom navigation, Evolution/QR behavior and database schema were not intentionally changed.
+
+
+## P0 delivery failure — PR 1 in progress, 2026-12-14
+- Owner approved Phase 1 architecture including DELIVERY_UNKNOWN; Phase 2 authorized for PR 1 only.
+- Branch: `fix/not-delivered-p0`; PR #25: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/25.
+- PR 1 scope: binary-signature MIME validation for JPEG/PNG/WEBP; reject false/missing/mismatched MIME and invalid/empty/oversized media; send validated base64 directly to Evolution; reject remote media URLs; verify instance connection before campaign and each recipient send; pause disconnected/unknown campaigns; apply the same preflight to the licensed Evolution send proxy.
+- Additive migration: `backend/migrations/20261214_p0_campaign_pause_status.sql`; migration runner records applied SQL filenames in `schema_migrations`. Existing campaign rows are preserved.
+- GitHub Actions Backend QA run #380: BUILD PASS; 64/64 tests PASS; `npm audit --audit-level=high` PASS with 0 vulnerabilities.
+- Focused integration proof: invalid MIME returns HTTP 400; valid JPEG reaches Evolution with `mimetype: image/jpeg`; disconnected instance produces PAUSED and zero message-send requests.
+- Playwright/webapp-testing installation was attempted with `npx skills add anthropics/skills --skill webapp-testing` but timed out in the available execution environment. Browser screenshots and KHALID01 authenticated UI regression checks remain NOT DONE.
+- PR #25 is open and unmerged. Railway production deployment has NOT been run. PR 2 (webhooks/status lifecycle/timeout worker), PR 3 (delivery report/UI), and PR 4 (DevOps release) have NOT started. GaaS prototype untouched.
