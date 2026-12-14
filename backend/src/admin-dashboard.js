@@ -2,7 +2,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 
-export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
+export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
   await pool.query(`create table if not exists wa_contacts(
     id bigserial primary key,name text not null,phone text not null,group_name text not null default '',
     notes text not null default '',opted_in boolean not null default false,opted_out_at timestamptz,created_at timestamptz not null default now()
@@ -64,7 +64,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
-  async function evolution(path,method='GET',body,timeoutMs=12000) {
+  async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
     const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
@@ -72,8 +72,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
     let response,raw;
-    try{response=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
-    catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out after 12 seconds. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
+    try{response=await fetchImpl(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
+    catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution API timed out after ${timeoutMs / 1000} seconds. Check that the shared WhatsApp server is online, then retry.'),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
     finally{clearTimeout(timeout)}
     let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
     if(!response.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||data?.errors?.[0]?.message||raw||'Evolution API request failed';throw Object.assign(new Error(String(Array.isArray(detail)?detail.join('; '):detail).slice(0,600)),{status:response.status,provider:data})}
@@ -157,7 +157,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
     const job=await pool.query("insert into wa_admin_instance_jobs(instance_name,status,step) values($1,'saving',1) returning id",[name]);
     const jobId=job.rows[0].id;
     res.status(202).json({success:true,jobId,instance:name,step:1,status:'saving'});
-    setImmediate(()=>runAdminInstanceJob(jobId,name).catch(error=>console.error('Instance job failed:',error.message)));
+    schedule(()=>runAdminInstanceJob(jobId,name).catch(error=>console.error('Instance job failed:',error.message)));
   }catch(e){console.error('Instance draft save failed:',e.message);fail(res,500,e.message||'Could not save instance draft')}});
   router.get('/api/admin/instances/jobs/:id',async(req,res)=>{try{
     const q=await pool.query('select id,instance_name,status,step,error,qr,created_at,updated_at from wa_admin_instance_jobs where id=$1',[req.params.id]);
@@ -172,7 +172,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret}) {
 
   async function ensureWebhook(name,timeoutMs=12000){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},timeoutMs);}
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
-  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,10000);ensureWebhook(name,10000).catch(e=>console.error('Instance webhook setup failed:',e.message));res.json({success:true,data,webhookWarning:null})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);ensureWebhook(name,10000).catch(e=>console.error('Instance webhook setup failed:',e.message));res.json({success:true,data,webhookWarning:null})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;await ensureWebhook(name,4000);res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{},6000)})}catch(e){console.error('Evolution reconnect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:id/disconnect',async(req,res)=>{try{
