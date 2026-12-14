@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import pg from 'pg';
 import {registerAdminDashboard} from './admin-dashboard.js';
 import {registerClientDashboard} from './client-dashboard.js';
-import { parseImageBase64 } from './media-validation.js';
+import { parseImageBase64, instanceConnectionState, isInstanceConnected } from './media-validation.js';
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,8 +68,8 @@ app.post('/api/evolution/:action',auth,async(r,s)=>{let reserved=false,dest='';t
  const saved=await pool.query("select config_value from app_settings where config_key='evolution'");const cfg=saved.rows[0]?.config_value||{};const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');const apiKey=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');if(!base||!apiKey)return fail(s,503,'Evolution API credentials are not configured');if(sending){
    let connectionResponse,connectionData;
    try{connectionResponse=await fetch(base+'/instance/connectionState/'+encodeURIComponent(instance),{headers:{apikey:apiKey}});connectionData=await connectionResponse.json()}catch{return fail(s,502,'Could not verify WhatsApp instance connection')}
-   const instanceState=connectionData?.instance?.state||connectionData?.state||connectionData?.instance?.connectionStatus||connectionData?.connectionStatus||'unknown';
-   if(!connectionResponse.ok||instanceState!=='open'){
+   const instanceState=instanceConnectionState(connectionData);
+   if(!connectionResponse.ok||!isInstanceConnected(connectionData)){
      if(reserved){await pool.query("update licenses set sent_today=greatest(sent_today-1,0) where license_hash=$1 and last_sent_date=$2::date",[hash(r.licenseKey),today()]);reserved=false}
      return fail(s,409,'Instance Disconnected - Reconnect QR');
    }
