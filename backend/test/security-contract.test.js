@@ -216,23 +216,22 @@ test('Admin and Client mobile More menus expose Templates and Webhooks without H
     assert.match(source, /class="more-menu"/);
     assert.match(source, /Templates/);
     assert.match(source, /Webhooks/);
+    assert.doesNotMatch(source, /data-open-help|data-close-help|class="help-fab"|<dialog class="help-dialog"/);
     assert.match(source, /@media\(max-width:767px\)/);
   }
   assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
-  assert.ok(client.includes('.tabs button[data-tab="templates"],.tabs button[data-tab="webhooks"],.tabs button[data-tab="help"]{display:none}'));
-  assert.doesNotMatch(admin + client, /data-open-help|data-close-help|class="help-fab"|<dialog class="help-dialog"/);
   assert.match(client, /data-more-tab="templates"/);
   assert.match(client, /data-more-tab="webhooks"/);
 });
 
-test('Help is provided only as compact footer/login WhatsApp links, with no floating widget or dialog', () => {
+test('support is footer-only and no floating Help widget or dialog is rendered', () => {
   for (const source of [admin, client]) {
     assert.doesNotMatch(source, /<dialog class="help-dialog" id="helpDialog">/);
     assert.doesNotMatch(source, /class="help-fab"|data-open-help|data-close-help/);
-    assert.match(source, /Developed by Muhammad Shahzad/);
-    assert.match(source, /https:\\/\\/wa\\.me\\/923046093592/);
+    assert.match(source, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
+    assert.match(source, /href="https:\/\/wa\.me\/923046093592"/);
   }
-  assert.match(client, /class="login-help"/);
+  assert.doesNotMatch(client, /class="login-help"|Need Help\? Contact Developer/);
 });
 
 test('dashboard layouts define mobile, tablet and desktop responsive breakpoints and safe content padding', () => {
