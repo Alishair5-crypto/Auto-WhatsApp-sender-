@@ -240,3 +240,11 @@
 - PR scope preserved Disconnect, Campaign Retry, webhook management/event logic, More Menu and tenant authentication. No live WhatsApp message or QR scan was performed.
 - Developer footer, floating Help and Admin support credit remain present and unchanged.
 - Project progress estimate remains 99%; remaining work is authenticated production UX/QR scan testing with an owner-authorized WhatsApp number. PR #11 code is merged and deployed.
+
+## PR #12 — Test hang remediation, 2026-12-14
+- Investigated Backend QA run #272 (49183707039) directly from its job logs. npm install and npm run build passed; the test runner emitted 16 admin-dashboard subtests, then remained alive until the run was cancelled. Several new assertions also failed because the test harness relied on process-global fetch mutation and the QR timeout assertion still expected the old 12-second behavior.
+- Root cause addressed: provider calls now use an injectable fetch dependency instead of mutating globalThis.fetch in tests; asynchronous instance-job scheduling is injectable so Create Instance route tests can suppress background provider work; HTTP test servers explicitly close active connections.
+- Added configurable provider timeout defaulting to 10 seconds and updated the QR timeout message to report the actual configured bound. Timeout regression now uses a 25ms injected timeout and a mocked abort-aware provider; it does not wait 10 seconds or call Evolution.
+- backend/package.json test script now runs Node's supported --test-timeout=10000 (10 seconds per test). Backend QA wraps the test suite in a 180-second process timeout, so orphaned handles cannot stall CI indefinitely.
+- Fix commits on fix/pr12-shahzad-qr-actions: edbdf4281e0cbad8d338e766a808e6f1c2007cf7 (provider injection and scheduler), 1201f9e07638f6b6575364b15178888c49d0f931 (isolated test mocks and server cleanup), 83854e154e0e7eba4591ad26c639cebc79a221aa (10-second per-test timeout), ad336c5c759af51be25ce4fba539f427c6beb8ec (3-minute CI hard cap).
+- CI rerun, full suite, build and npm audit are pending. PR #12 remains open and must not merge until all checks pass. No Railway deployment performed.
