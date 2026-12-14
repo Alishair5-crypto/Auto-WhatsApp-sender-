@@ -240,7 +240,7 @@ test('dashboard layouts define mobile, tablet and desktop responsive breakpoints
     assert.match(source, /@media\(max-width:767px\)/);
     assert.match(source, /@media\(min-width:768px\) and \(max-width:1023px\)/);
     assert.match(source, /box-sizing:border-box/);
-    assert.match(source, /padding-bottom:200px/);
+    assert.match(source, /padding-bottom:96px/);
     assert.match(source, /\.dev-credit/);
   }
 });
