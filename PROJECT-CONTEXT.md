@@ -1,7 +1,7 @@
-# Slim Smart Auto WhatsApp Sender — Project Context
+# Auto WhatsApp Sender — Project Context
 
 ## Project
-- Name: Slim Smart Auto WhatsApp Sender
+- Name: legacy brand Auto WhatsApp Sender
 - Repository: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-
 - Production: https://auto-whatsapp-backend-production.up.railway.app
 - Business model: shared Evolution API server; tenant-scoped client accounts, instances, contacts and campaigns.
@@ -25,7 +25,7 @@
 - All three dashboard surfaces use a light SaaS system: white canvas, navy text `#0F172A`, primary blue `#2563EB`, 8px controls/cards, restrained borders and soft shadows.
 - Admin Dashboard and Client Dashboard use fixed desktop sidebars with mobile bottom navigation; Client Administrator has a dedicated responsive sidebar/navigation.
 - Forms use top labels, field-level red errors and button loading states; tables provide search, discrete-value/status filters, pagination and mobile labelled-card layouts.
-- Floating WhatsApp Help control is present on all three dashboard surfaces.
+- Historical state: floating Help controls were previously present on the three dashboard surfaces; PR #16 removes them.
 - Footer credit is clickable on all three dashboard surfaces: `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`.
 - `taste-skill` and `hallmark` package files were not available in the installed skill catalogue or current Project/Library files; the explicit visual rules in the task brief were implemented directly.
 
@@ -296,3 +296,12 @@
 - Final screenshots captured for 360px, 390px and 414px. At all three widths the single support link is below the card, text is fully visible/wrapping, and developer credit footer appears once.
 - No authentication, login endpoint/payload, session or dashboard logic changed. Authenticated client login and QR/WhatsApp live-send flows were not exercised; no outbound message was sent.
 - Project progress estimate: 99.5%. Remaining: owner-authorized authenticated login/QR/Connect and live WhatsApp delivery verification.
+
+
+## Branding regression correction — 2026-12-14 (PR #16)
+- Compared main with the pre-PR #12 baseline `ed46e3c2cfd7c09a8ca97043c961483f6fd322bd`; PR #12 merge: `ee8e6b26431bcd629c237d52260222551932cdee`; PR #13 merge: `90df473404e9f1b1879674cbc35365ee62619807`.
+- Preserve PR #12's Evolution QR reliability, provider timeout, tenant ownership and bounded test-runner changes; this is a presentation-only correction.
+- Restore Auto WhatsApp Sender branding and WhatsApp logo on Client Dashboard and Client Administrator; retain existing colorful navigation icon accents. Admin Dashboard already uses the correct product name and WhatsApp logo.
+- Remove floating Help controls, Help dialogs and More-menu Help actions from Admin, Client and Client Administrator. Remove the duplicate login support link; keep the clickable developer WhatsApp credit in each footer.
+- Replace old product-name wording in Admin campaign presets with generic product wording. Authentication, API, QR, tenant isolation, campaign behavior and database contracts are unchanged.
+- Branch: `fix/pr16-branding-no-floating-help`. CI build/tests/audit, responsive browser QA, PR merge and Railway verification are pending.
