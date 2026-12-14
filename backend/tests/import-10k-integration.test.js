@@ -75,7 +75,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
   // Seed exactly 400 tenant-local duplicates. No production database is referenced.
   const duplicatePhones = Array.from({ length: 400 }, (_, i) => '923' + String(900000000 + i));
   await pool.query(
-    "INSERT INTO wa_contacts(client_id,name,phone,email) SELECT $1,'Existing duplicate '||d.n,d.phone,'seed@example.test' FROM unnest($2::text[]) WITH ORDINALITY AS d(phone,n)",
+    `INSERT INTO wa_contacts(client_id,name,phone,email) SELECT $1,'Existing duplicate '||d.n,d.phone,'seed@example.test' FROM unnest($2::text[]) WITH ORDINALITY AS d(phone,n)`,
     [clientId, duplicatePhones]
   );
 
