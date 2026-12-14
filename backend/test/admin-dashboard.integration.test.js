@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import express from 'express';
 import { registerAdminDashboard } from '../src/admin-dashboard.js';
 
@@ -48,15 +49,15 @@ async function setup(t, fetchImpl = null) {
   return { pool, request };
 }
 
-test('admin disconnect calls Evolution logout and reports Disconnected for admin-owned instances', async t => {
+test('admin disconnect calls Evolution logout and reports Disconnected for shahzad instances', async t => {
   const h = await setup(t);
-  const response = await h.request('/api/admin/instances/admin-owned/disconnect', { method: 'POST', body: '{}' });
+  const response = await h.request('/api/admin/instances/shahzad/disconnect', { method: 'POST', body: '{}' });
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.status, 'Disconnected');
   assert.equal(h.pool.providerCalls.length, 2); // startup fetchInstances check + logout
   assert.equal(h.pool.providerCalls[1].method, 'DELETE');
-  assert.ok(h.pool.providerCalls[1].url.endsWith('/instance/logout/admin-owned'));
+  assert.ok(h.pool.providerCalls[1].url.endsWith('/instance/logout/shahzad'));
 });
 
 test('admin disconnect refuses tenant-owned instances without calling Evolution', async t => {
@@ -96,10 +97,10 @@ test('Evolution QR connect timeout returns HTTP 504 and a real timeout message',
 
 
 test('Connect/QR succeeds with a QR payload and never exposes the Evolution API key', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/connect/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/connect/shahzad')
     ? new Response(JSON.stringify({ base64: 'cXItcGF5bG9hZA==' }), { status: 200 })
     : new Response('[]', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/connect');
+  const response = await h.request('/api/admin/instances/shahzad/connect');
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.success, true);
@@ -108,54 +109,54 @@ test('Connect/QR succeeds with a QR payload and never exposes the Evolution API 
 });
 
 test('Connect/QR failure returns the real Evolution error', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/connect/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/connect/shahzad')
     ? new Response(JSON.stringify({ message: 'QR provider rejected request' }), { status: 422 })
     : new Response('[]', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/connect');
+  const response = await h.request('/api/admin/instances/shahzad/connect');
   assert.equal(response.status, 422);
   assert.match((await response.json()).error, /QR provider rejected request/);
 });
 
 test('Refresh QR success uses the bounded Connect/QR endpoint', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/connect/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/connect/shahzad')
     ? new Response(JSON.stringify({ base64: 'refresh-qr' }), { status: 200 })
     : new Response('[]', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/connect');
+  const response = await h.request('/api/admin/instances/shahzad/connect');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).data.base64, 'refresh-qr');
 });
 
 test('Refresh QR failure preserves the provider error', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/connect/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/connect/shahzad')
     ? new Response(JSON.stringify({ error: 'refresh rejected' }), { status: 502 })
     : new Response('[]', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/connect');
+  const response = await h.request('/api/admin/instances/shahzad/connect');
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /refresh rejected/);
 });
 
 test('Reconnect succeeds and calls Evolution restart', async t => {
   const h = await setup(t);
-  const response = await h.request('/api/admin/instances/admin-owned/restart', { method: 'POST', body: '{}' });
+  const response = await h.request('/api/admin/instances/shahzad/restart', { method: 'POST', body: '{}' });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).success, true);
-  assert.ok(h.pool.providerCalls.some(x => x.url.endsWith('/instance/restart/admin-owned')));
+  assert.ok(h.pool.providerCalls.some(x => x.url.endsWith('/instance/restart/shahzad')));
 });
 
 test('Reconnect failure returns the real Evolution error', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/restart/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/restart/shahzad')
     ? new Response(JSON.stringify({ message: 'Evolution restart failed' }), { status: 503 })
     : new Response('{}', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/restart', { method: 'POST', body: '{}' });
+  const response = await h.request('/api/admin/instances/shahzad/restart', { method: 'POST', body: '{}' });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /Evolution restart failed/);
 });
 
 test('Disconnect failure returns the real Evolution logout error', async t => {
-  const h = await setup(t, async url => String(url).endsWith('/instance/logout/admin-owned')
+  const h = await setup(t, async url => String(url).endsWith('/instance/logout/shahzad')
     ? new Response(JSON.stringify({ message: 'Evolution logout failed' }), { status: 502 })
     : new Response('{}', { status: 200 }));
-  const response = await h.request('/api/admin/instances/admin-owned/disconnect', { method: 'POST', body: '{}' });
+  const response = await h.request('/api/admin/instances/shahzad/disconnect', { method: 'POST', body: '{}' });
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /Evolution logout failed/);
 });
@@ -188,10 +189,20 @@ test('Create Instance still accepts a draft and returns its async job', async t 
 
 test('Delete Instance still calls Evolution and preserves the existing response contract', async t => {
   const h = await setup(t);
-  const response = await h.request('/api/admin/instances/admin-owned', { method: 'DELETE' });
+  const response = await h.request('/api/admin/instances/shahzad', { method: 'DELETE' });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.success, true);
   assert.equal(body.providerDeleted, true);
-  assert.ok(h.pool.providerCalls.some(x => x.url.endsWith('/instance/delete/admin-owned')));
+  assert.ok(h.pool.providerCalls.some(x => x.url.endsWith('/instance/delete/shahzad')));
+});
+
+
+test('instance action buttons bypass the generic capture-phase disabling listener', async () => {
+  const source = await readFile(new URL('../src/admin-dashboard.js', import.meta.url), 'utf8');
+  assert.match(source, /b\.matches\('\[data-connect\],\[data-refresh\],\[data-restart\],\[data-disconnect\]'\)/);
+  assert.match(source, /function setInstanceButtonLoading/);
+  assert.match(source, /function resetInstanceButton/);
+  assert.match(source, /setTimeout\(\(\)=>controller\.abort\(\),timeoutMs\)/);
+  assert.match(source, /let seconds=30/);
 });
