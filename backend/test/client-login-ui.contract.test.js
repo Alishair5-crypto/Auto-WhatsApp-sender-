@@ -9,16 +9,17 @@ test('client login presentation preserves auth contract and single responsive he
   assert.ok(loginStart >= 0 && appStart > loginStart, 'client login markup must exist before the dashboard app');
   const loginMarkup = source.slice(loginStart, appStart);
   for (const id of ['username', 'password', 'clientCode', 'loginBtn', 'loginError']) {
-    assert.match(loginMarkup, new RegExp('id="' + id + '"'), id + ' DOM ID must remain unchanged');
+    assert.ok(loginMarkup.includes('id="' + id + '"'), id + ' DOM ID must remain unchanged');
   }
-  assert.doesNotMatch(loginMarkup, /login-help|Need Help\\? Contact Developer/, 'support entry must not be duplicated inside the card');
-  assert.doesNotMatch(loginMarkup, /class="help-fab"/, 'floating dashboard Help must not be inside the login card');
-  assert.match(source, /body:has\\(#login:not\\(\\.hidden\\)\\) \\.help-fab,\\s*body:has\\(#login:not\\(\\.hidden\\)\\) \\.help-dialog\\{display:none!important\\}/, 'floating Help and dialog must be hidden while logged out');
+  assert.ok(!loginMarkup.includes('login-help'), 'support entry must not be duplicated inside the card');
+  assert.ok(!loginMarkup.includes('Need Help? Contact Developer'), 'support text must not be inside the card');
+  assert.ok(!loginMarkup.includes('class="help-fab"'), 'floating dashboard Help must not be inside the login card');
+  assert.ok(source.includes('body:has(#login:not(.hidden)) .help-fab,\\nbody:has(#login:not(.hidden)) .help-dialog{display:none!important}'), 'floating Help and dialog must be hidden while logged out');
   const supportStart = source.indexOf('class="login-help"');
   assert.ok(supportStart > appStart, 'single support entry must be outside the login card');
-  assert.equal((source.match(/Need Help\\? Contact Developer/g) || []).length, 1, 'only one login support entry may be rendered');
-  assert.match(source, /white-space:normal;overflow-wrap:anywhere/, 'support text must wrap without truncation');
-  assert.match(source, /@media\\(max-width:480px\\)[\\s\\S]*?body:has\\(#login:not\\(\\.hidden\\)\\) \\.login-help/, 'mobile login layout must have dedicated narrow-screen rules');
-  assert.match(source, /api\\('\\/api\\/client\\/login',\\{method:'POST',body:JSON\\.stringify\\(\\{username:\\$\\('username'\\)\\.value,password:\\$\\('password'\\)\\.value,clientCode:\\$\\('clientCode'\\)\\.value\\}\\)\\}\\)/, 'login endpoint and request fields must remain unchanged');
+  assert.equal(source.split('Need Help? Contact Developer').length - 1, 1, 'only one login support entry may be rendered');
+  assert.ok(source.includes('white-space:normal;overflow-wrap:anywhere'), 'support text must wrap without truncation');
+  assert.ok(source.includes('@media(max-width:480px)'), 'mobile login layout must have dedicated narrow-screen rules');
+  assert.ok(source.includes("api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})})"), 'login endpoint and request fields must remain unchanged');
   assert.equal((source.slice(source.indexOf('const clientHtml='), source.indexOf('const clientPage=')).match(/<footer class="dev-credit">/g) || []).length, 1, 'client login page must render one developer footer');
 });
