@@ -33,19 +33,23 @@ function createPool() {
   };
 }
 
-async function setup(t, fetchImpl = null) {
-  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis);
+async function setup(t, fetchImpl = null, dependencies = {}) {
+  const pool = createPool(), app = express(), nativeFetch = globalThis.fetch.bind(globalThis);
   app.use(express.json());
-  globalThis.fetch = async (url, options = {}) => {
+  const providerFetch = async (url, options = {}) => {
     pool.providerCalls.push({ url: String(url), method: options.method || 'GET', signal: options.signal });
     if (fetchImpl) return fetchImpl(url, options);
-    return new Response(JSON.stringify({ status: 'loggedOut' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(String(url).endsWith('/instance/fetchInstances') ? '[]' : JSON.stringify({ status: 'loggedOut' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
-  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
+  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', fetchImpl: providerFetch, ...dependencies });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
   const request = (path, options = {}) => nativeFetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-  t.after(async () => { globalThis.fetch = previousFetch; await new Promise(resolve => server.close(resolve)); });
+  t.after(async () => {
+    const closed = new Promise(resolve => server.close(resolve));
+    server.closeAllConnections?.();
+    await closed;
+  });
   return { pool, request };
 }
 
@@ -78,21 +82,14 @@ test('admin instances surfaces DB instances missing from Evolution as Unavailabl
   assert.equal(data.instances[0].source, 'database');
 });
 
-test('Evolution QR connect timeout returns HTTP 504 and a real timeout message', async t => {
-  const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis);
-  app.use(express.json());
-  globalThis.fetch = async (url, options = {}) => {
-    pool.providerCalls.push({ url: String(url), method: options.method || 'GET' });
+test('Evolution QR connect timeout returns HTTP 504 without contacting a real provider', async t => {
+  const h = await setup(t, async (url, options = {}) => {
     if (String(url).endsWith('/instance/fetchInstances')) return new Response('[]', { status: 200 });
-    if (String(url).includes('/instance/connect/')) return await new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
-    return new Response('{}', { status: 200 });
-  };
-  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
-  const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
-  const response = await nativeFetch('http://127.0.0.1:' + server.address().port + '/api/admin/instances/missing-instance/connect');
+    return await new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+  }, { providerTimeoutMs: 25 });
+  const response = await h.request('/api/admin/instances/missing-instance/connect');
   assert.equal(response.status, 504);
-  assert.match((await response.json()).error, /timed out after 10 seconds/i);
-  t.after(async () => { globalThis.fetch = previousFetch; await new Promise(resolve => server.close(resolve)); });
+  assert.match((await response.json()).error, /timed out after 0.025 seconds/i);
 });
 
 
