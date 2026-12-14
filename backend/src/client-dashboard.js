@@ -163,7 +163,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
 </style><style>
 :root{color-scheme:light;--admin-bg:#F0F2F5;--admin-card:#fff;--admin-text:#111B21;--admin-border:#D1D7DB;--admin-input:#fff}
 html,body{background:var(--admin-bg)!important;color:var(--admin-text)!important}
-.client-admin-content{padding-top:76px!important;padding-bottom:104px!important}
+.client-admin-content{margin:0 auto;max-width:1180px;padding-top:76px!important;padding-bottom:104px!important}
 .admin-page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;margin:0 0 22px;border-radius:12px;background:linear-gradient(110deg,#25D366,#128C7E);color:#fff}
 .admin-page-head h1{color:#fff!important;margin:0!important}.admin-page-head .page-subtitle{color:#fff!important;opacity:.94;margin:4px 0 0!important}
 .theme-toggle{flex:0 0 auto;background:rgba(255,255,255,.16)!important;color:#fff!important;border:1px solid rgba(255,255,255,.45)!important;border-radius:8px;padding:9px 12px;min-height:40px;font:inherit;font-weight:600;cursor:pointer}
