@@ -1,7 +1,7 @@
-# Slim Smart Auto WhatsApp Sender — Project Context
+# Auto WhatsApp Sender — Project Context
 
 ## Project
-- Name: Slim Smart Auto WhatsApp Sender
+- Name: Auto WhatsApp Sender
 - Repository: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-
 - Production: https://auto-whatsapp-backend-production.up.railway.app
 - Business model: shared Evolution API server; tenant-scoped client accounts, instances, contacts and campaigns.
@@ -296,3 +296,10 @@
 - Final screenshots captured for 360px, 390px and 414px. At all three widths the single support link is below the card, text is fully visible/wrapping, and developer credit footer appears once.
 - No authentication, login endpoint/payload, session or dashboard logic changed. Authenticated client login and QR/WhatsApp live-send flows were not exercised; no outbound message was sent.
 - Project progress estimate: 99.5%. Remaining: owner-authorized authenticated login/QR/Connect and live WhatsApp delivery verification.
+
+
+## PR #16 — Branding restoration and floating Help removal — 2026-12-14
+- Restore client login and dashboard branding to Auto WhatsApp Sender with WhatsApp mark; preserve the existing admin header branding and colored navigation icon treatment.
+- Remove floating Help controls and Help dialogs from client, admin and admin-client management pages. Keep the developer WhatsApp contact in the footer and the compact login support link.
+- Presentation-only change: preserve authentication, tenant ownership, Evolution API, QR and campaign behavior.
+- CI, production visual QA, Railway deployment and final screenshots pending.
