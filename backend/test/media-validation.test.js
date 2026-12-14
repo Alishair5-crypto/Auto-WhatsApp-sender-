@@ -26,3 +26,13 @@ test('rejects empty, malformed, and oversized media', () => {
   assert.throws(() => parseImageBase64(''), /Media file not found/);
   assert.throws(() => parseImageDataUrl('data:image/jpeg;base64,'+Buffer.alloc(5*1024*1024+3,0xff).toString('base64')), /exceeds 5 MB/);
 });
+
+import { instanceConnectionState, isInstanceConnected } from '../src/media-validation.js';
+
+test('only an open Evolution instance is eligible to send', () => {
+  assert.equal(instanceConnectionState({ instance: { state: 'open' } }), 'open');
+  assert.equal(isInstanceConnected({ instance: { state: 'open' } }), true);
+  for (const state of ['close', 'connecting', 'unknown', undefined]) {
+    assert.equal(isInstanceConnected({ instance: { state } }), false);
+  }
+});
