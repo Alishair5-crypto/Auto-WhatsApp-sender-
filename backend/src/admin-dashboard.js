@@ -2,7 +2,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import { parseImageDataUrl } from './media-validation.js';
+import { parseImageDataUrl, instanceConnectionState, isInstanceConnected } from './media-validation.js';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
   await pool.query(`create table if not exists wa_contacts(
@@ -223,9 +223,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       const next=new Date();next.setUTCHours(4,0,0,0);if(next<=new Date())next.setUTCDate(next.getUTCDate()+1);
       await pool.query("update wa_campaigns set status='scheduled',scheduled_at=$2 where id=$1 and client_id is null",[id,next]);return;
     }
-    const connection=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name));
-    const initialInstanceState=connection.instance?.state||connection.state||connection.instance?.connectionStatus||connection.connectionStatus||'unknown';
-    if(initialInstanceState!=='open'){const reason='WhatsApp Disconnected - Reconnect QR';await pool.query("update wa_campaigns set status='paused',status_reason=$2,completed_at=now() where id=$1 and client_id is null",[id,reason]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:reason,instanceState:initialInstanceState}]);return}
+    let connection=null;try{connection=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name))}catch{}
+    const initialInstanceState=instanceConnectionState(connection);
+    if(!isInstanceConnected(connection)){const reason='WhatsApp Disconnected - Reconnect QR';await pool.query("update wa_campaigns set status='paused',status_reason=$2,completed_at=now() where id=$1 and client_id is null",[id,reason]);await pool.query("insert into wa_campaign_messages(campaign_id,phone,status,details) values($1,'','failed',$2)",[id,{error:reason,instanceState:initialInstanceState}]);return}
     const daily=await pool.query("select count(*)::int total from wa_campaign_messages where client_id is null and status in ('sent','delivered','read') and created_at >= date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'");
     let remaining=Math.max(0,500-daily.rows[0].total);
     const targets=await pool.query("select c.id,c.name,c.phone from wa_contacts c where c.client_id is null and c.opted_in=true and ((cardinality($2::bigint[])>0 and c.id=any($2::bigint[])) or (cardinality($2::bigint[])=0 and ($1::text='' or c.group_name=$1))) order by c.id",[campaign.group_name||'',campaign.contact_ids||[]]);
@@ -237,7 +237,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       if(!consent.rows[0]?.opted_in){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Contact opted out before send'}]);continue}
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       let liveInstanceState='unknown';
-      try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name));liveInstanceState=live.instance?.state||live.state||live.instance?.connectionStatus||live.connectionStatus||'unknown'}catch{}
+      try{const live=await evolution('/instance/connectionState/'+encodeURIComponent(campaign.instance_name));liveInstanceState=instanceConnectionState(live)}catch{}
       if(liveInstanceState!=='open'){disconnected=true;const reason='WhatsApp Disconnected - Reconnect QR';await pool.query("update wa_campaigns set status='paused',status_reason=$2,completed_at=now() where id=$1 and client_id is null",[id,reason]);await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:reason,instanceState:liveInstanceState}]);break}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
       console.info('[WhatsApp send]',JSON.stringify({campaignId:id,instance:campaign.instance_name,phoneLast4:String(contact.phone).slice(-4),mimetype:image?.mimetype||null,instanceState:liveInstanceState}));
