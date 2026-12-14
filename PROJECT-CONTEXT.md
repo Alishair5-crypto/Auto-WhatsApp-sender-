@@ -25,7 +25,7 @@
 - All three dashboard surfaces use a light SaaS system: white canvas, navy text `#0F172A`, primary blue `#2563EB`, 8px controls/cards, restrained borders and soft shadows.
 - Admin Dashboard and Client Dashboard use fixed desktop sidebars with mobile bottom navigation; Client Administrator has a dedicated responsive sidebar/navigation.
 - Forms use top labels, field-level red errors and button loading states; tables provide search, discrete-value/status filters, pagination and mobile labelled-card layouts.
-- Floating WhatsApp Help control is present on all three dashboard surfaces.
+- No floating Help widget or Help dialog is rendered on Admin, Client or Client Administrator pages; support is available only through the compact developer WhatsApp footer link.
 - Footer credit is clickable on all three dashboard surfaces: `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`.
 - `taste-skill` and `hallmark` package files were not available in the installed skill catalogue or current Project/Library files; the explicit visual rules in the task brief were implemented directly.
 
@@ -299,7 +299,11 @@
 
 
 ## PR #16 — Branding restoration and floating Help removal — 2026-12-14
-- Restore client login and dashboard branding to Auto WhatsApp Sender with WhatsApp mark; preserve the existing admin header branding and colored navigation icon treatment.
-- Remove floating Help controls and Help dialogs from client, admin and admin-client management pages. Keep the developer WhatsApp contact in the footer and the compact login support link.
-- Presentation-only change: preserve authentication, tenant ownership, Evolution API, QR and campaign behavior.
-- CI, production visual QA, Railway deployment and final screenshots pending.
+- Client Login and authenticated Client Dashboard use **Auto WhatsApp Sender** branding with a WhatsApp mark; Admin header retains the same product name and WhatsApp mark.
+- Colorful navigation icon colors are preserved across Client and Admin dashboards.
+- Removed floating Help controls, Help dialogs, Help menu actions and the duplicate login support link from Admin, Client and Client Administrator surfaces. The developer WhatsApp contact remains in the footer only.
+- Removed remaining legacy product wording from active dashboard UI and built-in campaign preset labels/copy. Existing saved tenant records and campaign data were not rewritten.
+- Preserved authentication IDs, login endpoint/payload, session handling, tenant isolation, Evolution API, QR and campaign behavior.
+- Regression coverage enforces product branding, footer-only support, absence of floating Help markup and unchanged login contract.
+- CI, production deployment, health verification and mobile screenshots are pending.
+- Progress estimate: 99.5%; release gates pending.
