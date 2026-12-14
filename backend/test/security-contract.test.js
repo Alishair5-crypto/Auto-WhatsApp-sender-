@@ -275,7 +275,7 @@ test('admin instance creation is persisted and asynchronous with bounded provide
   assert.match(admin, /create table if not exists wa_admin_instance_jobs/i);
   assert.match(admin, /router\.post\('\/api\/admin\/instances'/);
   assert.match(admin, /res\.status\(202\)\.json\(\{success:true,jobId,instance:name,step:1,status:'saving'\}\)/);
-  assert.match(admin, /setImmediate\(\(\)=>runAdminInstanceJob\(jobId,name\)/);
+  assert.match(admin, /schedule\(\(\)=>runAdminInstanceJob\(jobId,name\)/);
   assert.match(admin, /router\.get\('\/api\/admin\/instances\/jobs\/:id'/);
   assert.match(admin, /timeoutMs=12000/);
   assert.match(admin, /'POST',\{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'\},10000/);
