@@ -276,3 +276,12 @@
 - Production domain: `https://auto-whatsapp-backend-production.up.railway.app`; client login route: `/client`.
 - NOT DONE: authenticated production live QR Connect/scan and client Login interaction were not executed. This session had no authorized admin/client test credentials and its external network/browser access could not reach the Railway host. Do not claim QR or login smoke tests passed based on CI or the Railway healthcheck alone.
 - Responsive visual browser QA at 390/768/1024/1440 also remains pending.
+
+ 
+## PR #14 — Mobile client login Help correction — 2026-12-14
+- Scope: logged-out `/client` presentation only; no authentication, login request, session, or dashboard behavior changes.
+- Moved the single `Need Help? Contact Developer` support link outside and below the login card; made it a full-width wrapping block with dedicated 360–480px layout rules.
+- Explicitly suppresses the floating Help control and Help dialog while the login form is visible, preventing the overlapping pill and cramped Chat/Close actions. Dashboard Help remains unchanged after login.
+- Preserved the username, password, clientCode, loginBtn and loginError DOM IDs and the existing login endpoint/payload.
+- Regression contract updated to enforce one support entry, placement outside the card, hidden floating Help/dialog, wrapping text, and narrow mobile CSS.
+- Branch: `fix/pr14-mobile-login-help`. CI, screenshot QA at 360/390/414px, PR review/merge, Railway deploy and production verification are pending.
