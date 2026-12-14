@@ -268,3 +268,11 @@
 - Scope preserved: client login presentation only; existing username/password/clientCode IDs, login request payload/endpoint, authentication/session logic and dashboard behavior unchanged. Floating Help hidden only while login is visible; one developer credit footer retained.
 - Original CI run #274 passed build, tests 42/42, and high-severity audit (0 vulnerabilities). Re-run CI after rebase is required before merge.
 - Responsive browser QA at 390/768/1024/1440 and authenticated production login remain pending.
+
+## PR #13 final release verification — 2026-12-14
+- PR #13 merged successfully as `90df473404e9f1b1879674cbc35365ee62619807` after rebasing its login-only changes onto PR #12 merge `ee8e6b26431bcd629c237d52260222551932cdee`.
+- PR branch Backend QA run #290 (`49199055382`) SUCCESS: build PASS; tests 54/54 PASS (1,520ms); `npm audit --audit-level=high` PASS (0 vulnerabilities). Main push run #291 (`49199116930`) also SUCCESS: build PASS; tests 54/54 PASS (1,454ms); high-severity audit PASS (0 vulnerabilities).
+- Railway production deployment `346462ff-17d3-44d8-83ce-c0fd096ab158` for merge commit `90df473404e9f1b1879674cbc35365ee62619807` reached SUCCESS. Runtime logs: Evolution fetchInstances reported 1 instance, Evolution Check Online, migrations checked, API listening on port 3000, Railway `/health` healthcheck succeeded. Environment status: Auto WhatsApp Backend, Postgres, Redis and Evolution API all Online; backend 1/1 replica; zero active issues.
+- Production domain: `https://auto-whatsapp-backend-production.up.railway.app`; client login route: `/client`.
+- NOT DONE: authenticated production live QR Connect/scan and client Login interaction were not executed. This session had no authorized admin/client test credentials and its external network/browser access could not reach the Railway host. Do not claim QR or login smoke tests passed based on CI or the Railway healthcheck alone.
+- Responsive visual browser QA at 390/768/1024/1440 also remains pending.
