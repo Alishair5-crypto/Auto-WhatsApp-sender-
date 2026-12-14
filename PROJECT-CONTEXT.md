@@ -340,3 +340,15 @@
 - CI log: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/49375482724
 - Merge: NOT DONE. Railway production deployment: NOT initiated. Production health: not rechecked because no production deployment was requested or performed.
 - Progress estimate: 98% for the PR #26 CSV import task; waiting for owner merge approval and post-merge production verification.
+
+## PR #26 merge and production rollout — 2026-12-14
+- PR #26 merged by squash into `main`: `547ea0e1f87a85bd03b02a10598e6c1f793de2b2`. PR state is CLOSED/MERGED.
+- Rollback branch `fix/csv-import-10k-p0` remains on GitHub at `aa80cf687d3c2121c873d89d97a54325a457b585`; it was not deleted.
+- Main Backend QA run #403 (`49376295110`) SUCCESS: `npm run build` PASS; `npm test` PASS (57/57, 0 failures); `npm audit --audit-level=high` PASS, 0 vulnerabilities. Isolated PostgreSQL 10k integration proof retained in the run logs/artifact.
+- Vercel check on the merge commit FAILED with the exact status: `Deployment rate limited — retry in 24 hours`. This is a Vercel platform rate-limit failure, not a reported application build/test failure. Do not claim Vercel SUCCESS.
+- Railway's GitHub integration automatically started deployment `268f8de2-2490-4a8a-9ee4-aa25db75bc1f` for main commit above immediately after merge (the deployment was not manually started). Railway deployment reached SUCCESS; Auto WhatsApp Backend environment state is Online. Startup logs show `Evolution Check: Online`, `Migration checked: both indexes OK`, `API listening on 3000`, and `replica 1: healthcheck succeeded`. Initial healthcheck attempts briefly received connection refused while the process booted, then succeeded.
+- The additive migration file `backend/migrations/20261215_contacts_import_jobs.sql` is present on main. The source initializes the import-job table, email column and related indexes in `backend/src/client-dashboard.js`; however Railway runtime logs captured here do NOT explicitly identify execution of the named migration file. Do not assert that exact file ran unless separately verified.
+- Vercel is NOT SUCCESS, so the owner's all-checks release gate was not met. No production KHALID01 10-row import was performed; no 10k production import was performed; no KHALID01 contacts or campaigns were deleted or modified by QA. No GaaS, Campaigns, Delivery or Webhook feature work was performed.
+- Production /health was not independently confirmed with a direct HTTP response in this verification session; Railway's deployment healthcheck succeeded.
+- Release state: MERGED; GitHub Backend QA PASS; Vercel FAILED/rate-limited; Railway deployment SUCCESS; small production import verification NOT DONE / BLOCKED pending owner direction on the Vercel rate-limit failure and explicit migration confirmation.
+- Project progress estimate for CSV import implementation: 100% merged and CI-verified; production functional verification remains incomplete.
