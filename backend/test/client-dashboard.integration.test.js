@@ -76,9 +76,13 @@ function createPool() {
         const row = { id: nextContactId++, client_id: values[0], name: values[1], phone: values[2], group_name: values[3], notes: values[4], opted_in: values[5] };
         contacts.push(row); return { rows: [{ id: row.id }], rowCount: 1 };
       }
-      if (q.startsWith('select id,name,phone,group_name as')) {
-        const rows = contacts.filter(x => x.client_id === values[0] && (!values[1] || (x.name + x.phone).toLowerCase().includes(String(values[1]).toLowerCase())));
+      if (q.startsWith('select id,name,phone,email,group_name as')) {
+        const rows = contacts.filter(x => x.client_id === values[0] && (!values[1] || (x.name + x.phone + (x.email || '')).toLowerCase().includes(String(values[1]).toLowerCase())));
         return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select count(*)::int total from wa_contacts where client_id=$1')) {
+        const rows = contacts.filter(x => x.client_id === values[0] && (!values[1] || (x.name + x.phone + (x.email || '')).toLowerCase().includes(String(values[1]).toLowerCase())));
+        return { rows: [{ total: rows.length }], rowCount: 1 };
       }
       if (q.startsWith('insert into wa_client_templates')) {
         let row = templates.find(x => x.client_id === values[0] && x.name === values[1]);

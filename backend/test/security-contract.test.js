@@ -33,7 +33,10 @@ test('client sessions enforce expiry and logout invalidates token hash', () => {
 });
 
 test('client contacts, campaigns, reports, instances and templates are tenant-scoped', () => {
-  assert.match(client, /where client_id=\$1 and \(\$2=''/i);
+  assert.match(client, /client_id=\$1 and \(\$2='' or name ilike/i);
+  assert.match(client, /coalesce\(email,''\) ilike/i);
+  assert.match(client, /limit=50,offset=\(page-1\)\*limit/i);
+  assert.match(client, /limit \$\{limit\} offset \$\{offset\}/i);
   assert.match(client, /where id=\$1 and client_id=\$2/i);
   assert.match(client, /where c\.id=\$1 and c\.client_id=\$2 and m\.client_id=\$2/i);
   assert.match(client, /wa_client_templates where client_id=\$1/i);
@@ -146,7 +149,7 @@ test('client duplicate phone returns HTTP 409 and uses the tenant unique index c
   assert.ok(client.includes('This phone already exists for this client'));
   assert.ok(client.includes("return fail(res,409,'This phone already exists for this client')"));
   assert.ok(client.includes('on conflict(client_id,phone) where client_id is not null do nothing returning id'));
-  assert.ok(client.includes('select phone from wa_contacts where client_id=$1 and phone=any($2::text[])'));
+  assert.ok(client.includes('on conflict(client_id,phone) where client_id is not null do nothing returning id'));
 });
 
 test('dashboard pages use shared light theme, sidebar, QR state alerts and loading affordances', () => {

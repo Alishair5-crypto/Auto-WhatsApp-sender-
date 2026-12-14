@@ -321,3 +321,22 @@
 - Client Login live production screen visually checked; same shared green WhatsApp logo is visible.
 - Admin authenticated dashboard and Client authenticated dashboard screenshots remain NOT VERIFIED / NOT CAPTURED. Both require authorized production login sessions; do not mark visual release fully complete until those two views and the Client Login screenshot are captured and reviewed.
 - Auth/session logic, tenant isolation, APIs, Help behavior, bottom navigation, Evolution/QR behavior and database schema were not intentionally changed.
+
+## PR #26 — Isolated PostgreSQL 10k import verification — 2026-12-14
+- Scope: Contacts CSV/Excel import only. No GaaS, Campaigns, Delivery, Webhooks, KHALID01 credentials, or Railway production data were used or changed.
+- PR #26 remains OPEN and UNMERGED: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/26
+- Branch: `fix/csv-import-10k-p0`; latest verified commit: `4e7ede0bce516a66c3883a77a08da5a693b9dbac`.
+- Added `backend/tests/import-10k-integration.test.js` using the GitHub Actions PostgreSQL 16 service and a disposable database. Test tenant client code is `TEST_TENANT_10K`; existing numeric `client_id` FK design is preserved.
+- Fixture is exactly 10,000 rows: 9,500 new valid contacts, 400 tenant-local pre-seeded duplicates, and 100 invalid rows (34 empty phone, 33 malformed phone, 33 empty email).
+- Worker now logs each completed 1,000-row batch and releases the claim after a successful batch; stale processing jobs remain recoverable after a worker crash. Integration test creates a fresh PostgreSQL connection pool and resumes from batch 4 after the first worker stops at batch 3.
+- Email behavior in this requested verification: blank email is treated as invalid for this import flow, matching the explicit 10k fixture requirement.
+- GitHub Actions Backend QA run #397 (`49375482724`) SUCCESS: npm install PASS, build PASS, 57/57 tests PASS, isolated 10k PostgreSQL test PASS, `npm audit --audit-level=high` PASS with 0 vulnerabilities.
+- Actual integration log proof:
+  - Final counts: Imported 9500, Duplicate 400, Failed 100, Total 10000.
+  - Phone DB values: 03001234567 → 923001234567; 923001234568 → 923001234568.
+  - Batch logs: Batch 1/10 through Batch 10/10 done.
+  - Browser-close/restart simulation: checkpoint persisted at 3,000 rows; fresh worker pool resumed at batch 4; no re-import of prior batches.
+  - Contacts API returned 50 rows with limit=50 and total=9900; server-side ILIKE searches passed for Name, Phone and Email.
+- CI log: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/49375482724
+- Merge: NOT DONE. Railway production deployment: NOT initiated. Production health: not rechecked because no production deployment was requested or performed.
+- Progress estimate: 98% for the PR #26 CSV import task; waiting for owner merge approval and post-merge production verification.

@@ -9,7 +9,7 @@ const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));ret
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
 
-export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
+export async function registerClientDashboard(app,{pool,admin,decryptSecret,startContactImportWorker=true}) {
   await pool.query(`
     create table if not exists wa_clients(
       id bigserial primary key, client_code text not null unique, username text not null unique,
@@ -20,11 +20,24 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret}) {
       token_hash text primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       expires_at timestamptz not null, created_at timestamptz not null default now()
     );
+    create table if not exists wa_contact_import_jobs(
+      id uuid primary key default gen_random_uuid(),
+      client_id bigint not null references wa_clients(id) on delete cascade,
+      status text not null default 'queued' check(status in ('queued','processing','completed','failed')),
+      payload jsonb not null default '[]'::jsonb, total integer not null,
+      imported integer not null default 0, duplicates integer not null default 0, failed integer not null default 0,
+      failed_rows jsonb not null default '[]'::jsonb, claimed_at timestamptz,
+      error_message text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+    );
+    create index if not exists wa_contact_import_jobs_worker_idx on wa_contact_import_jobs(status,claimed_at,created_at);
     create table if not exists wa_client_instances(
       id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       instance_name text not null unique, created_at timestamptz not null default now()
     );
     alter table wa_contacts add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_contacts add column if not exists email text;
+    create index if not exists wa_contacts_client_phone_idx on wa_contacts(client_id,phone);
+    create index if not exists wa_contacts_client_email_idx on wa_contacts(client_id,email);
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
@@ -299,33 +312,115 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(q.rows[0].instance_name))});
   }catch(e){fail(res,e.status||502,e.message)}});
   cr.get('/api/client/contacts',async(req,res)=>{try{
-    const q=await pool.query(`select id,name,phone,group_name as "group",notes,opted_in,created_at from wa_contacts
-      where client_id=$1 and ($2='' or name ilike '%'||$2||'%' or phone ilike '%'||$2||'%') order by created_at desc limit 2000`,[req.client.id,String(req.query.search||'').slice(0,100)]);
-    res.json({success:true,contacts:q.rows});
+    const search=String(req.query.search||'').trim().slice(0,100),page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page||'1',10)||1)),limit=50,offset=(page-1)*limit;
+    const params=[req.client.id,search];
+    const where=`client_id=$1 and ($2='' or name ilike '%'||$2||'%' or phone ilike '%'||$2||'%' or coalesce(email,'') ilike '%'||$2||'%')`;
+    const [q,count]=await Promise.all([
+      pool.query(`select id,name,phone,email,group_name as "group",notes,opted_in,created_at from wa_contacts where ${where} order by created_at desc limit ${limit} offset ${offset}`,params),
+      pool.query(`select count(*)::int total from wa_contacts where ${where}`,params)
+    ]);
+    res.json({success:true,contacts:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
   }catch(e){console.error(e);fail(res,500,'Could not load contacts')}});
   cr.post('/api/client/contacts',async(req,res)=>{try{
-    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[req.body];
-    if(!rows.length||rows.length>5000)return fail(res,400,'Add 1-5000 contacts');
-    let inserted=0,invalid=0;
-    const normalized=rows.map(x=>({source:x,name:String(x?.name||'').trim().slice(0,160),phone:String(x?.phone||'').replace(/\D/g,'').slice(0,20)}));
-    const valid=normalized.filter(x=>x.name&&x.phone.length>=8&&x.phone.length<=15);
-    invalid=normalized.length-valid.length;
-    const phones=valid.map(x=>x.phone);
-    if(new Set(phones).size!==phones.length)return fail(res,409,'This phone already exists for this client');
-    if(phones.length){const existing=await pool.query('select phone from wa_contacts where client_id=$1 and phone=any($2::text[])',[req.client.id,phones]);if(existing.rowCount)return fail(res,409,'This phone already exists for this client');}
-    for(const x of valid){const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
-        values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
-        [req.client.id,x.name,x.phone,String(x.source.group||'').slice(0,100),String(x.source.notes||'').slice(0,1000),x.source.opted_in===true||String(x.source.opted_in).toLowerCase()==='true'||String(x.source.opted_in)==='1']);
-      if(!q.rowCount)return fail(res,409,'This phone already exists for this client');inserted++;
-    }
-    res.status(201).json({success:true,inserted,duplicates:0,invalid});
-  }catch(e){console.error(e);fail(res,500,'Could not save contacts')}});
+    const x=req.body||{},name=String(x.name||'').trim().slice(0,160),phoneRaw=String(x.phone||'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
+    const phone=/^03\d{9}$/.test(phoneRaw)?'92'+phoneRaw.slice(1):phoneRaw;
+    if(!/^923\d{9}$/.test(phone))return fail(res,400,'Please enter a valid Pakistani mobile number');
+    const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
+      values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
+      [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true]);
+    if(!q.rowCount)return fail(res,409,'This phone already exists for this client');
+    res.status(201).json({success:true,inserted:1});
+  }catch(e){console.error(e);fail(res,500,'Could not save contact')}});
   cr.post('/api/client/contacts/parse',async(req,res)=>{try{
-    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');if(!raw||raw.length>12000000)return fail(res,400,'Choose a file smaller than 9 MB');
-    const wb=XLSX.read(Buffer.from(raw,'base64'),{type:'buffer'}),sheet=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
-    const contacts=rows.map(row=>{const o={};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','group','groupname','notes','optedin'].includes(key))o[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return o}).filter(x=>x.name&&x.phone);
-    res.json({success:true,contacts:contacts.slice(0,5000),total:contacts.length});
-  }catch(e){fail(res,400,'Invalid CSV/XLSX file; include Name and Phone columns')}});
+    const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');
+    const fileName=String(req.body?.fileName||'').toLowerCase();
+    if(!/\\.(csv|xls|xlsx)$/.test(fileName))return fail(res,400,'Please select CSV or Excel file only');
+    if(!raw)return fail(res,400,'Please select CSV or Excel file only');
+    if(raw.length>14000000)return fail(res,400,'File is too big, please make file smaller than 10 MB');
+    const wb=XLSX.read(Buffer.from(raw,'base64'),{type:'buffer'}),sheet=wb.Sheets[wb.SheetNames[0]];
+    if(!sheet)return fail(res,400,'Please select CSV or Excel file only');
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
+    if(rows.length>10000)return fail(res,400,'File has more than 10,000 contacts, please split into 2 files');
+    const contacts=rows.map((row,index)=>{const o={_row:index+2};for(const [k,v] of Object.entries(row)){const key=String(k).toLowerCase().replace(/[^a-z]/g,'');if(['name','phone','email','group','groupname','notes','optedin'].includes(key))o[key==='groupname'?'group':key==='optedin'?'opted_in':key]=v}return o});
+    const headers=Object.keys(rows[0]||{}).map(k=>String(k).toLowerCase().replace(/[^a-z]/g,''));
+    if(!headers.includes('name')||!headers.includes('phone'))return fail(res,400,'File must include Name and Phone columns');
+    res.json({success:true,contacts,total:contacts.length});
+  }catch(e){fail(res,400,'Please select CSV or Excel file only')}});
+
+  async function runContactImportWorker(){
+    const client=await pool.connect();
+    let job;
+    try{
+      await client.query('begin');
+      const claimed=await client.query(`select id,client_id,payload,total,imported,duplicates,failed,failed_rows
+        from wa_contact_import_jobs where status='queued' or (status='processing' and (claimed_at is null or claimed_at < now()-interval '30 seconds'))
+        order by created_at for update skip locked limit 1`);
+      if(!claimed.rowCount){await client.query('commit');return}
+      job=claimed.rows[0];
+      await client.query("update wa_contact_import_jobs set status='processing',claimed_at=now(),updated_at=now() where id=$1",[job.id]);
+      await client.query('commit');
+    }catch(error){await client.query('rollback').catch(()=>{});throw error}
+    finally{client.release()}
+    if(!job)return;
+    try{
+      const rows=Array.isArray(job.payload)?job.payload:[];
+      const failedRows=Array.isArray(job.failed_rows)?job.failed_rows:[];
+      const offset=Number(job.imported)+Number(job.duplicates)+Number(job.failed);
+      const batch=rows.slice(offset,offset+1000);
+      const batchNumber=Math.floor(offset/1000)+1,totalBatches=Math.ceil(Number(job.total)/1000);
+      if(!batch.length){
+        await pool.query("update wa_contact_import_jobs set status='completed',payload='[]'::jsonb,claimed_at=null,updated_at=now() where id=$1",[job.id]);return;
+      }
+      const valid=[],bad=[];
+      for(const row of batch){
+        let phone=String(row.phone??'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
+        if(/^03\d{9}$/.test(phone))phone='92'+phone.slice(1);
+        if(!/^923\d{9}$/.test(phone)){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone:String(row.phone||''),reason:'Invalid or empty phone'});continue}
+        const email=String(row.email||'').trim().slice(0,254);
+        if(!email){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone,reason:'Email is required'});continue}
+        valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email,group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
+      }
+      let inserted=0;
+      if(valid.length){
+        const vals=[job.client_id,valid.map(x=>x.name),valid.map(x=>x.phone),valid.map(x=>x.email),valid.map(x=>x.group),valid.map(x=>x.notes),valid.map(x=>x.opted)];
+        const q=await pool.query(`insert into wa_contacts(client_id,name,phone,email,group_name,notes,opted_in)
+          select $1,v.name,v.phone,nullif(v.email,''),v.grp,v.notes,v.opted
+          from unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::boolean[])
+          as v(name,phone,email,grp,notes,opted)
+          on conflict(client_id,phone) where client_id is not null do nothing returning id`,vals);
+        inserted=q.rowCount;
+      }
+      const duplicates=valid.length-inserted,failed=bad.length;
+      await pool.query(`update wa_contact_import_jobs set imported=imported+$2,duplicates=duplicates+$3,failed=failed+$4,
+        failed_rows=failed_rows || $5::jsonb,claimed_at=null,updated_at=now(),
+        status=case when imported+duplicates+failed+$2+$3+$4 >= total then 'completed' else 'processing' end
+        where id=$1`,[job.id,inserted,duplicates,failed,JSON.stringify(bad)]);
+      console.log(`Batch ${batchNumber}/${totalBatches} done`);
+    }catch(error){
+      await pool.query("update wa_contact_import_jobs set status='failed',error_message='Import could not be completed',claimed_at=null,updated_at=now() where id=$1",[job.id]).catch(()=>{});
+      console.error('Contact import worker failed',error);
+    }
+  }
+  let contactWorkerRunning=false;
+  if(startContactImportWorker&&typeof pool.connect==='function')setInterval(async()=>{if(contactWorkerRunning)return;contactWorkerRunning=true;try{await runContactImportWorker()}catch(error){console.error('Contact import worker error',error)}finally{contactWorkerRunning=false}},1000).unref?.();
+
+  cr.post('/api/client/contacts/import',async(req,res)=>{try{
+    const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[];
+    if(!rows.length)return fail(res,400,'Please select a file first');
+    if(rows.length>10000)return fail(res,400,'File has more than 10,000 contacts, please split into 2 files');
+    const job=await pool.query(`insert into wa_contact_import_jobs(client_id,total,payload,status)
+      values($1,$2,$3::jsonb,'queued') returning id,total,status`,[req.client.id,rows.length,JSON.stringify(rows)]);
+    res.status(202).json({success:true,jobId:job.rows[0].id,totalRows:job.rows[0].total,status:'processing'});
+  }catch(e){console.error(e);fail(res,500,'Could not start contact import')}});
+
+  cr.get('/api/client/contacts/import/:jobId/status',async(req,res)=>{try{
+    const q=await pool.query(`select id,total,imported,duplicates,failed,status,failed_rows,error_message
+      from wa_contact_import_jobs where id=$1 and client_id=$2`,[req.params.jobId,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Import job not found');
+    const j=q.rows[0];res.json({success:true,jobId:j.id,total:j.total,imported:j.imported,duplicates:j.duplicates,failed:j.failed,
+      progress:Math.min(100,Math.round((j.imported+j.duplicates+j.failed)*100/Math.max(1,j.total))),status:j.status,
+      failedRows:j.failed_rows,error:j.error_message});
+  }catch(e){fail(res,500,'Could not check import progress')}});
   cr.get('/api/client/campaigns',async(req,res)=>{try{
     const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
       count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
@@ -421,7 +516,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   function enhanceTables(){document.querySelectorAll('#content table').forEach(t=>{const labels=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());t.querySelectorAll('tr').forEach(r=>[...r.querySelectorAll('td')].forEach((d,i)=>d.dataset.label=labels[i]||'Detail'));if(t.dataset.paged)return;const rows=[...t.querySelectorAll('tr')].filter(r=>r.querySelector('td'));if(!rows.length)return;t.dataset.paged='1';let page=0;const size=10,tools=document.createElement('div'),search=document.createElement('input'),filter=document.createElement('select'),prev=document.createElement('button'),next=document.createElement('button'),info=document.createElement('span');tools.className='table-tools';search.type='search';search.placeholder='Search records';search.setAttribute('aria-label','Search table records');filter.setAttribute('aria-label','Filter records');const filterColumn=Array.from({length:Math.max(0,labels.length-1)},(_,i)=>i+1).find(i=>{const vals=[...new Set(rows.map(r=>r.cells[i]?.textContent.trim()).filter(Boolean))];return vals.length>1&&vals.length<=20});if(filterColumn===undefined){filter.hidden=true}else{const values=[...new Set(rows.map(r=>r.cells[filterColumn]?.textContent.trim()).filter(Boolean))];filter.add(new Option('All '+(labels[filterColumn]||'values'),'') );values.forEach(v=>filter.add(new Option(v,v)))}prev.type='button';prev.textContent='Previous';next.type='button';next.textContent='Next';tools.append(search,filter,prev,info,next);t.parentElement.insertBefore(tools,t);const draw=()=>{const term=search.value.toLowerCase(),selected=filter.value,matched=rows.filter(r=>r.textContent.toLowerCase().includes(term)&&(!selected||r.cells[filterColumn]?.textContent.trim()===selected)),pages=Math.max(1,Math.ceil(matched.length/size));page=Math.min(page,pages-1);const visible=new Set(matched.slice(page*size,(page+1)*size));rows.forEach(r=>r.hidden=!visible.has(r));info.textContent='Page '+(page+1)+' of '+pages+' · '+matched.length+' records';prev.disabled=page===0;next.disabled=page>=pages-1};search.oninput=()=>{page=0;draw()};filter.onchange=()=>{page=0;draw()};prev.onclick=()=>{page=Math.max(0,page-1);draw()};next.onclick=()=>{page++;draw()};draw()})}
   const cardObserver=new MutationObserver(enhanceTables);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let pendingButton=null;function validateAction(e){const b=e.target.closest('button');if(!b||b.id==='create'||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;const root=b.closest('section')||b.closest('.card')||document;let first=null;root.querySelectorAll('input,select,textarea').forEach(el=>{if(!el.required)return;let error=el.parentElement.querySelector(':scope > .field-error');if(!el.checkValidity()){if(!error){error=document.createElement('span');error.className='field-error';el.insertAdjacentElement('afterend',error)}error.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(error){error.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateAction(e);if(e.defaultPrevented)return;const b=e.target.closest('button');if(!b||b.id==='create'||b.disabled||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;pendingButton=b;b.disabled=true;b.classList.add('is-loading')},true);document.addEventListener('input',e=>{const el=e.target;if(!el.matches('input,select,textarea'))return;const error=el.parentElement.querySelector(':scope > .field-error');if(error&&el.checkValidity()){error.remove();el.classList.remove('is-invalid')}},true);async function api(url,opts={}){try{const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(j.error||'Request failed');return j}finally{if(pendingButton){pendingButton.disabled=false;pendingButton.classList.remove('is-loading');pendingButton=null}}}
+  let pendingButton=null;function validateAction(e){const b=e.target.closest('button');if(!b||b.id==='create'||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;const root=b.closest('section')||b.closest('.card')||document;let first=null;root.querySelectorAll('input,select,textarea').forEach(el=>{if(!el.required)return;let error=el.parentElement.querySelector(':scope > .field-error');if(!el.checkValidity()){if(!error){error=document.createElement('span');error.className='field-error';el.insertAdjacentElement('afterend',error)}error.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(error){error.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateAction(e);if(e.defaultPrevented)return;const b=e.target.closest('button');if(!b||b.id==='create'||b.disabled||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;pendingButton=b;b.disabled=true;b.classList.add('is-loading')},true);document.addEventListener('input',e=>{const el=e.target;if(!el.matches('input,select,textarea'))return;const error=el.parentElement.querySelector(':scope > .field-error');if(error&&el.checkValidity()){error.remove();el.classList.remove('is-invalid')}},true);async function api(url,opts={}){try{const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(typeof j.error==='string'?j.error:'Request failed');return j}finally{if(pendingButton){pendingButton.disabled=false;pendingButton.classList.remove('is-loading');pendingButton=null}}}
   function say(x){$('msg').textContent=x}async function compressImageFile(file,previewId){if(!file)return '';if(file.size>10*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPG, PNG or WEBP image up to 10 MB');const source=await createImageBitmap(file);const scale=Math.min(1,1800/Math.max(source.width,source.height));const canvas=document.createElement('canvas');canvas.width=Math.round(source.width*scale);canvas.height=Math.round(source.height*scale);canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));for(let q=.78;blob&&blob.size>4*1024*1024&&q>=.4;q-=.12)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',q));if(!blob||blob.size>5*1024*1024)throw Error('Could not compress image below 5 MB');const data='data:image/jpeg;base64,'+await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob)});$(previewId).innerHTML='<img class="image-preview" alt="Image preview" src="'+data+'"><p>Original: '+(file.size/1024/1024).toFixed(2)+' MB · '+source.width+' × '+source.height+' px</p><p>Compressed: '+(blob.size/1024/1024).toFixed(2)+' MB · '+canvas.width+' × '+canvas.height+' px</p>';return data}function fieldError(id,message){const el=$(id);if(!el)return;let n=$(id+'Error');if(!n){n=document.createElement('small');n.id=id+'Error';n.className='field-error';el.insertAdjacentElement('afterend',n)}n.textContent=message;el.classList.add('is-invalid');el.setAttribute('aria-invalid','true');el.focus()}
   function show(me){if(me?.client)clientInfo=me.client;if(clientInfo&&$('tenantTitle'))$('tenantTitle').textContent=clientInfo.username;if($('content'))cardObserver.observe($('content'),{childList:true,subtree:true});$('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
   $('loginBtn').onclick=async()=>{try{const j=await api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})});token=j.token;clientInfo=j.client;sessionStorage.setItem('wa_client_token',token);show()}catch(e){fieldError('password',e.message);$('loginError').textContent=e.message}};
@@ -436,12 +531,17 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       $('create').onclick=async()=>{const button=$('create'),input=$('newName'),name=String(input.value||'').trim();const oldError=$('newNameError');if(oldError)oldError.remove();input.classList.remove('is-invalid');input.removeAttribute('aria-invalid');if(!name){fieldError('newName','Please enter instance name');say('Please enter instance name');return}button.disabled=true;button.classList.add('is-loading');button.textContent='Creating...';say('Creating WhatsApp instance…');try{const j=await api('/api/client/instances',{method:'POST',body:JSON.stringify({name})});await render();const created=instances.find(x=>x.instance_name===j.instance);if(!created)throw Error('Instance was created, but it was not returned in the instance list. Refresh and try QR / Refresh.');say('Instance created successfully: '+j.instance);await showQr(created.id)}catch(e){say('Could not create instance: '+e.message);fieldError('newName',e.message)}finally{button.disabled=false;button.classList.remove('is-loading');button.textContent='Create / Connect'}};
       document.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
     }
-    if(tab==='contacts'){const j=await api('/api/client/contacts');contacts=j.contacts;$('content').innerHTML='<section><h3>Add contacts manually</h3><input id=\"cName\" placeholder=\"Name\" required maxlength=\"160\"><input id=\"cPhone\" type=\"tel\" placeholder=\"Phone with country code\" required minlength=\"8\" maxlength=\"20\"><input id=\"cGroup\" placeholder=\"Group (optional)\"><label><input id=\"cOpt\" type=\"checkbox\" style=\"width:auto\"> Contact has opted in</label><button class=\"primary\" id=\"add\">Add contact</button></section><section><h3>Import CSV / Excel</h3><input id=\"file\" type=\"file\" accept=\".csv,.xlsx,.xls\" required><button id=\"preview\">Preview file</button><button class=\"primary\" id=\"import\" disabled>Import contacts</button><div id=\"previewBox\"></div></section><section><input id=\"search\" placeholder=\"Search contacts\"><div id=\"contactTable\"></div></section>';
-      const draw=()=>{$('contactTable').innerHTML='<div class=\"scroll\"><table><tr><th>Name</th><th>Phone</th><th>Group</th><th>Opt-in</th></tr>'+contacts.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.group)+'</td><td>'+ (x.opted_in?'Yes':'No')+'</td></tr>').join('')+'</table></div>'};draw();
-      $('add').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({name:$('cName').value,phone:$('cPhone').value,group:$('cGroup').value,opted_in:$('cOpt').checked})});say('Added '+j.inserted+' contact(s)');render()}catch(e){if(e.message==='This phone already exists for this client'){const field=$('cPhone');let error=field.parentElement.querySelector('.field-error');if(!error){error=document.createElement('small');error.className='field-error';field.insertAdjacentElement('afterend',error)}error.textContent=e.message;field.classList.add('is-invalid');field.focus()}else say(e.message)}};
-      $('preview').onclick=async()=>{try{const f=$('file').files[0];if(!f)throw Error('Choose CSV/XLSX file');const b=new Uint8Array(await f.arrayBuffer());let x='';for(const v of b)x+=String.fromCharCode(v);const j=await api('/api/client/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(x)})});contactsPreview=j.contacts;$('previewBox').textContent='Ready to import: '+j.total+' rows';$('import').disabled=!contactsPreview.length}catch(e){fieldError('file',e.message)}};
-      $('import').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({contacts:contactsPreview})});say('Imported '+j.inserted+'; duplicates '+j.duplicates+'; invalid '+j.invalid);render()}catch(e){fieldError('file',e.message)}};
-      $('search').oninput=()=>{const t=$('search').value.toLowerCase();$('contactTable').querySelectorAll('tr').forEach((r,i)=>{if(i)r.hidden=!r.textContent.toLowerCase().includes(t)})};
+    if(tab==='contacts'){
+      let contactPage=1,contactSearch='',contactPages=1,contactTotal=0,previewRows=[],searchTimer;
+      $('content').innerHTML='<section><h3>Add contacts manually</h3><input id="cName" placeholder="Name" maxlength="160"><input id="cPhone" type="tel" placeholder="Phone: 03XXXXXXXXX or 923XXXXXXXXX" required><input id="cGroup" placeholder="Group (optional)"><label><input id="cOpt" type="checkbox" style="width:auto"> Contact has opted in</label><button class="primary" id="add">Add contact</button></section><section><h3>Import CSV / Excel</h3><input id="file" type="file" accept=".csv,.xls,.xlsx" required><div id="fileMeta" class="muted">Please select CSV or Excel file.</div><button id="preview" disabled>Preview file</button><button class="primary" id="import" disabled>Import contacts</button><div id="previewBox" role="status">Please select file first</div></section><section><h3>Contacts <span id="totalContacts"></span></h3><input id="search" placeholder="Search by Name / Phone / Email"><div id="contactTable"></div><div class="row"><button id="prevContacts" disabled>Previous</button><span id="contactPageInfo"></span><button id="nextContacts" disabled>Next</button></div></section>';
+      const loadContacts=async()=>{const j=await api('/api/client/contacts?search='+encodeURIComponent(contactSearch)+'&page='+contactPage);contacts=j.contacts;contactPages=j.pages;contactTotal=j.total;$('totalContacts').textContent='Total Contacts: '+contactTotal;$('contactTable').innerHTML='<div class="scroll"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th>Group</th><th>Opt-in</th></tr>'+contacts.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.email||'')+'</td><td>'+esc(x.group)+'</td><td>'+(x.opted_in?'Yes':'No')+'</td></tr>').join('')+'</table></div>';$('contactPageInfo').textContent='Page '+contactPage+' of '+contactPages;$('prevContacts').disabled=contactPage<=1;$('nextContacts').disabled=contactPage>=contactPages};
+      await loadContacts();
+      $('add').onclick=async()=>{try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({name:$('cName').value,phone:$('cPhone').value,group:$('cGroup').value,opted_in:$('cOpt').checked})});say('Contact added');await loadContacts()}catch(e){say(e.message||'Could not add contact')}};
+      $('file').onchange=()=>{const f=$('file').files[0];previewRows=[];$('import').disabled=true;$('previewBox').textContent='';$('preview').disabled=!f;if(!f){$('fileMeta').textContent='Please select CSV or Excel file.';return}const ext=f.name.split('.').pop().toLowerCase();if(!['csv','xls','xlsx'].includes(ext)){ $('fileMeta').textContent='Please select CSV or Excel file only';$('preview').disabled=true;return}if(f.size>10*1024*1024){$('fileMeta').textContent='File is too big, please make file smaller than 10 MB';$('preview').disabled=true;return}$('fileMeta').textContent=f.name+' · '+(f.size/1024/1024).toFixed(2)+' MB'};
+      $('preview').onclick=async()=>{try{const f=$('file').files[0];if(!f){$('previewBox').textContent='Please select file first';return}const b=new Uint8Array(await f.arrayBuffer());let binary='';for(const v of b)binary+=String.fromCharCode(v);const j=await api('/api/client/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(binary),fileName:f.name})});previewRows=j.contacts;$('previewBox').textContent='Preview ready: '+j.total+' rows. Name and Phone required; Email optional.';$('import').disabled=!previewRows.length}catch(e){$('previewBox').textContent=e.message||'Could not read file';$('import').disabled=true}};
+      $('import').onclick=async()=>{const btn=$('import');if(!previewRows.length){$('previewBox').textContent='Please select file first';return}btn.disabled=true;try{const j=await api('/api/client/contacts/import',{method:'POST',body:JSON.stringify({contacts:previewRows})});btn.disabled=true;const slowNotice=setTimeout(()=>{const el=$('importStatus');if(el)el.textContent='Still uploading, please wait, do not close.'},10000);$('previewBox').innerHTML='<div>Uploading import job…</div><progress id="importProgress" max="100" value="0" style="width:100%"></progress><div id="importStatus">Processing 0 / '+j.totalRows+'...</div>';let done=false;while(!done){await new Promise(resolve=>setTimeout(resolve,2000));const status=await api('/api/client/contacts/import/'+encodeURIComponent(j.jobId)+'/status');$('importProgress').value=status.progress;$('importStatus').textContent='Processing '+(status.imported+status.duplicates+status.failed)+' / '+status.total+'...';if(status.status==='completed'){done=true;clearTimeout(slowNotice);$('previewBox').innerHTML='Completed — Imported: '+status.imported+', Duplicate: '+status.duplicates+', Failed: '+status.failed+(status.failedRows?.length?'<details><summary>Failed list ('+status.failedRows.length+')</summary>'+status.failedRows.map(x=>'<div>Row '+esc(x.row)+' · '+esc(x.phone)+' · '+esc(x.reason)+'</div>').join('')+'</details>':'');btn.disabled=false;await loadContacts()}else if(status.status==='failed'){clearTimeout(slowNotice);throw Error(status.error||'Import failed. Please try again.')}}}catch(e){$('previewBox').textContent=e.message||'Import could not be completed';btn.disabled=false}};
+      $('search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{contactSearch=$('search').value.trim();contactPage=1;loadContacts().catch(()=>say('Could not search contacts'))},250)};
+      $('prevContacts').onclick=()=>{if(contactPage>1){contactPage--;loadContacts()}};$('nextContacts').onclick=()=>{if(contactPage<contactPages){contactPage++;loadContacts()}};
     }
     if(tab==='webhooks'){
       const j=await api('/api/client/webhooks');
@@ -568,5 +668,5 @@ body:has(#login:not(.hidden)) .dev-credit{width:100%;max-width:440px;box-sizing:
   const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
   app.get('/client',clientPage);app.get('/client/',clientPage);
   app.get('/client-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(clientDashboardScript));
-  return {runClientCampaign};
+  return {runClientCampaign,runContactImportWorker};
 }
