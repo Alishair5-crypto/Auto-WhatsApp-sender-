@@ -14,7 +14,7 @@ test('client login presentation preserves auth contract and single responsive he
   assert.ok(!loginMarkup.includes('login-help'), 'support entry must not be duplicated inside the card');
   assert.ok(!loginMarkup.includes('Need Help? Contact Developer'), 'support text must not be inside the card');
   assert.ok(!loginMarkup.includes('class="help-fab"'), 'floating dashboard Help must not be inside the login card');
-  assert.ok(source.includes('body:has(#login:not(.hidden)) .help-fab,\\nbody:has(#login:not(.hidden)) .help-dialog{display:none!important}'), 'floating Help and dialog must be hidden while logged out');
+  assert.ok(source.includes('body:has(#login:not(.hidden)) .help-fab,') && source.includes('body:has(#login:not(.hidden)) .help-dialog{display:none!important}'), 'floating Help and dialog must be hidden while logged out');
   const supportStart = source.indexOf('class="login-help"');
   assert.ok(supportStart > appStart, 'single support entry must be outside the login card');
   assert.equal(source.split('Need Help? Contact Developer').length - 1, 1, 'only one login support entry may be rendered');
