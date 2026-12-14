@@ -285,3 +285,11 @@
 - Preserved the username, password, clientCode, loginBtn and loginError DOM IDs and the existing login endpoint/payload.
 - Regression contract updated to enforce one support entry, placement outside the card, hidden floating Help/dialog, wrapping text, and narrow mobile CSS.
 - Branch: `fix/pr14-mobile-login-help`. CI, screenshot QA at 360/390/414px, PR review/merge, Railway deploy and production verification are pending.
+
+ 
+## PR #15 — Hide detached Help card on logged-out login — 2026-12-14
+- Production Playwright screenshot/DOM inspection after PR #14 found the Chat on WhatsApp / Close card is a separate `.help-dialog-card` element, not contained by the hidden `.help-dialog` element.
+- Add a logged-out-only CSS rule to hide that detached card alongside the floating Help control and dialog. Authenticated dashboard Help behavior remains unchanged.
+- Extend the existing login UI contract test to prevent regression; keep the 54-test suite count unchanged.
+- Scope: presentation only; no login/authentication/session/backend changes.
+- Branch: `fix/pr15-hide-login-help-card`. CI, production deployment and final mobile screenshots at 360/390/414px pending.
