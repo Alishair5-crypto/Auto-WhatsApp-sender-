@@ -25,12 +25,14 @@ export function parseImageDataUrl(value, { maxBytes = 5 * 1024 * 1024 } = {}) {
 }
 
 export function parseImageBase64(value, declaredMime) {
+  const mime = String(declaredMime ?? '').trim().toLowerCase();
+  if (!mime || ['false', 'undefined', 'null'].includes(mime)) throw new Error('Invalid mimetype');
   const encoded = String(value ?? '').replace(/^data:[^,]+,/, '');
   if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4 !== 0) throw new Error('Media file not found');
   const buffer = Buffer.from(encoded, 'base64');
   if (!buffer.length) throw new Error('Media file not found');
   const detected = detectImageMime(buffer);
-  if (!detected || (declaredMime && String(declaredMime).toLowerCase() !== detected.mime)) throw new Error('Invalid mimetype');
+  if (!detected || mime !== detected.mime) throw new Error('Invalid mimetype');
   return { buffer, base64: buffer.toString('base64'), mimetype: detected.mime, extension: detected.extension, size: buffer.length };
 }
 
