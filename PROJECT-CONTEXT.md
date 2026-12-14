@@ -305,3 +305,10 @@
 - Remove floating Help controls, Help dialogs and More-menu Help actions from Admin, Client and Client Administrator. Remove the duplicate login support link; keep the clickable developer WhatsApp credit in each footer.
 - Replace old product-name wording in Admin campaign presets with generic product wording. Authentication, API, QR, tenant isolation, campaign behavior and database contracts are unchanged.
 - Branch: `fix/pr16-branding-no-floating-help`. CI build/tests/audit, responsive browser QA, PR merge and Railway verification are pending.
+
+
+### PR #17 CI remediation — 2026-12-14
+- Initial GitHub Actions Backend QA run #330 (`49208270969`): `npm install --ignore-scripts` PASS; `npm run build` PASS; `npm test` 54/56 PASS; npm audit step skipped because tests failed.
+- Two failures were obsolete assertions in `backend/test/security-contract.test.js` that required More-menu Help actions, floating Help controls and an in-page Help dialog.
+- Updated those contracts to require Templates/Webhooks in More menus and footer-only developer support, matching the requested UI behavior. No production application logic changed in this remediation.
+- CI rerun and high-severity audit are pending.
