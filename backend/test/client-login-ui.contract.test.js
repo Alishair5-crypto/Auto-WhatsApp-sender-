@@ -12,7 +12,7 @@ test('client login preserves auth contract, Auto WhatsApp Sender branding and fo
     assert.ok(loginMarkup.includes('id="' + id + '"'), id + ' DOM ID must remain unchanged');
   }
   assert.ok(loginMarkup.includes('aria-label="Auto WhatsApp Sender"') && loginMarkup.includes('<span>Auto WhatsApp Sender</span>'), 'login must use the product brand');
-  assert.ok(source.includes('</svg>Auto WhatsApp Sender</div>'), 'authenticated client header must include WhatsApp mark and product name');
+  assert.ok(source.includes('${whatsappLogoMarkup()}Auto WhatsApp Sender</div>'), 'authenticated client header must use the shared WhatsApp logo component');
   assert.ok(!/Slim Smart|SLIM SMART/i.test(source), 'client UI must not contain Slim Smart branding');
   assert.ok(!source.includes('class="login-help"') && !source.includes('Need Help? Contact Developer'), 'support must not be duplicated outside the footer');
   assert.ok(!source.includes('class="help-fab"') && !source.includes('class="help-dialog"') && !source.includes('data-open-help') && !source.includes('data-close-help'), 'client and client-admin pages must not render floating Help or Help dialogs');
@@ -25,7 +25,7 @@ test('client login preserves auth contract, Auto WhatsApp Sender branding and fo
 
 test('admin dashboard preserves product branding and has no floating Help widget', async () => {
   const source = await readFile(new URL('../src/admin-dashboard.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('</svg>Auto WhatsApp Sender</div>'), 'admin header must retain Auto WhatsApp Sender branding with WhatsApp mark');
+  assert.ok(source.includes('${whatsappLogoMarkup()}Auto WhatsApp Sender</div>'), 'admin header must use the shared WhatsApp logo component');
   assert.ok(!/Slim Smart|SLIM SMART/i.test(source), 'admin UI must not contain Slim Smart branding');
   assert.ok(!source.includes('class="help-fab"') && !source.includes('class="help-dialog"') && !source.includes('data-open-help') && !source.includes('data-close-help'), 'admin pages must not render floating Help or Help dialogs');
   assert.ok(source.includes('<footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp:'), 'admin developer support must remain in the footer');
