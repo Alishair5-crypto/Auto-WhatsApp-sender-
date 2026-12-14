@@ -211,32 +211,28 @@ test('client campaign form contains exactly one schedule input ID', () => {
   assert.match(client, /<label for="schedule">Scheduled date and time<\/label><input id="schedule"/);
 });
 
-test('Admin and Client mobile More menus expose Templates, Webhooks and Help', () => {
+test('Admin and Client mobile More menus expose Templates and Webhooks without Help widgets', () => {
   for (const source of [admin, client]) {
     assert.match(source, /class="more-menu"/);
     assert.match(source, /Templates/);
     assert.match(source, /Webhooks/);
-    assert.match(source, /data-open-help/);
     assert.match(source, /@media\(max-width:767px\)/);
   }
   assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
   assert.ok(client.includes('.tabs button[data-tab="templates"],.tabs button[data-tab="webhooks"],.tabs button[data-tab="help"]{display:none}'));
+  assert.doesNotMatch(admin + client, /data-open-help|data-close-help|class="help-fab"|<dialog class="help-dialog"/);
   assert.match(client, /data-more-tab="templates"/);
   assert.match(client, /data-more-tab="webhooks"/);
 });
 
-test('Help controls open an in-page support dialog rather than navigating directly to WhatsApp', () => {
+test('Help is provided only as compact footer/login WhatsApp links, with no floating widget or dialog', () => {
   for (const source of [admin, client]) {
-    assert.match(source, /<dialog class="help-dialog" id="helpDialog">/);
-    assert.match(source, /Need Help\?/);
-    assert.match(source, /Contact Developer: Muhammad Shahzad/);
-    assert.match(source, /Chat on WhatsApp/);
-    assert.match(source, /data-close-help/);
-    assert.match(source, /showModal\(\)/);
-    assert.match(source, /https:\/\/wa\.me\/923046093592/);
+    assert.doesNotMatch(source, /<dialog class="help-dialog" id="helpDialog">/);
+    assert.doesNotMatch(source, /class="help-fab"|data-open-help|data-close-help/);
+    assert.match(source, /Developed by Muhammad Shahzad/);
+    assert.match(source, /https:\\/\\/wa\\.me\\/923046093592/);
   }
-  assert.match(admin, /<button type="button" class="help-fab" data-open-help/);
-  assert.match(client, /<button type="button" class="help-fab" data-open-help/);
+  assert.match(client, /class="login-help"/);
 });
 
 test('dashboard layouts define mobile, tablet and desktop responsive breakpoints and safe content padding', () => {
