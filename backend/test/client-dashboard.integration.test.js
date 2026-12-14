@@ -166,10 +166,15 @@ function createPool() {
 
 async function setup(t) {
   const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis), providerCalls = [];
+  let instanceState = 'open';
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
-    providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
-    return new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const call = { url: String(url), method: options.method || 'GET', body: options.body || null };
+    providerCalls.push(call);
+    const response = String(url).includes('/instance/connectionState/')
+      ? { instance: { state: instanceState } }
+      : { base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: instanceState } };
+    return new Response(JSON.stringify(response), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const { runClientCampaign } = await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
@@ -180,7 +185,7 @@ async function setup(t) {
     return { response, data: await response.json() };
   };
   t.after(async () => { globalThis.fetch = previousFetch; await new Promise(resolve => server.close(resolve)); });
-  return { pool, providerCalls, runClientCampaign, request, login };
+  return { pool, providerCalls, runClientCampaign, request, login, setInstanceState: state => { instanceState = state; } };
 }
 
 test('client login accepts valid credentials and locks after five invalid attempts', async t => {
@@ -257,8 +262,9 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(ownCampaign.status, 201);
   const ownData = await ownCampaign.json();
   await h.runClientCampaign(ownData.campaign.id);
-  assert.equal(h.providerCalls.length, 1);
-  assert.match(h.providerCalls[0].url, /message\/sendText\/tenant1_main/);
+  const sends = h.providerCalls.filter(x => /message\/sendText\//.test(x.url));
+  assert.equal(sends.length, 1);
+  assert.match(sends[0].url, /message\/sendText\/tenant1_main/);
   const sent = h.pool.sentMessages[0];
   assert.equal(sent.values[0], 1);
   assert.equal(sent.values[2], 101);
@@ -277,12 +283,25 @@ test('campaign delay is enforced and campaign limit 50 pauses before the 51st se
   globalThis.setTimeout = (fn, ms, ...args) => { waits.push(ms); return originalSetTimeout(fn, 0, ...args); };
   try { await h.runClientCampaign(campaign.campaign.id); }
   finally { globalThis.setTimeout = originalSetTimeout; }
-  assert.equal(h.providerCalls.length, 50);
+  assert.equal(h.providerCalls.filter(x => /message\/sendText\//.test(x.url)).length, 50);
   assert.equal(waits.filter(ms => ms === 15000).length, 49);
   assert.equal(h.pool.campaigns[0].status, 'paused');
   assert.equal(h.pool.campaigns[0].status_reason, 'Limit Reached');
 });
 
+
+test('disconnected Evolution instance pauses the campaign and sends no messages', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  h.setInstanceState('close');
+  const created = await h.request('/api/client/campaigns', { method: 'POST', token: a.data.token, body: JSON.stringify({ instanceId: 11, message: 'Must not send', contactIds: [101] }) });
+  assert.equal(created.status, 201);
+  const campaign = await created.json();
+  await h.runClientCampaign(campaign.campaign.id);
+  assert.equal(h.providerCalls.filter(x => /message\\/send(?:Text|Media)\\//.test(x.url)).length, 0);
+  assert.equal(h.pool.campaigns[0].status, 'paused');
+  assert.equal(h.pool.campaigns[0].status_reason, 'WhatsApp Disconnected - Reconnect QR');
+});
 
 test('campaign retry creates a separate campaign for failed-only recipients and enforces tenant ownership', async t => {
   const h = await setup(t);
