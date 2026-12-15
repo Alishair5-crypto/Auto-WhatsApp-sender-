@@ -105,7 +105,8 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');
     const callbackUrl='https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(token);
     const events=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
-    await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:callbackUrl,webhookByEvents:false,webhookBase64:false,events});
+    const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:callbackUrl,webhookByEvents:false,webhookBase64:false,events});
+    if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
     return {callbackUrl,events};
   }
