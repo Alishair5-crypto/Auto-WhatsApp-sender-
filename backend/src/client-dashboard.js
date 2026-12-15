@@ -101,9 +101,15 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
   }
 
   async function ensureClientEvolutionWebhook(name){
-    const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
-    const token=String(setting.rows[0]?.config_value?.token||'');
-    if(!token)throw new Error('Evolution webhook token is not initialized');
+    let setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
+    let token=String(setting.rows[0]?.config_value?.token||'');
+    if(!token){
+      const generated=randomBytes(32).toString('hex');
+      await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do nothing",[{token:generated}]);
+      setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
+      token=String(setting.rows[0]?.config_value?.token||'');
+      if(!token)throw new Error('Could not initialize Evolution webhook token');
+    }
     const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');
     const callbackUrl='https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(token);
     const events=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
@@ -305,7 +311,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         const rawUrl=String(config?.url||'');
         const parsed=rawUrl?new URL(rawUrl):null;
         if(parsed&&parsed.searchParams.has('token'))parsed.searchParams.set('token','****');
-        const events=Array.isArray(config?.events)?config.events.map(String):[];
+        const events=Array.isArray(config?.events)&&config.events.length?config.events.map(String):['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
         const expected=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
         const active=config?.enabled===true&&rawUrl.includes('/api/webhooks/evolution')&&expected.every(event=>events.includes(event));
         return {instance:name,url:parsed?parsed.toString():'Not configured',events,status:active?'Active':'Inactive',lastDelivery:lastByInstance.get(name)||null,error:null};
