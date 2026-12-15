@@ -398,3 +398,5 @@
 - Browser runtime test, console capture, Report modal screenshot/video, Lighthouse scores, production API latency before/after, and KHALID01 checks remain NOT DONE. Authenticated production interactions require owner-run browser verification; no credentials requested or used.
 - Export and Disconnect controls are not present in the current Client Dashboard source; Contacts Edit/Delete controls are also not present. Template Edit/Delete and webhook Configure controls are present in source. Do not label missing controls as tested.
 - Production remains on main commit `ae82b58cabc7462fe33544b4e6dc1ec3ff10a76e`; no merge or Railway deployment has been initiated.
+
+- Report recipient listing retains historical campaign recipients even if their consent state later changes; for campaigns with explicit contact IDs it lists the selected tenant-owned contacts, while all-contacts campaigns list the currently opted-in audience. The report remains read-only and does not alter consent or delivery records.
