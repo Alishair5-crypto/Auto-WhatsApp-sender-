@@ -36,7 +36,6 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
     create index if not exists wa_campaigns_client_idx on wa_campaigns(client_id,created_at desc);
     create index if not exists wa_campaign_messages_client_campaign_idx on wa_campaign_messages(client_id,campaign_id);
-    create index if not exists wa_campaign_messages_client_campaign_status_idx on wa_campaign_messages(client_id,campaign_id,status);
     create index if not exists wa_contacts_client_optin_idx on wa_contacts(client_id,opted_in,id);
     create index if not exists wa_client_instances_owner_idx on wa_client_instances(client_id);
     create index if not exists wa_client_sessions_expiry_idx on wa_client_sessions(expires_at);
