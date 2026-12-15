@@ -371,3 +371,14 @@
 - Added an additive `wa_evolution_webhook_deliveries` receipt table and records callback receipt timestamps for tenant-owned instances. No existing customer webhook rows or KHALID01 data are modified.
 - Added tenant-scoped read-only `GET /api/client/evolution-webhook` and a panel above the existing customer-managed webhook table. It inspects Evolution configuration per owned instance, masks callback token, and shows configured events, Active/Inactive and last received callback time. Customer webhook create/edit/test/delivery-log routes remain intact.
 - PR #27 webhook implementation commits are on `fix/startup-import-migration-image-delivery`; latest head is being verified by GitHub Actions. Do not merge or deploy until the full 59-test suite, build, high-severity npm audit and board review pass. Live Evolution registration, actual text/image delivery and PENDING-to-DELIVERED production proof remain NOT DONE pending owner test after merge.
+
+
+## Campaign report and performance remediation — 2026-12-16
+- New branch `fix/campaign-report-performance` created from production `main` commit after PR #27 Railway deployment SUCCESS. No production code or data changed.
+- Confirmed Report button had a tenant-scoped API endpoint and click handler, but displayed raw JSON in the general message area rather than opening a report view. Replaced this with a delivery report dialog showing Total, Sent (inclusive of sent/delivered/read), Delivered, Failed, Pending, per-contact status and failed reason.
+- Report API now returns tenant-scoped aggregate counts and up to 500 contact records; foreign tenant report requests return 404. Retry endpoint is preserved; report dialog includes a retry-failed action and campaign history refreshes asynchronously after retry.
+- Campaign history now uses server-side pagination (20 rows/page) and debounced server-side name search. Campaign creation and retry refresh history without rerendering/reloading the full campaign form.
+- Campaign list Sent totals now include sent, delivered and read statuses, so delivery webhooks do not make the successful-send count appear to drop. Added additive campaign-message and opted-in-contact indexes.
+- Added campaign API response-duration logging with `[PERF]` records. No new compression dependency was introduced.
+- Added integration coverage for tenant-isolated report summary/failure reasons and campaign history pagination/search. Full CI, npm audit, browser QA, Lighthouse and real authenticated action tests are pending. No KHALID01 data, campaign records, import logic, PR #27 webhook registration, or production deployment was changed.
+- Requested icon/button sweep cannot be marked complete without authenticated browser access. Public/unauthenticated source checks are not a substitute for testing Add/Edit/Delete/Import/Export/QR/Disconnect/Logout actions.
