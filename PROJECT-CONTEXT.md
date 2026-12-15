@@ -352,3 +352,13 @@
 - Production /health was not independently confirmed with a direct HTTP response in this verification session; Railway's deployment healthcheck succeeded.
 - Release state: MERGED; GitHub Backend QA PASS; Vercel FAILED/rate-limited; Railway deployment SUCCESS; small production import verification NOT DONE / BLOCKED pending owner direction on the Vercel rate-limit failure and explicit migration confirmation.
 - Project progress estimate for CSV import implementation: 100% merged and CI-verified; production functional verification remains incomplete.
+
+
+## Startup import migration and image delivery fix — 2026-12-15
+- Branch: `fix/startup-import-migration-image-delivery` (work in progress; not merged or deployed).
+- Removed the standalone manual SQL migration dependency. The import-job table and worker index are now created idempotently during client-dashboard startup, after `wa_clients` exists. A PostgreSQL advisory lock serializes concurrent Railway replicas; startup logs exactly `Migration wa_contact_import_jobs: CREATED` or `Migration wa_contact_import_jobs: ALREADY EXISTS` after successful DDL. Existing contact/campaign rows are not deleted or rewritten.
+- Added shared image MIME parsing for data URLs and file URLs; Admin and Client campaign image sends use the parsed MIME type and log `Evolution image payload mimetype=image/jpeg` (or the detected supported image type).
+- Evolution `MESSAGES_UPDATE` webhook now processes object or array payloads, normalizes supported numeric/string ACK states, ignores PENDING/unknown states, and logs recognized status transitions including `Evolution message status: DELIVERED providerId=...`.
+- Added unit tests for JPEG/PNG/WEBP payload parsing and delivery status normalization, including PENDING ignored.
+- Build, complete test suite, npm audit, Railway deployment, startup migration logs, image-send provider logs and live DELIVERED webhook proof are NOT YET VERIFIED. Do not mark these fixes deployed or production-ready until CI and Railway evidence exists.
+- KHALID01 10-row production import remains owner-run; no KHALID01 data was touched.
