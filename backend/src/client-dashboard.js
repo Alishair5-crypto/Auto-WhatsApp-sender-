@@ -68,11 +68,14 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
   `);
 
   // Serialize the additive import-job migration across simultaneous Railway replicas.
-  await pool.query('select pg_advisory_lock(20261215, 1)');
+  const migrationClient = await pool.connect();
+  let importJobsAlreadyExisted = false;
   try {
-    const before = await pool.query("select to_regclass('public.wa_contact_import_jobs') as table_name");
-    const existed = Boolean(before.rows[0]?.table_name);
-    await pool.query(`
+    await migrationClient.query('begin');
+    await migrationClient.query('select pg_advisory_xact_lock(20261215, 1)');
+    const before = await migrationClient.query("select to_regclass('public.wa_contact_import_jobs') as table_name");
+    importJobsAlreadyExisted = Boolean(before.rows[0]?.table_name);
+    await migrationClient.query(`
       create table if not exists wa_contact_import_jobs(
         id uuid primary key default gen_random_uuid(),
         client_id bigint not null references wa_clients(id) on delete cascade,
@@ -85,9 +88,13 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
       create index if not exists wa_contact_import_jobs_worker_idx
         on wa_contact_import_jobs(status,claimed_at,created_at);
     `);
-    console.log('Migration wa_contact_import_jobs: ' + (existed ? 'ALREADY EXISTS' : 'CREATED'));
+    await migrationClient.query('commit');
+    console.log('Migration wa_contact_import_jobs: ' + (importJobsAlreadyExisted ? 'ALREADY EXISTS' : 'CREATED'));
+  } catch (error) {
+    await migrationClient.query('rollback').catch(() => {});
+    throw error;
   } finally {
-    await pool.query('select pg_advisory_unlock(20261215, 1)');
+    migrationClient.release();
   }
 
   async function evolution(path,method='GET',body) {
