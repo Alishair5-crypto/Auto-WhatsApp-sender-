@@ -540,8 +540,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         where c.id=$1 and c.client_id=$2 group by c.contact_ids`,[req.params.id,req.client.id]),
       pool.query(`select ct.phone,ct.name contact_name,coalesce(m.status,'pending') status,
         coalesce(m.details->>'error',m.details->>'message','') failed_reason,coalesce(m.created_at,c.created_at) created_at
-        from wa_campaigns c join wa_contacts ct on ct.client_id=$2 and ct.opted_in=true
-          and (cardinality(c.contact_ids)=0 or ct.id=any(c.contact_ids))
+        from wa_campaigns c join wa_contacts ct on ct.client_id=$2
+          and ((cardinality(c.contact_ids)>0 and ct.id=any(c.contact_ids)) or (cardinality(c.contact_ids)=0 and ct.opted_in=true))
         left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2 and m.contact_id=ct.id
         where c.id=$1 and c.client_id=$2 and (m.client_id=$2 or m.id is null)
         order by coalesce(m.created_at,c.created_at) desc limit 500`,[req.params.id,req.client.id])
