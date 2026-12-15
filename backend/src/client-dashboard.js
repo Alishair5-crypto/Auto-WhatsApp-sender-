@@ -691,6 +691,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         $('campaignNext').onclick=()=>loadCampaignHistory(historyPage+1).catch(e=>say(e.message));
       }
       async function openCampaignReport(id){
+        const reportStarted=performance.now();
         const report=await api('/api/client/campaigns/'+encodeURIComponent(id)+'/report');
         const x=report.summary||{},messages=report.messages||[];
         const dialog=document.createElement('dialog');dialog.setAttribute('aria-label','Campaign delivery report');
@@ -702,6 +703,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
           if(retry){retry.disabled=true;try{const result=await api('/api/client/campaigns/'+encodeURIComponent(id)+'/retry',{method:'POST',body:'{}'});say('Retry campaign created for '+result.retriedRecipients+' failed recipient(s).');dialog.close();dialog.remove();await loadCampaignHistory(1)}catch(e){say(e.message);retry.disabled=false}}
         });
         dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+        console.info('[PERF] Campaign Report open '+(performance.now()-reportStarted).toFixed(1)+'ms');
       }
       $('reports').onclick=async ev=>{
         const reportButton=ev.target.closest('[data-report]');
