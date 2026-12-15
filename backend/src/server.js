@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import pg from 'pg';
 import {registerAdminDashboard} from './admin-dashboard.js';
@@ -10,7 +11,7 @@ import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} 
 
 const {Pool}=pg;
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10});
-const app=express(); app.set('trust proxy',1); app.use(helmet());
+const app=express(); app.set('trust proxy',1); app.use(helmet()); app.use(compression());
 app.use(cors({origin:(process.env.ALLOWED_ORIGINS||'https://auto-whatsapp-sender.vercel.app').split(',').map(x=>x.trim()),credentials:true,allowedHeaders:['Content-Type','X-License-Key','X-Device-Id'],methods:['GET','POST','PATCH','DELETE','OPTIONS']}));
 app.use(express.json({limit:'16mb'})); app.use(rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.use((req,res,next)=>{const started=process.hrtime.bigint();res.on('finish',()=>{if(req.path.startsWith('/api/client/campaigns')){const ms=Number(process.hrtime.bigint()-started)/1e6;console.log('[PERF] '+req.method+' '+req.path+' status='+res.statusCode+' duration_ms='+ms.toFixed(1));}});next()});
