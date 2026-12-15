@@ -389,3 +389,12 @@
 - Dashboard campaign count now reads the paginated API's total count, preserving accurate dashboard stats after history pagination was introduced. Gzip and dashboard-count follow-up changes require the latest CI run before merge.
 
 - Campaign History table opts out of the generic MutationObserver pagination enhancer; the page now has a single server-side search/pagination control set rather than duplicate controls.
+
+## Campaign report/performance branch QA update — 2026-12-16
+- PR #28: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/28 — OPEN, UNMERGED, NOT DEPLOYED.
+- Latest branch head at QA: `cdaf6e4ebd44a553f16304c7768edf591c71252b`.
+- GitHub Actions Backend QA run #431 (`49639608081`) SUCCESS on this head: npm install PASS, `npm run build` PASS, 61/61 tests PASS, 0 failures, `npm audit --audit-level=high` PASS with 0 vulnerabilities. The workflow includes the compression dependency and report/pagination refinements.
+- Board source review: 6 changed files only (PROJECT-CONTEXT, backend/package.json, backend/src/client-dashboard.js, backend/src/server.js, backend/test/client-dashboard.integration.test.js, backend/test/security-contract.test.js). No GaaS, Contacts Import, QR/instance handling, PR #27 webhook registration, or production data changes.
+- Browser runtime test, console capture, Report modal screenshot/video, Lighthouse scores, production API latency before/after, and KHALID01 checks remain NOT DONE. Authenticated production interactions require owner-run browser verification; no credentials requested or used.
+- Export and Disconnect controls are not present in the current Client Dashboard source; Contacts Edit/Delete controls are also not present. Template Edit/Delete and webhook Configure controls are present in source. Do not label missing controls as tested.
+- Production remains on main commit `ae82b58cabc7462fe33544b4e6dc1ec3ff10a76e`; no merge or Railway deployment has been initiated.
