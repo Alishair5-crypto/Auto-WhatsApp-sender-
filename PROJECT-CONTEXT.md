@@ -379,6 +379,9 @@
 - Report API now returns tenant-scoped aggregate counts and up to 500 contact records; foreign tenant report requests return 404. Retry endpoint is preserved; report dialog includes a retry-failed action and campaign history refreshes asynchronously after retry.
 - Campaign history now uses server-side pagination (20 rows/page) and debounced server-side name search. Campaign creation and retry refresh history without rerendering/reloading the full campaign form.
 - Campaign list Sent totals now include sent, delivered and read statuses, so delivery webhooks do not make the successful-send count appear to drop. Added additive campaign-message and opted-in-contact indexes.
-- Added campaign API response-duration logging with `[PERF]` records. No new compression dependency was introduced.
+- Added campaign API response-duration logging with `[PERF]` records and enabled gzip response compression via the standard Express compression middleware.
 - Added integration coverage for tenant-isolated report summary/failure reasons and campaign history pagination/search. Full CI, npm audit, browser QA, Lighthouse and real authenticated action tests are pending. No KHALID01 data, campaign records, import logic, PR #27 webhook registration, or production deployment was changed.
 - Requested icon/button sweep cannot be marked complete without authenticated browser access. Public/unauthenticated source checks are not a substitute for testing Add/Edit/Delete/Import/Export/QR/Disconnect/Logout actions.
+
+- Follow-up report correction: pending recipients are now included by left-joining the campaign's opted-in audience, so queued/unattempted contacts appear as Pending rather than disappearing from the report. The report query preserves explicit campaign and message tenant constraints.
+- CI run #423 on commit `f050761f`: build PASS, tests 61/61 PASS, npm audit PASS with 0 vulnerabilities. Gzip middleware was added after that run; a fresh full CI run is required before merge.
