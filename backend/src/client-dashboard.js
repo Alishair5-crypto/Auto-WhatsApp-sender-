@@ -67,8 +67,9 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     create index if not exists wa_client_webhook_deliveries_owner_idx on wa_client_webhook_deliveries(client_id,webhook_id,created_at desc);
   `);
 
-  // Serialize the additive import-job migration across simultaneous Railway replicas.
-  const migrationClient = await pool.connect();
+  // Use a dedicated connection when available; query-only test doubles use the pool directly.
+  const migrationClient = typeof pool.connect === 'function' ? await pool.connect() : pool;
+  const releaseMigrationClient = migrationClient !== pool;
   let importJobsAlreadyExisted = false;
   try {
     await migrationClient.query('begin');
@@ -94,7 +95,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     await migrationClient.query('rollback').catch(() => {});
     throw error;
   } finally {
-    migrationClient.release();
+    if (releaseMigrationClient) migrationClient.release();
   }
 
   async function evolution(path,method='GET',body) {
