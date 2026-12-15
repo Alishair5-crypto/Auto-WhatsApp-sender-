@@ -1,6 +1,7 @@
 import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
+import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
@@ -33,6 +34,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     step integer not null default 1,error text,qr jsonb,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
   );
   create index if not exists wa_admin_instance_jobs_created_idx on wa_admin_instance_jobs(created_at desc);`);
+  await pool.query(`create table if not exists wa_evolution_webhook_deliveries(
+    id bigserial primary key,instance_name text not null,client_id bigint,event text not null,received_at timestamptz not null default now()
+  );
+  create index if not exists wa_evolution_webhook_deliveries_client_received_idx on wa_evolution_webhook_deliveries(client_id,received_at desc);`);
   const router=express.Router();
   router.use('/api/admin',admin);
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
@@ -44,6 +49,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
+    const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
+    const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
+    if(callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'].some(name=>event.includes(name))){
+      await pool.query('insert into wa_evolution_webhook_deliveries(instance_name,client_id,event) values($1,$2,$3)',[callbackInstance,callbackOwner.rows[0]?.client_id??null,event]);
+    }
     if(event.includes('MESSAGES_UPSERT')){
       const messages=Array.isArray(data)?data:[data];
       for(const message of messages){
@@ -56,12 +66,17 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       }
     }
     if(event.includes('MESSAGES_UPDATE')){
-      const id=data.key?.id||data.id,raw=data.update?.status??data.status;
-      const value=typeof raw==='number'?raw:String(raw||'').toUpperCase();
-      const status=(value===4||value===5||['READ','PLAYED','READ_ACK'].includes(value))?'read':
-        (value===3||['DELIVERY_ACK','DELIVERED'].includes(value))?'delivered':
-        (value===2||['SERVER_ACK','SENT'].includes(value))?'sent':null;
-      if(id&&status){const instanceName=String(req.body?.instance||req.body?.instanceName||'');const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}],rowCount:1};await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4",[status,JSON.stringify(req.body),String(id),owner.rows[0].client_id??null]);}
+      const updates=Array.isArray(data)?data:[data];
+      const instanceName=String(req.body?.instance||req.body?.instanceName||'');
+      const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}],rowCount:1};
+      for(const item of updates){
+        const id=item.key?.id||item.id||item.messageId;
+        const raw=item.update?.status??item.status??item.update?.ack;
+        const status=normalizeEvolutionMessageStatus(raw);
+        if(!id||!status)continue;
+        await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4",[status,JSON.stringify(req.body),String(id),owner.rows[0].client_id??null]);
+        console.log('Evolution message status: '+status.toUpperCase()+' providerId='+String(id));
+      }
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
@@ -142,8 +157,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       await pool.query("update wa_admin_instances set status='QR Pending',updated_at=now() where instance_name=$1",[name]);
       const qr=qrData?.qrcode||qrData?.qr||qrData?.base64?qrData:null;
       if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64))throw Object.assign(new Error('Evolution did not return a QR code. Try Refresh.'),{status:502});
+      await ensureWebhook(name,10000);
       await update('completed',3,{qr});
-      const hook=webhookUrl();if(hook)evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},10000).catch(error=>console.error('Instance webhook setup failed:',error.message));
     }catch(error){
       const timedOut=/timed out/i.test(error.message||'')||error.name==='AbortError';
       const message=timedOut?'Failed to create: Evolution timeout. Try again.':String(error.message||'Could not create instance').slice(0,500);
@@ -171,9 +186,17 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     res.json({success:true});
   }catch(e){fail(res,500,'Could not delete draft')}});
 
-  async function ensureWebhook(name,timeoutMs=12000){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},timeoutMs);}
+  async function ensureWebhook(name,timeoutMs=12000){
+    const hook=webhookUrl();
+    if(!hook)throw new Error('Evolution webhook callback URL is not configured');
+    try{
+      await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']},timeoutMs);
+      console.log('Evolution webhook registration SUCCESS instance='+name+' events=MESSAGES_UPDATE,MESSAGES_UPSERT,SEND_MESSAGE');
+      return {url:hook,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']};
+    }catch(error){console.error('Evolution webhook registration FAILED instance='+name+' error='+String(error.message||error));throw error;}
+  }
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
-  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);ensureWebhook(name,10000).catch(e=>console.error('Instance webhook setup failed:',e.message));res.json({success:true,data,webhookWarning:null})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);const webhook=await ensureWebhook(name,10000);res.json({success:true,data,webhookStatus:'Active',webhookWarning:null,webhookEvents:webhook.events})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;await ensureWebhook(name,4000);res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{},6000)})}catch(e){console.error('Evolution reconnect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:id/disconnect',async(req,res)=>{try{
@@ -234,9 +257,12 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
       try{
-        const result=campaign.media_url
-          ?await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:campaign.media_url.startsWith('data:')?campaign.media_url.slice(5,campaign.media_url.indexOf(';')):undefined,media:campaign.media_url.startsWith('data:')?campaign.media_url.slice(campaign.media_url.indexOf(',')+1):campaign.media_url,caption:body,fileName:'campaign-image'})
-          :await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
+        let result;
+        if(campaign.media_url){
+          const image=imageMediaPayload(campaign.media_url);
+          console.log('Evolution image payload mimetype='+image.mimetype);
+          result=await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption:body,fileName:'campaign-image'});
+        }else result=await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);remaining--;await new Promise(resolve=>setTimeout(resolve,1000));
       }catch(e){
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:e.message}]);
