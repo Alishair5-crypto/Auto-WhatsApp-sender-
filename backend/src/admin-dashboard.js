@@ -189,9 +189,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   async function ensureWebhook(name,timeoutMs=12000){
     const hook=webhookUrl();
     if(!hook)throw new Error('Evolution webhook callback URL is not configured');
-    await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']},timeoutMs);
-    console.log('Evolution webhook registration SUCCESS instance='+name+' events=MESSAGES_UPDATE,MESSAGES_UPSERT,SEND_MESSAGE');
-    return {url:hook,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']};
+    try{
+      await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']},timeoutMs);
+      console.log('Evolution webhook registration SUCCESS instance='+name+' events=MESSAGES_UPDATE,MESSAGES_UPSERT,SEND_MESSAGE');
+      return {url:hook,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']};
+    }catch(error){console.error('Evolution webhook registration FAILED instance='+name+' error='+String(error.message||error));throw error;}
   }
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
   router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);const webhook=await ensureWebhook(name,10000);res.json({success:true,data,webhookStatus:'Active',webhookWarning:null,webhookEvents:webhook.events})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
