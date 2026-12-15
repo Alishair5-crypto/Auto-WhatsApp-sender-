@@ -486,7 +486,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit,search=String(req.query.search||'').trim().slice(0,100);
     const [q,count]=await Promise.all([
       pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
-        count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
+        count(m.id)::int total,count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
         count(m.id) filter(where m.status='failed')::int failed,
         count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
         count(m.id) filter(where m.status='read')::int read
@@ -529,7 +529,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     if(!own.rowCount)return fail(res,404,'Campaign not found');
     const [summary,messages]=await Promise.all([
       pool.query(`select count(*)::int total,
-        count(*) filter(where status='sent')::int sent,
+        count(*) filter(where status in ('sent','delivered','read'))::int sent,
         count(*) filter(where status='delivered')::int delivered,
         count(*) filter(where status='read')::int read,
         count(*) filter(where status='failed')::int failed,
