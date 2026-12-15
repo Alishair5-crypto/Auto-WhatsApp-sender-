@@ -34,6 +34,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     step integer not null default 1,error text,qr jsonb,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
   );
   create index if not exists wa_admin_instance_jobs_created_idx on wa_admin_instance_jobs(created_at desc);`);
+  await pool.query(`create table if not exists wa_evolution_webhook_deliveries(
+    id bigserial primary key,instance_name text not null,client_id bigint,event text not null,received_at timestamptz not null default now()
+  );
+  create index if not exists wa_evolution_webhook_deliveries_client_received_idx on wa_evolution_webhook_deliveries(client_id,received_at desc);`);
   const router=express.Router();
   router.use('/api/admin',admin);
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
@@ -45,6 +49,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
+    const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
+    const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
+    if(callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'].some(name=>event.includes(name))){
+      await pool.query('insert into wa_evolution_webhook_deliveries(instance_name,client_id,event) values($1,$2,$3)',[callbackInstance,callbackOwner.rows[0]?.client_id??null,event]);
+    }
     if(event.includes('MESSAGES_UPSERT')){
       const messages=Array.isArray(data)?data:[data];
       for(const message of messages){
@@ -148,8 +157,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       await pool.query("update wa_admin_instances set status='QR Pending',updated_at=now() where instance_name=$1",[name]);
       const qr=qrData?.qrcode||qrData?.qr||qrData?.base64?qrData:null;
       if(!qr||!(qr.base64||qr.qrcode?.base64||qr.qrCode?.base64))throw Object.assign(new Error('Evolution did not return a QR code. Try Refresh.'),{status:502});
+      await ensureWebhook(name,10000);
       await update('completed',3,{qr});
-      const hook=webhookUrl();if(hook)evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},10000).catch(error=>console.error('Instance webhook setup failed:',error.message));
     }catch(error){
       const timedOut=/timed out/i.test(error.message||'')||error.name==='AbortError';
       const message=timedOut?'Failed to create: Evolution timeout. Try again.':String(error.message||'Could not create instance').slice(0,500);
@@ -177,9 +186,15 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     res.json({success:true});
   }catch(e){fail(res,500,'Could not delete draft')}});
 
-  async function ensureWebhook(name,timeoutMs=12000){const hook=webhookUrl();if(hook)await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT']},timeoutMs);}
+  async function ensureWebhook(name,timeoutMs=12000){
+    const hook=webhookUrl();
+    if(!hook)throw new Error('Evolution webhook callback URL is not configured');
+    await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']},timeoutMs);
+    console.log('Evolution webhook registration SUCCESS instance='+name+' events=MESSAGES_UPDATE,MESSAGES_UPSERT,SEND_MESSAGE');
+    return {url:hook,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']};
+  }
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
-  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);ensureWebhook(name,10000).catch(e=>console.error('Instance webhook setup failed:',e.message));res.json({success:true,data,webhookWarning:null})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
+  router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);const webhook=await ensureWebhook(name,10000);res.json({success:true,data,webhookStatus:'Active',webhookWarning:null,webhookEvents:webhook.events})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.get('/api/admin/instances/:name/status',async(req,res)=>{try{res.json({success:true,data:await evolution('/instance/connectionState/'+encodeURIComponent(req.params.name))})}catch(e){fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:name/restart',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;await ensureWebhook(name,4000);res.json({success:true,data:await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{},6000)})}catch(e){console.error('Evolution reconnect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
   router.post('/api/admin/instances/:id/disconnect',async(req,res)=>{try{
