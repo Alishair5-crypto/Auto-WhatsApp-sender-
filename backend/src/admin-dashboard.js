@@ -1,6 +1,7 @@
 import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
+import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
@@ -56,12 +57,17 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       }
     }
     if(event.includes('MESSAGES_UPDATE')){
-      const id=data.key?.id||data.id,raw=data.update?.status??data.status;
-      const value=typeof raw==='number'?raw:String(raw||'').toUpperCase();
-      const status=(value===4||value===5||['READ','PLAYED','READ_ACK'].includes(value))?'read':
-        (value===3||['DELIVERY_ACK','DELIVERED'].includes(value))?'delivered':
-        (value===2||['SERVER_ACK','SENT'].includes(value))?'sent':null;
-      if(id&&status){const instanceName=String(req.body?.instance||req.body?.instanceName||'');const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}],rowCount:1};await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4",[status,JSON.stringify(req.body),String(id),owner.rows[0].client_id??null]);}
+      const updates=Array.isArray(data)?data:[data];
+      const instanceName=String(req.body?.instance||req.body?.instanceName||'');
+      const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}],rowCount:1};
+      for(const item of updates){
+        const id=item.key?.id||item.id||item.messageId;
+        const raw=item.update?.status??item.status??item.update?.ack;
+        const status=normalizeEvolutionMessageStatus(raw);
+        if(!id||!status)continue;
+        await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4",[status,JSON.stringify(req.body),String(id),owner.rows[0].client_id??null]);
+        console.log('Evolution message status: '+status.toUpperCase()+' providerId='+String(id));
+      }
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
@@ -234,9 +240,12 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       if(remaining<=0){await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:'Daily campaign limit reached'}]);continue}
       const body=campaign.message.replace(/\{\{\s*name\s*\}\}/gi,contact.name);
       try{
-        const result=campaign.media_url
-          ?await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:campaign.media_url.startsWith('data:')?campaign.media_url.slice(5,campaign.media_url.indexOf(';')):undefined,media:campaign.media_url.startsWith('data:')?campaign.media_url.slice(campaign.media_url.indexOf(',')+1):campaign.media_url,caption:body,fileName:'campaign-image'})
-          :await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
+        let result;
+        if(campaign.media_url){
+          const image=imageMediaPayload(campaign.media_url);
+          console.log('Evolution image payload mimetype='+image.mimetype);
+          result=await evolution('/message/sendMedia/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption:body,fileName:'campaign-image'});
+        }else result=await evolution('/message/sendText/'+encodeURIComponent(campaign.instance_name),'POST',{number:contact.phone,text:body});
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,'sent',$4,$5)",[id,contact.id,contact.phone,result.key?.id||null,result]);remaining--;await new Promise(resolve=>setTimeout(resolve,1000));
       }catch(e){
         await pool.query("insert into wa_campaign_messages(campaign_id,contact_id,phone,status,details) values($1,$2,$3,'failed',$4)",[id,contact.id,contact.phone,{error:e.message}]);
