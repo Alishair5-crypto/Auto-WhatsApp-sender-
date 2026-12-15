@@ -2,6 +2,7 @@ import express from 'express';
 import {randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
+import { imageMediaPayload } from './media.js';
 
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
 const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
@@ -20,16 +21,6 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
       token_hash text primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       expires_at timestamptz not null, created_at timestamptz not null default now()
     );
-    create table if not exists wa_contact_import_jobs(
-      id uuid primary key default gen_random_uuid(),
-      client_id bigint not null references wa_clients(id) on delete cascade,
-      status text not null default 'queued' check(status in ('queued','processing','completed','failed')),
-      payload jsonb not null default '[]'::jsonb, total integer not null,
-      imported integer not null default 0, duplicates integer not null default 0, failed integer not null default 0,
-      failed_rows jsonb not null default '[]'::jsonb, claimed_at timestamptz,
-      error_message text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
-    );
-    create index if not exists wa_contact_import_jobs_worker_idx on wa_contact_import_jobs(status,claimed_at,created_at);
     create table if not exists wa_client_instances(
       id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       instance_name text not null unique, created_at timestamptz not null default now()
@@ -75,6 +66,29 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     );
     create index if not exists wa_client_webhook_deliveries_owner_idx on wa_client_webhook_deliveries(client_id,webhook_id,created_at desc);
   `);
+
+  // Serialize the additive import-job migration across simultaneous Railway replicas.
+  await pool.query('select pg_advisory_lock(20261215, 1)');
+  try {
+    const before = await pool.query("select to_regclass('public.wa_contact_import_jobs') as table_name");
+    const existed = Boolean(before.rows[0]?.table_name);
+    await pool.query(`
+      create table if not exists wa_contact_import_jobs(
+        id uuid primary key default gen_random_uuid(),
+        client_id bigint not null references wa_clients(id) on delete cascade,
+        status text not null default 'queued' check(status in ('queued','processing','completed','failed')),
+        payload jsonb not null default '[]'::jsonb, total integer not null,
+        imported integer not null default 0, duplicates integer not null default 0, failed integer not null default 0,
+        failed_rows jsonb not null default '[]'::jsonb, claimed_at timestamptz,
+        error_message text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+      );
+      create index if not exists wa_contact_import_jobs_worker_idx
+        on wa_contact_import_jobs(status,claimed_at,created_at);
+    `);
+    console.log('Migration wa_contact_import_jobs: ' + (existed ? 'ALREADY EXISTS' : 'CREATED'));
+  } finally {
+    await pool.query('select pg_advisory_unlock(20261215, 1)');
+  }
 
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
@@ -488,7 +502,12 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(!reservation.rowCount){await pause('Limit Reached');break}
         try{
           const caption=String(c.message||'').replace(/\{\{\s*name\s*\}\}/gi,t.name);
-          const d=c.media_url?await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:c.media_url.startsWith('data:')?c.media_url.slice(5,c.media_url.indexOf(';')):undefined,media:c.media_url.startsWith('data:')?c.media_url.slice(c.media_url.indexOf(',')+1):c.media_url,caption,fileName:'campaign-image'}):await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
+          let d;
+          if(c.media_url){
+            const image=imageMediaPayload(c.media_url);
+            console.log('Evolution image payload mimetype='+image.mimetype);
+            d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image'});
+          }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
           campaignSent++;
           await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
