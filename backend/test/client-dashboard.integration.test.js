@@ -113,12 +113,12 @@ function createPool() {
         const row = campaigns.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
         return { rows: row ? [{ id: row.id, name: row.name }] : [], rowCount: row ? 1 : 0 };
       }
-      if (q.startsWith('select count(*)::int total, count(*) filter(where status=')) {
+      if (q.startsWith('select count(*)::int total, count(*) filter(where status')) {
         const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]);
         const count = status => rows.filter(x => x.status === status).length;
         return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
       }
-      if (q.startsWith('select m.phone,coalesce(c.name,m.phone) contact_name,m.status')) {
+      if (q.startsWith('select m.phone,coalesce(ct.name,m.phone) contact_name,m.status')) {
         const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.details?.error || x.details?.message || '', created_at: x.created_at || new Date(0).toISOString() }));
         return { rows, rowCount: rows.length };
       }
