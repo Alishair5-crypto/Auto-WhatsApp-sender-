@@ -116,7 +116,7 @@ function createPool() {
       if (q.startsWith('select count(*)::int total, count(*) filter(where status=')) {
         const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]);
         const count = status => rows.filter(x => x.status === status).length;
-        return { rows: [{ total: rows.length, sent: count('sent'), delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
+        return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
       }
       if (q.startsWith('select m.phone,coalesce(c.name,m.phone) contact_name,m.status')) {
         const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.details?.error || x.details?.message || '', created_at: x.created_at || new Date(0).toISOString() }));
@@ -127,7 +127,7 @@ function createPool() {
         const matched = campaigns.filter(x => x.client_id === clientId && (!search || x.name.toLowerCase().includes(search.toLowerCase()))).sort((a,b) => b.id-a.id);
         const rows = matched.slice(offset, offset + limit).map(x => {
           const messages = campaignMessages.filter(m => m.campaign_id === x.id && m.client_id === clientId);
-          return { ...x, total: messages.length, sent: messages.filter(m=>m.status==='sent').length, failed: messages.filter(m=>m.status==='failed').length, delivered: messages.filter(m=>['delivered','read'].includes(m.status)).length, read: messages.filter(m=>m.status==='read').length };
+          return { ...x, total: messages.length, sent: messages.filter(m=>['sent','delivered','read'].includes(m.status)).length, failed: messages.filter(m=>m.status==='failed').length, delivered: messages.filter(m=>['delivered','read'].includes(m.status)).length, read: messages.filter(m=>m.status==='read').length };
         });
         return { rows, rowCount: rows.length };
       }
@@ -380,7 +380,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   const response = await h.request('/api/client/campaigns/701/report', { token: a.data.token });
   assert.equal(response.status, 200);
   const report = await response.json();
-  assert.deepEqual(report.summary, { total: 5, sent: 1, delivered: 2, read: 1, failed: 1, pending: 1 });
+  assert.deepEqual(report.summary, { total: 5, sent: 3, delivered: 2, read: 1, failed: 1, pending: 1 });
   assert.equal(report.messages.length, 5);
   assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
   const foreign = await h.request('/api/client/campaigns/701/report', { token: b.data.token });
