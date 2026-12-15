@@ -527,18 +527,24 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const own=await pool.query('select id,name from wa_campaigns where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!own.rowCount)return fail(res,404,'Campaign not found');
     const [summary,messages]=await Promise.all([
-      pool.query(`select count(*)::int total,
-        count(*) filter(where status in ('sent','delivered','read'))::int sent,
-        count(*) filter(where status='delivered')::int delivered,
-        count(*) filter(where status='read')::int read,
-        count(*) filter(where status='failed')::int failed,
-        count(*) filter(where status in ('pending','queued','sending'))::int pending
-        from wa_campaign_messages where campaign_id=$1 and client_id=$2`,[req.params.id,req.client.id]),
-      pool.query(`select m.phone,coalesce(ct.name,m.phone) contact_name,m.status,
-        coalesce(m.details->>'error',m.details->>'message','') failed_reason,m.created_at
-        from wa_campaign_messages m join wa_campaigns c on c.id=m.campaign_id
-        left join wa_contacts ct on ct.id=m.contact_id and ct.client_id=$2
-        where c.id=$1 and c.client_id=$2 and m.client_id=$2 order by m.created_at desc limit 500`,[req.params.id,req.client.id])
+      pool.query(`select
+        (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
+          else (select count(*)::int from wa_contacts t where t.client_id=$2 and t.opted_in=true) end)::int total,
+        count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
+        count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
+        count(m.id) filter(where m.status='read')::int read,
+        count(m.id) filter(where m.status='failed')::int failed,
+        greatest((case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
+          else (select count(*)::int from wa_contacts t where t.client_id=$2 and t.opted_in=true) end)-count(m.id),0)::int pending
+        from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2
+        where c.id=$1 and c.client_id=$2 group by c.contact_ids`,[req.params.id,req.client.id]),
+      pool.query(`select ct.phone,ct.name contact_name,coalesce(m.status,'pending') status,
+        coalesce(m.details->>'error',m.details->>'message','') failed_reason,coalesce(m.created_at,c.created_at) created_at
+        from wa_campaigns c join wa_contacts ct on ct.client_id=$2 and ct.opted_in=true
+          and (cardinality(c.contact_ids)=0 or ct.id=any(c.contact_ids))
+        left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2 and m.contact_id=ct.id
+        where c.id=$1 and c.client_id=$2 and (m.client_id=$2 or m.id is null)
+        order by coalesce(m.created_at,c.created_at) desc limit 500`,[req.params.id,req.client.id])
     ]);
     const counts=summary.rows[0];
     res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:messages.rows});
