@@ -362,3 +362,12 @@
 - Added unit tests for JPEG/PNG/WEBP payload parsing and delivery status normalization, including PENDING ignored.
 - Build, complete test suite, npm audit, Railway deployment, startup migration logs, image-send provider logs and live DELIVERED webhook proof are NOT YET VERIFIED. Do not mark these fixes deployed or production-ready until CI and Railway evidence exists.
 - KHALID01 10-row production import remains owner-run; no KHALID01 data was touched.
+
+
+## PR #27 — Evolution webhook registration and client health panel — 2026-12-16
+- Added `SEND_MESSAGE` alongside `MESSAGES_UPDATE` and `MESSAGES_UPSERT` for Evolution webhook registration.
+- Client-owned instance create, connect and reconnect now await Evolution webhook registration; success and failure are logged, and QR UI surfaces registration errors without hiding the QR.
+- Admin instance connect/job registration also awaits registration; failures are logged and flow through the existing error/job state.
+- Added an additive `wa_evolution_webhook_deliveries` receipt table and records callback receipt timestamps for tenant-owned instances. No existing customer webhook rows or KHALID01 data are modified.
+- Added tenant-scoped read-only `GET /api/client/evolution-webhook` and a panel above the existing customer-managed webhook table. It inspects Evolution configuration per owned instance, masks callback token, and shows configured events, Active/Inactive and last received callback time. Customer webhook create/edit/test/delivery-log routes remain intact.
+- PR #27 webhook implementation commits are on `fix/startup-import-migration-image-delivery`; latest head is being verified by GitHub Actions. Do not merge or deploy until the full 59-test suite, build, high-severity npm audit and board review pass. Live Evolution registration, actual text/image delivery and PENDING-to-DELIVERED production proof remain NOT DONE pending owner test after merge.
