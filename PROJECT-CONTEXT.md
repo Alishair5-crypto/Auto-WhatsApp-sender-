@@ -387,3 +387,5 @@
 - CI run #423 on commit `f050761f`: build PASS, tests 61/61 PASS, npm audit PASS with 0 vulnerabilities. Gzip middleware was added after that run; a fresh full CI run is required before merge.
 
 - Dashboard campaign count now reads the paginated API's total count, preserving accurate dashboard stats after history pagination was introduced. Gzip and dashboard-count follow-up changes require the latest CI run before merge.
+
+- Campaign History table opts out of the generic MutationObserver pagination enhancer; the page now has a single server-side search/pagination control set rather than duplicate controls.
