@@ -1,7 +1,7 @@
 export function imageMediaPayload(value) {
   const input=String(value||'').trim();
-  const data=input.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\\r\\n]+)$/i);
-  if(data) return {mimetype:data[1].toLowerCase(),media:data[2].replace(/\\s/g,'')};
+  const data=input.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/i);
+  if(data) return {mimetype:data[1].toLowerCase(),media:data[2].replace(/\s/g,'')};
   const path=input.split(/[?#]/,1)[0].toLowerCase();
   const ext=path.includes('.')?path.slice(path.lastIndexOf('.')+1):'';
   const mimetype=({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'})[ext]||'image/jpeg';
