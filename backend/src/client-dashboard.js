@@ -35,7 +35,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     -- Contact uniqueness migration is intentionally manual and must run only after a verified production backup.
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
     create index if not exists wa_campaigns_client_idx on wa_campaigns(client_id,created_at desc);
-    create index if not exists wa_campaign_messages_client_campaign_created_idx on wa_campaign_messages(client_id,campaign_id,created_at desc);
+    create index if not exists wa_campaign_messages_client_campaign_idx on wa_campaign_messages(client_id,campaign_id);
     create index if not exists wa_campaign_messages_client_campaign_status_idx on wa_campaign_messages(client_id,campaign_id,status);
     create index if not exists wa_contacts_client_optin_idx on wa_contacts(client_id,opted_in,id);
     create index if not exists wa_client_instances_owner_idx on wa_client_instances(client_id);
@@ -535,10 +535,11 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         count(*) filter(where status='failed')::int failed,
         count(*) filter(where status in ('pending','queued','sending'))::int pending
         from wa_campaign_messages where campaign_id=$1 and client_id=$2`,[req.params.id,req.client.id]),
-      pool.query(`select m.phone,coalesce(c.name,m.phone) contact_name,m.status,
+      pool.query(`select m.phone,coalesce(ct.name,m.phone) contact_name,m.status,
         coalesce(m.details->>'error',m.details->>'message','') failed_reason,m.created_at
-        from wa_campaign_messages m left join wa_contacts c on c.id=m.contact_id and c.client_id=$2
-        where m.campaign_id=$1 and m.client_id=$2 order by m.created_at desc limit 500`,[req.params.id,req.client.id])
+        from wa_campaign_messages m join wa_campaigns c on c.id=m.campaign_id
+        left join wa_contacts ct on ct.id=m.contact_id and ct.client_id=$2
+        where c.id=$1 and c.client_id=$2 and m.client_id=$2 order by m.created_at desc limit 500`,[req.params.id,req.client.id])
     ]);
     const counts=summary.rows[0];
     res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:messages.rows});
