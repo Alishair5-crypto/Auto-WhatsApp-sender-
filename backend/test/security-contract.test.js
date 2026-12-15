@@ -38,7 +38,8 @@ test('client contacts, campaigns, reports, instances and templates are tenant-sc
   assert.match(client, /limit=50,offset=\(page-1\)\*limit/i);
   assert.match(client, /limit \$\{limit\} offset \$\{offset\}/i);
   assert.match(client, /where id=\$1 and client_id=\$2/i);
-  assert.match(client, /where c\.id=\$1 and c\.client_id=\$2 and m\.client_id=\$2/i);
+  assert.match(client, /left join wa_campaign_messages m on m\.campaign_id=c\.id and m\.client_id=\$2/i);
+  assert.match(client, /where c\.id=\$1 and c\.client_id=\$2/i);
   assert.match(client, /wa_client_templates where client_id=\$1/i);
   assert.match(client, /delete from wa_client_templates where id=\$1 and client_id=\$2/i);
 });
