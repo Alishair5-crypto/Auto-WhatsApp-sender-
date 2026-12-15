@@ -109,6 +109,32 @@ function createPool() {
         const ids = values[1].map(Number), rows = contacts.filter(x => x.client_id === values[0] && x.opted_in && ids.includes(x.id)).map(x => ({ id: x.id }));
         return { rows, rowCount: rows.length };
       }
+      if (q.startsWith('select id,name from wa_campaigns where id=$1 and client_id=$2')) {
+        const row = campaigns.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
+        return { rows: row ? [{ id: row.id, name: row.name }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select count(*)::int total, count(*) filter(where status=')) {
+        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]);
+        const count = status => rows.filter(x => x.status === status).length;
+        return { rows: [{ total: rows.length, sent: count('sent'), delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
+      }
+      if (q.startsWith('select m.phone,coalesce(c.name,m.phone) contact_name,m.status')) {
+        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.details?.error || x.details?.message || '', created_at: x.created_at || new Date(0).toISOString() }));
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason')) {
+        const [clientId, search, limit, offset] = values;
+        const matched = campaigns.filter(x => x.client_id === clientId && (!search || x.name.toLowerCase().includes(search.toLowerCase()))).sort((a,b) => b.id-a.id);
+        const rows = matched.slice(offset, offset + limit).map(x => {
+          const messages = campaignMessages.filter(m => m.campaign_id === x.id && m.client_id === clientId);
+          return { ...x, total: messages.length, sent: messages.filter(m=>m.status==='sent').length, failed: messages.filter(m=>m.status==='failed').length, delivered: messages.filter(m=>['delivered','read'].includes(m.status)).length, read: messages.filter(m=>m.status==='read').length };
+        });
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith("select count(*)::int total from wa_campaigns where client_id=$1 and ($2=''")) {
+        const rows = campaigns.filter(x => x.client_id === values[0] && (!values[1] || x.name.toLowerCase().includes(values[1].toLowerCase())));
+        return { rows: [{ total: rows.length }], rowCount: 1 };
+      }
       if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.media_url,c.delay_seconds,c.campaign_limit,c.daily_limit,c.failure_limit from wa_campaigns c where c.id=$1 and c.client_id=$2')) {
         const row = campaigns.find(x => x.id === Number(values[0]) && x.client_id === values[1]);
         return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
@@ -336,4 +362,45 @@ test('same phone is allowed across clients but duplicate within one client retur
   assert.equal((await duplicate.json()).error, 'This phone already exists for this client');
   assert.equal(h.pool.contacts.filter(x => x.client_id === 1 && x.phone === phone).length, 1);
   assert.equal(h.pool.contacts.filter(x => x.client_id === 2 && x.phone === phone).length, 1);
+});
+
+test('campaign report modal API returns delivery summary and tenant-scoped per-contact failure reasons', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  h.pool.campaigns.push({ id: 701, client_id: 1, name: 'Report fixture', instance_name: 'tenant1_main' });
+  h.pool.campaignMessages.push(
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent' },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'delivered' },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'read' },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'failed', details: { error: 'Provider rejected recipient' } },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'pending' },
+    { campaign_id: 701, client_id: 2, contact_id: 202, status: 'failed', details: { error: 'foreign tenant' } }
+  );
+  const response = await h.request('/api/client/campaigns/701/report', { token: a.data.token });
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.deepEqual(report.summary, { total: 5, sent: 1, delivered: 2, read: 1, failed: 1, pending: 1 });
+  assert.equal(report.messages.length, 5);
+  assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
+  const foreign = await h.request('/api/client/campaigns/701/report', { token: b.data.token });
+  assert.equal(foreign.status, 404);
+});
+
+test('campaign history API paginates at 20 and searches within the authenticated tenant', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
+  for (let id = 1; id <= 23; id++) h.pool.campaigns.push({ id, client_id: 1, name: id === 22 ? 'Special lookup' : 'Campaign ' + id, instance_name: 'tenant1_main', status: 'completed' });
+  h.pool.campaigns.push({ id: 99, client_id: 2, name: 'Special lookup foreign', instance_name: 'tenant2_main', status: 'completed' });
+  const first = await (await h.request('/api/client/campaigns', { token: a.data.token })).json();
+  assert.equal(first.campaigns.length, 20);
+  assert.equal(first.total, 23);
+  assert.equal(first.pages, 2);
+  const search = await (await h.request('/api/client/campaigns?page=1&search=Special', { token: a.data.token })).json();
+  assert.equal(search.total, 1);
+  assert.equal(search.campaigns[0].name, 'Special lookup');
+  const foreign = await (await h.request('/api/client/campaigns', { token: b.data.token })).json();
+  assert.equal(foreign.total, 1);
+  assert.equal(foreign.campaigns[0].name, 'Special lookup foreign');
 });
