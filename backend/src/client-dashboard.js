@@ -488,7 +488,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
         count(m.id) filter(where m.status='read')::int read
         from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
-        where c.client_id=$1 group by c.id order by c.created_at desc limit $2 offset $3`,[req.client.id,limit,offset]),
+        where c.client_id=$1 and ($2='' or c.name ilike '%'||$2||'%') group by c.id order by c.created_at desc limit $3 offset $4`,[req.client.id,search,limit,offset]),
       pool.query("select count(*)::int total from wa_campaigns where client_id=$1 and ($2='' or name ilike '%'||$2||'%')",[req.client.id,search])
     ]);
     res.json({success:true,campaigns:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
