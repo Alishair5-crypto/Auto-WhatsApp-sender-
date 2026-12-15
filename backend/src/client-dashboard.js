@@ -480,13 +480,18 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       failedRows:j.failed_rows,error:j.error_message});
   }catch(e){fail(res,500,'Could not check import progress')}});
   cr.get('/api/client/campaigns',async(req,res)=>{try{
-    const q=await pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
-      count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
-      count(m.id) filter(where m.status='failed')::int failed,count(m.id) filter(where m.status='delivered')::int delivered,
-      count(m.id) filter(where m.status='read')::int read from wa_campaigns c
-      left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
-      where c.client_id=$1 group by c.id order by c.created_at desc limit 200`,[req.client.id]);
-    res.json({success:true,campaigns:q.rows});
+    const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit;
+    const [q,count]=await Promise.all([
+      pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
+        count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
+        count(m.id) filter(where m.status='failed')::int failed,
+        count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
+        count(m.id) filter(where m.status='read')::int read
+        from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
+        where c.client_id=$1 group by c.id order by c.created_at desc limit $2 offset $3`,[req.client.id,limit,offset]),
+      pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id])
+    ]);
+    res.json({success:true,campaigns:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
   cr.post('/api/client/campaigns',async(req,res)=>{try{
     const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),media=String(req.body?.mediaData||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date(),delaySeconds=Number(req.body?.delaySeconds??15),campaignLimit=req.body?.campaignLimit===null?null:Number(req.body?.campaignLimit??50),dailyLimit=Number(req.body?.dailyLimit??500),failureLimit=Number(req.body?.failureLimit??5);
@@ -517,10 +522,24 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.status(201).json({success:true,retryCampaign:retry.rows[0],retriedRecipients:contactIds.length});
   }catch(e){console.error('Campaign retry failed',e);fail(res,500,'Could not retry failed campaign recipients')}});
   cr.get('/api/client/campaigns/:id/report',async(req,res)=>{try{
-    const q=await pool.query('select m.phone,m.status,m.details,m.created_at from wa_campaign_messages m join wa_campaigns c on c.id=m.campaign_id where c.id=$1 and c.client_id=$2 and m.client_id=$2 order by m.created_at desc',[req.params.id,req.client.id]);
-    const own=await pool.query('select id from wa_campaigns where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!own.rowCount)return fail(res,404,'Campaign not found');
-    res.json({success:true,messages:q.rows});
-  }catch(e){fail(res,500,'Could not load report')}});
+    const own=await pool.query('select id,name from wa_campaigns where id=$1 and client_id=$2',[req.params.id,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'Campaign not found');
+    const [summary,messages]=await Promise.all([
+      pool.query(`select count(*)::int total,
+        count(*) filter(where status='sent')::int sent,
+        count(*) filter(where status='delivered')::int delivered,
+        count(*) filter(where status='read')::int read,
+        count(*) filter(where status='failed')::int failed,
+        count(*) filter(where status in ('pending','queued','sending'))::int pending
+        from wa_campaign_messages where campaign_id=$1 and client_id=$2`,[req.params.id,req.client.id]),
+      pool.query(`select m.phone,coalesce(c.name,m.phone) contact_name,m.status,
+        coalesce(m.details->>'error',m.details->>'message','') failed_reason,m.created_at
+        from wa_campaign_messages m left join wa_contacts c on c.id=m.contact_id and c.client_id=$2
+        where m.campaign_id=$1 and m.client_id=$2 order by m.created_at desc limit 500`,[req.params.id,req.client.id])
+    ]);
+    const counts=summary.rows[0];
+    res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:messages.rows});
+  }catch(e){console.error('Campaign report failed',e);fail(res,500,'Could not load report')}});
   cr.get('/api/client/templates',async(req,res)=>{try{const q=await pool.query('select id,name,body,media_url,created_at,updated_at from wa_client_templates where client_id=$1 order by name',[req.client.id]);res.json({success:true,templates:q.rows})}catch(e){console.error(e);fail(res,500,'Could not load templates')}});
   cr.post('/api/client/templates',async(req,res)=>{try{const name=String(req.body?.name||'').trim().slice(0,80),body=String(req.body?.body||'').trim(),media=String(req.body?.mediaData||'').trim();if(!name||(!body&&!media)||body.length>4000)return fail(res,400,'Template name and a message or image are required');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}const q=await pool.query(`insert into wa_client_templates(client_id,name,body,media_url) values($1,$2,$3,$4) on conflict(client_id,name) do update set body=excluded.body,media_url=excluded.media_url,updated_at=now() returning id,name,body,media_url,created_at,updated_at`,[req.client.id,name,body,media||null]);res.status(201).json({success:true,template:q.rows[0]})}catch(e){console.error(e);fail(res,500,'Could not save template')}});
   cr.patch('/api/client/templates/:id',async(req,res)=>{try{const name=String(req.body?.name||'').trim().slice(0,80),body=String(req.body?.body||'').trim(),media=String(req.body?.mediaData||'').trim();if(!name||(!body&&!media)||body.length>4000)return fail(res,400,'Template name and a message or image are required');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}const q=await pool.query('update wa_client_templates set name=$1,body=$2,media_url=$3,updated_at=now() where id=$4 and client_id=$5 returning id,name,body,media_url,created_at,updated_at',[name,body,media||null,req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Template not found');res.json({success:true,template:q.rows[0]})}catch(e){if(e.code==='23505')return fail(res,409,'A template with this name already exists');console.error(e);fail(res,500,'Could not update template')}});
