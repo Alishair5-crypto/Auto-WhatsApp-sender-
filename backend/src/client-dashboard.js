@@ -480,7 +480,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       failedRows:j.failed_rows,error:j.error_message});
   }catch(e){fail(res,500,'Could not check import progress')}});
   cr.get('/api/client/campaigns',async(req,res)=>{try{
-    const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit;
+    const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit,search=String(req.query.search||'').trim().slice(0,100);
     const [q,count]=await Promise.all([
       pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
         count(m.id)::int total,count(m.id) filter(where m.status='sent')::int sent,
@@ -489,7 +489,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         count(m.id) filter(where m.status='read')::int read
         from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
         where c.client_id=$1 group by c.id order by c.created_at desc limit $2 offset $3`,[req.client.id,limit,offset]),
-      pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id])
+      pool.query("select count(*)::int total from wa_campaigns where client_id=$1 and ($2='' or name ilike '%'||$2||'%')",[req.client.id,search])
     ]);
     res.json({success:true,campaigns:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
