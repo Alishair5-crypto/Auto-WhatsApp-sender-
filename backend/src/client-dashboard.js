@@ -98,6 +98,17 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     if (releaseMigrationClient) migrationClient.release();
   }
 
+  async function ensureClientEvolutionWebhook(name){
+    const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
+    const token=String(setting.rows[0]?.config_value?.token||'');
+    if(!token)throw new Error('Evolution webhook token is not initialized');
+    const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');
+    const callbackUrl='https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(token);
+    const events=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
+    await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:callbackUrl,webhookByEvents:false,webhookBase64:false,events});
+    console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
+    return {callbackUrl,events};
+  }
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
@@ -264,6 +275,26 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,clientId,event,status,responseStatus,responseBody]).catch(e=>console.error('Webhook delivery log failed',e));
     }
   }
+  cr.get('/api/client/evolution-webhook',async(req,res)=>{try{
+    const instances=await pool.query('select instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
+    const last=await pool.query('select instance_name,max(received_at) last_delivery from wa_evolution_webhook_deliveries where client_id=$1 group by instance_name',[req.client.id]);
+    const lastByInstance=new Map(last.rows.map(row=>[row.instance_name,row.last_delivery]));
+    const callbacks=await Promise.all(instances.rows.map(async row=>{
+      const name=row.instance_name;
+      try{
+        const provider=await evolution('/webhook/find/'+encodeURIComponent(name));
+        const config=provider?.webhook||provider?.data?.webhook||provider?.data||provider;
+        const rawUrl=String(config?.url||'');
+        const parsed=rawUrl?new URL(rawUrl):null;
+        if(parsed&&parsed.searchParams.has('token'))parsed.searchParams.set('token','****');
+        const events=Array.isArray(config?.events)?config.events.map(String):[];
+        const expected=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
+        const active=config?.enabled===true&&rawUrl.includes('/api/webhooks/evolution')&&expected.every(event=>events.includes(event));
+        return {instance:name,url:parsed?parsed.toString():'Not configured',events,status:active?'Active':'Inactive',lastDelivery:lastByInstance.get(name)||null,error:null};
+      }catch(error){return {instance:name,url:'Unavailable',events:[],status:'Inactive',lastDelivery:lastByInstance.get(name)||null,error:String(error.message||'Could not inspect Evolution webhook').slice(0,240)}}
+    }));
+    res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']});
+  }catch(error){console.error('Client Evolution webhook status failed',error);fail(res,500,'Could not load Evolution webhook status')}});
   cr.get('/api/client/webhooks',async(req,res)=>{try{
     const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
       (select d.status from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_status,
@@ -319,15 +350,19 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const instance='cl'+req.client.id+'_'+label+'_'+randomBytes(3).toString('hex');
     const d=await evolution('/instance/create','POST',{instanceName:instance,qrcode:true,integration:'WHATSAPP-BAILEYS'});
     await pool.query('insert into wa_client_instances(client_id,instance_name) values($1,$2)',[req.client.id,instance]);
-    res.status(201).json({success:true,instance:instance,data:d});
+    let webhookStatus='Active',webhookError=null;
+    try{await ensureClientEvolutionWebhook(instance)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
+    res.status(201).json({success:true,instance:instance,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not create instance')}});
   cr.get('/api/client/instances/:id/connect',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!q.rowCount)return fail(res,404,'Instance not found');
     const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));
-    res.json({success:true,data:d});
+    let webhookStatus='Active',webhookError=null;
+    try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
+    res.json({success:true,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not get QR')}});
-  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const data=await evolution('/instance/restart/'+encodeURIComponent(q.rows[0].instance_name),'PUT',{});res.json({success:true,data})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
+  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
   cr.get('/api/client/instances/:id/status',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!q.rowCount)return fail(res,404,'Instance not found');
@@ -571,9 +606,10 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       $('prevContacts').onclick=()=>{if(contactPage>1){contactPage--;loadContacts()}};$('nextContacts').onclick=()=>{if(contactPage<contactPages){contactPage++;loadContacts()}};
     }
     if(tab==='webhooks'){
-      const j=await api('/api/client/webhooks');
+      const [j,evolutionHooks]=await Promise.all([api('/api/client/webhooks'),api('/api/client/evolution-webhook')]);
+      const callbacks=evolutionHooks.callbacks.length?evolutionHooks.callbacks.map(h=>'<div class="row" style="justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E2E8F0"><div style="min-width:0"><strong>'+String(h.instance).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</strong><div class="muted" style="overflow-wrap:anywhere">'+String(h.url).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</div><div class="muted">Events: '+(h.events.join(', ')||'Not configured')+'</div><div class="muted">Last Delivery: '+(h.lastDelivery?new Date(h.lastDelivery).toLocaleString():'Never')+'</div>'+(h.error?'<div style="color:#b91c1c">'+String(h.error).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</div>':'')+'</div><strong style="color:'+(h.status==='Active'?'#15803d':'#b91c1c')+'">'+h.status+'</strong></div>').join(''):'<p class="muted">No WhatsApp instances are connected to this workspace.</p>';
       const options=j.events.map(e=>'<label style="display:inline-flex;gap:6px;margin:6px 14px 6px 0"><input type="checkbox" name="webhookEvent" value="'+e+'"> '+e+'</label>').join('');
-      $('content').innerHTML='<section><div class="row" style="justify-content:space-between;align-items:center"><div><h3>Webhook endpoints</h3><p class="muted">Configure HTTPS endpoints and inspect delivery results for this workspace.</p></div><button class="primary" id="addWebhook">+ Add webhook</button></div><div id="webhookForm" hidden><label for="webhookUrl">Endpoint URL</label><input id="webhookUrl" type="url" placeholder="https://example.com/webhooks/slimsmart" required style="width:min(100%,680px)"><div><strong>Events</strong><div id="webhookEvents">'+options+'</div></div><div class="row"><button class="primary" id="saveWebhook">Save webhook</button><button id="cancelWebhook">Cancel</button></div></div><div class="tablewrap"><table><tr><th>URL</th><th>Events</th><th>Status</th><th>Last delivery</th><th>Actions</th></tr>'+j.webhooks.map(w=>'<tr><td>'+String(w.url).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td><td>'+w.events.join(', ')+'</td><td>'+(w.last_status==='failed'?'<span style="color:#b91c1c;font-weight:700">Failed</span>':w.enabled?'Enabled':'Disabled')+'</td><td>'+(w.last_delivery?new Date(w.last_delivery).toLocaleString():'Never')+'</td><td><button data-test-hook="'+w.id+'">Test Webhook</button> <button data-edit-hook="'+w.id+'">Configure</button> <button data-logs-hook="'+w.id+'">Delivery Logs</button></td></tr>').join('')+'</table></div><div id="webhookLogs"></div><p id="webhookResult" role="status"></p></section>';
+      $('content').innerHTML='<section><h3>WhatsApp Delivery Callback</h3><p class="muted">Read-only Evolution callback configuration for your connected WhatsApp instances.</p><div>'+callbacks+'</div></section><section><div class="row" style="justify-content:space-between;align-items:center"><div><h3>Webhook endpoints</h3><p class="muted">Configure HTTPS endpoints and inspect delivery results for this workspace.</p></div><button class="primary" id="addWebhook">+ Add webhook</button></div><div id="webhookForm" hidden><label for="webhookUrl">Endpoint URL</label><input id="webhookUrl" type="url" placeholder="https://example.com/webhooks/slimsmart" required style="width:min(100%,680px)"><div><strong>Events</strong><div id="webhookEvents">'+options+'</div></div><div class="row"><button class="primary" id="saveWebhook">Save webhook</button><button id="cancelWebhook">Cancel</button></div></div><div class="tablewrap"><table><tr><th>URL</th><th>Events</th><th>Status</th><th>Last delivery</th><th>Actions</th></tr>'+j.webhooks.map(w=>'<tr><td>'+String(w.url).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td><td>'+w.events.join(', ')+'</td><td>'+(w.last_status==='failed'?'<span style="color:#b91c1c;font-weight:700">Failed</span>':w.enabled?'Enabled':'Disabled')+'</td><td>'+(w.last_delivery?new Date(w.last_delivery).toLocaleString():'Never')+'</td><td><button data-test-hook="'+w.id+'">Test Webhook</button> <button data-edit-hook="'+w.id+'">Configure</button> <button data-logs-hook="'+w.id+'">Delivery Logs</button></td></tr>').join('')+'</table></div><div id="webhookLogs"></div><p id="webhookResult" role="status"></p></section>';
       let editing=null;
       const form=$('webhookForm');
       $('addWebhook').onclick=()=>{editing=null;$('webhookUrl').value='';document.querySelectorAll('[name=webhookEvent]').forEach(x=>x.checked=false);form.hidden=false};
