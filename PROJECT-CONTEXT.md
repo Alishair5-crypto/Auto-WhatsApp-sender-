@@ -385,3 +385,5 @@
 
 - Follow-up report correction: pending recipients are now included by left-joining the campaign's opted-in audience, so queued/unattempted contacts appear as Pending rather than disappearing from the report. The report query preserves explicit campaign and message tenant constraints.
 - CI run #423 on commit `f050761f`: build PASS, tests 61/61 PASS, npm audit PASS with 0 vulnerabilities. Gzip middleware was added after that run; a fresh full CI run is required before merge.
+
+- Dashboard campaign count now reads the paginated API's total count, preserving accurate dashboard stats after history pagination was introduced. Gzip and dashboard-count follow-up changes require the latest CI run before merge.
