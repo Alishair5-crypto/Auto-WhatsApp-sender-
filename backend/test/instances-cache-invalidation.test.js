@@ -116,7 +116,7 @@ test('instances cache is invalidated after successful disconnect, remains bounde
 
   await t.test('failed Disconnect leaves a documented stale-cache window of no more than 30 seconds', async () => {
     const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
-    assert.equal(first.instances[0].status, 'Disconnected');
+    assert.equal(first.instances[0].status, 'Connected');
     h.setFailNextLogout();
     const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
     assert.equal(disconnect.status, 503);
