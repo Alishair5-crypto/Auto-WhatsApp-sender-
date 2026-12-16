@@ -109,7 +109,7 @@ async function setup(t) {
     setFailNextLogout: () => { failNextLogout = true; }
   };}
 
-test('instances cache is invalidated after successful disconnect, remains bounded after failure, and isolated by tenant', async t => {
+test('instances status is fetched fresh after disconnect and remains isolated by tenant', async t => {
   const h = await setup(t);
   const tokenA = await h.login('tenant-a', 'TenantAPass123!', 'TENANT-A');
   const tokenB = await h.login('tenant-b', 'TenantBPass123!', 'TENANT-B');
@@ -122,7 +122,7 @@ test('instances cache is invalidated after successful disconnect, remains bounde
     assert.equal(disconnect.status, 503);
 
     const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
-    assert.equal(next.cached, true);
+    assert.equal(next.cached, undefined, 'PR #28 does not cache instances responses');
     assert.equal(next.instances[0].status, 'Connected');
     // If the cached status was Connected before a failed provider logout, it may
     // remain visible only for the remainder of the 30-second instances-cache TTL.
@@ -130,14 +130,14 @@ test('instances cache is invalidated after successful disconnect, remains bounde
 
   await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
     const first = await h.getInstances(tokenA);
-    assert.equal(first.cached, true, 'the failed disconnect retained the previously cached Connected state');
+    assert.equal(first.cached, undefined, 'PR #28 fetches provider state instead of serving an instances cache');
     assert.equal(first.instances[0].status, 'Connected');
 
     const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
     assert.equal(disconnect.status, 200);
 
     const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
-    assert.equal(next.cached, false, 'successful disconnect must evict the prior cached response');
+    assert.equal(next.cached, undefined, 'PR #28 does not cache instances responses');
     assert.equal(next.instances[0].status, 'Disconnected');
   });
 
