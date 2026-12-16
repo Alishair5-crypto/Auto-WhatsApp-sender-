@@ -114,7 +114,7 @@ test('instances status is fetched fresh after disconnect and remains isolated by
   const tokenA = await h.login('tenant-a', 'TenantAPass123!', 'TENANT-A');
   const tokenB = await h.login('tenant-b', 'TenantBPass123!', 'TENANT-B');
 
-  await t.test('failed Disconnect leaves a documented stale-cache window of no more than 30 seconds', async () => {
+  await t.test('failed Disconnect does not retain a stale instances cache', async () => {
     const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
     assert.equal(first.instances[0].status, 'Connected');
     h.setFailNextLogout();
@@ -124,8 +124,7 @@ test('instances status is fetched fresh after disconnect and remains isolated by
     const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
     assert.equal(next.cached, undefined, 'PR #28 does not cache instances responses');
     assert.equal(next.instances[0].status, 'Connected');
-    // If the cached status was Connected before a failed provider logout, it may
-    // remain visible only for the remainder of the 30-second instances-cache TTL.
+    // PR #28 does not retain an instances cache; this response reflects the provider's current state.
   });
 
   await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
