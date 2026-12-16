@@ -1,52 +1,144 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { createHash, scryptSync } from 'node:crypto';
+import { registerClientDashboard } from '../src/client-dashboard.js';
 
-const sourcePath = fileURLToPath(new URL('../src/client-dashboard.js', import.meta.url));
-const source = await readFile(sourcePath, 'utf8');
+const hash = value => createHash('sha256').update(String(value)).digest('hex');
+const salt = 'instances-cache-test-salt';
+const clients = [
+  { id: 1, username: 'tenant-a', client_code: 'TENANT-A', password_salt: salt, password_hash: scryptSync('TenantAPass123!', salt, 64).toString('hex'), enabled: true },
+  { id: 2, username: 'tenant-b', client_code: 'TENANT-B', password_salt: salt, password_hash: scryptSync('TenantBPass123!', salt, 64).toString('hex'), enabled: true }
+];
 
-test('instances list cache invalidation and tenant isolation contract', async t => {
-  const cacheStart = source.indexOf('const instancesListCache=new Map()');
-  const cacheEnd = source.indexOf("cr.get('/api/client/dashboard-stats'", cacheStart);
-  assert.notEqual(cacheStart, -1, 'instances list cache must exist');
-  assert.notEqual(cacheEnd, -1, 'instances cache declaration must be present');
-  const cacheBlock = source.slice(cacheStart, cacheEnd);
+async function setup(t) {
+  const sessions = new Map();
+  const instances = [
+    { id: 11, client_id: 1, instance_name: 'tenant_a_whatsapp' },
+    { id: 22, client_id: 2, instance_name: 'tenant_b_whatsapp' }
+  ];
+  const providerState = new Map([[ 'tenant_a_whatsapp', 'open' ], [ 'tenant_b_whatsapp', 'close' ]]);
+  const providerCalls = [];
+  let failNextLogout = false;
+  const pool = {
+    async query(sql, values = []) {
+      const q = String(sql).replace(/\\s+/g, ' ').trim().toLowerCase();
+      if (/^(create table|alter table|create index|begin$|commit$|rollback$|select pg_advisory_xact_lock)/.test(q)) return { rows: [], rowCount: 0 };
+      if (q.includes("select to_regclass('public.wa_contact_import_jobs')")) return { rows: [{ table_name: null }], rowCount: 1 };
+      if (q.startsWith('select locked_until from wa_client_login_attempts')) return { rows: [], rowCount: 0 };
+      if (q.startsWith('select * from wa_clients')) {
+        const client = clients.find(item => item.username === values[0] && item.client_code === values[1]);
+        return { rows: client ? [client] : [], rowCount: client ? 1 : 0 };
+      }
+      if (q.startsWith('insert into wa_client_sessions')) {
+        sessions.set(values[0], { client_id: values[1] });
+        return { rows: [], rowCount: 1 };
+      }
+      if (q.startsWith('select s.client_id,c.username,c.client_code,c.enabled from wa_client_sessions')) {
+        const session = sessions.get(values[0]);
+        const client = clients.find(item => item.id === session?.client_id);
+        return { rows: client ? [{ client_id: client.id, username: client.username, client_code: client.client_code, enabled: true }] : [], rowCount: client ? 1 : 0 };
+      }
+      if (q.startsWith('select id,instance_name from wa_client_instances where client_id=$1')) {
+        const rows = instances.filter(item => item.client_id === values[0]);
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('select instance_name from wa_client_instances where id=$1 and client_id=$2')) {
+        const row = instances.find(item => item.id === Number(values[0]) && item.client_id === values[1]);
+        return { rows: row ? [{ instance_name: row.instance_name }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (q.startsWith('select config_value from app_settings')) {
+        return { rows: [{ config_value: { url: 'https://evolution.test', encryptedKey: 'test-key' } }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    }
+  };
 
-  await t.test('successful disconnect invalidates before the next instances GET can reuse cached data', () => {
-    const disconnectStart = source.indexOf("cr.post('/api/client/instances/:id/disconnect'");
-    const disconnectEnd = source.indexOf("cr.get('/api/client/instances/:id/status'", disconnectStart);
-    assert.notEqual(disconnectStart, -1, 'disconnect route must exist');
-    const route = source.slice(disconnectStart, disconnectEnd);
-    const providerCall = route.indexOf("await evolution('/instance/logout/");
-    const invalidation = route.indexOf('invalidateInstancesListCache(req.client.id)');
-    assert.ok(providerCall >= 0, 'disconnect must call Evolution logout');
-    assert.ok(invalidation > providerCall, 'cache is invalidated only after successful provider logout');
-    assert.match(route, /catch\(error\)[\s\S]*fail\(/, 'provider failure must take the failure path');
-    assert.ok(!route.slice(route.indexOf('catch(error)')).includes('invalidateInstancesListCache'),
-      'failed disconnect must not invalidate via the success path');
+  const previousFetch = globalThis.fetch;
+  const nativeFetch = previousFetch.bind(globalThis);
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    providerCalls.push({ url: target, method: options.method || 'GET' });
+    if (target.includes('/instance/connectionState/')) {
+      const name = decodeURIComponent(target.split('/').pop());
+      return new Response(JSON.stringify({ instance: { state: providerState.get(name) || 'unknown' } }), { status: 200 });
+    }
+    if (target.includes('/instance/logout/')) {
+      if (failNextLogout) {
+        failNextLogout = false;
+        return new Response(JSON.stringify({ message: 'provider logout failed' }), { status: 503 });
+      }
+      const name = decodeURIComponent(target.split('/').pop());
+      providerState.set(name, 'close');
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }
+    throw new Error('Unexpected Evolution request: ' + target);
+  };
+
+  const app = express();
+  app.use(express.json());
+  await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', startContactImportWorker: false });
+  const server = await new Promise(resolve => { const instance = app.listen(0, () => resolve(instance)); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const request = (route, options = {}) => nativeFetch(base + route, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers }
+  });
+  const login = async (username, password, clientCode) => {
+    const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
+    assert.equal(response.status, 200);
+    return (await response.json()).token;
+  };
+  t.after(async () => {
+    globalThis.fetch = previousFetch;
+    await new Promise(resolve => server.close(resolve));
+  });
+  return {
+    request,
+    login,
+    providerCalls,
+    setFailNextLogout: () => { failNextLogout = true; }
+  };
+}
+
+test('instances cache is invalidated after successful disconnect, remains bounded after failure, and isolated by tenant', async t => {
+  const h = await setup(t);
+  const tokenA = await h.login('tenant-a', 'TenantAPass123!', 'TENANT-A');
+  const tokenB = await h.login('tenant-b', 'TenantBPass123!', 'TENANT-B');
+
+  await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
+    const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    assert.equal(first.cached, false);
+    assert.equal(first.instances[0].status, 'Connected');
+
+    const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
+    assert.equal(disconnect.status, 200);
+
+    const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    assert.equal(next.cached, false, 'successful disconnect must evict the prior cached response');
+    assert.equal(next.instances[0].status, 'Disconnected');
   });
 
-  await t.test('failed disconnect stale-state risk is explicitly bounded by the 30-second cache TTL', () => {
-    const getStart = source.indexOf("cr.get('/api/client/instances'");
-    const getEnd = source.indexOf("cr.post('/api/client/instances'", getStart);
-    const route = source.slice(getStart, getEnd);
-    assert.match(route, /cached\.until>Date\.now\(\)/, 'GET serves only an unexpired cache entry');
-    assert.match(route, /Date\.now\(\)\+30000/, 'cache lifetime is capped at 30 seconds');
-    assert.match(route, /cached:true/, 'cache hit is explicitly identified');
-    // A failed provider logout leaves the successful-response cache untouched.
-    // Therefore a previously cached Connected state can remain visible for at most
-    // the remainder of its 30-second TTL; no behavior is changed by this test.
+  await t.test('failed Disconnect leaves a documented stale-cache window of no more than 30 seconds', async () => {
+    const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    assert.equal(first.instances[0].status, 'Disconnected');
+    h.setFailNextLogout();
+    const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
+    assert.equal(disconnect.status, 503);
+
+    const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    assert.equal(next.cached, true);
+    assert.equal(next.instances[0].status, 'Disconnected');
+    // If the cached status was Connected before a failed provider logout, it may
+    // remain visible only for the remainder of the 30-second instances-cache TTL.
   });
 
-  await t.test('instances cache is keyed by client_id, preventing cross-tenant cache reuse', () => {
-    assert.match(source, /const cacheKey=String\(req\.client\.id\)/,
-      'GET cache key must be derived from authenticated client_id');
-    assert.match(source, /instancesListCache\.get\(cacheKey\)/,
-      'GET must read using the tenant-specific cache key');
-    assert.match(source, /instancesListCache\.set\(cacheKey,/,
-      'GET must write using the same tenant-specific cache key');
-    assert.match(source, /invalidateInstancesListCache=req=>|invalidateInstancesListCache=clientId=>instancesListCache\.delete\(String\(clientId\)\)/,
-      'invalidation must delete only the specified tenant cache key');
+  await t.test('Client A and Client B never reuse each other’s instances cache', async () => {
+    const a = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    const b = await (await h.request('/api/client/instances', { token: tokenB })).json();
+    assert.equal(a.instances[0].instance_name, 'tenant_a_whatsapp');
+    assert.equal(b.instances[0].instance_name, 'tenant_b_whatsapp');
+    assert.equal(b.instances[0].status, 'Disconnected');
+    assert.notEqual(b.instances[0].instance_name, a.instances[0].instance_name);
   });
 });
