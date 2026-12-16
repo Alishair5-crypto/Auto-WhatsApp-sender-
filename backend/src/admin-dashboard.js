@@ -39,8 +39,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   );
   create index if not exists wa_evolution_webhook_deliveries_client_received_idx on wa_evolution_webhook_deliveries(client_id,received_at desc);`);
   const router=express.Router();
-  router.use('/api/admin',admin);
   router.use('/api/admin',(req,res,next)=>{const started=process.hrtime.bigint();res.once('finish',()=>console.log('[PERF] '+req.method+' '+req.path+' '+(Number(process.hrtime.bigint()-started)/1e6).toFixed(1)+'ms status='+res.statusCode));next()});
+  router.use('/api/admin',admin);
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
