@@ -114,19 +114,6 @@ test('instances cache is invalidated after successful disconnect, remains bounde
   const tokenA = await h.login('tenant-a', 'TenantAPass123!', 'TENANT-A');
   const tokenB = await h.login('tenant-b', 'TenantBPass123!', 'TENANT-B');
 
-  await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
-    const first = await h.getInstances(tokenA);
-    assert.equal(first.cached, false);
-    assert.equal(first.instances[0].status, 'Connected');
-
-    const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
-    assert.equal(disconnect.status, 200);
-
-    const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
-    assert.equal(next.cached, false, 'successful disconnect must evict the prior cached response');
-    assert.equal(next.instances[0].status, 'Disconnected');
-  });
-
   await t.test('failed Disconnect leaves a documented stale-cache window of no more than 30 seconds', async () => {
     const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
     assert.equal(first.instances[0].status, 'Disconnected');
@@ -139,6 +126,19 @@ test('instances cache is invalidated after successful disconnect, remains bounde
     assert.equal(next.instances[0].status, 'Disconnected');
     // If the cached status was Connected before a failed provider logout, it may
     // remain visible only for the remainder of the 30-second instances-cache TTL.
+  });
+
+  await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
+    const first = await h.getInstances(tokenA);
+    assert.equal(first.cached, false);
+    assert.equal(first.instances[0].status, 'Connected');
+
+    const disconnect = await h.request('/api/client/instances/11/disconnect', { method: 'POST', token: tokenA, body: '{}' });
+    assert.equal(disconnect.status, 200);
+
+    const next = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    assert.equal(next.cached, false, 'successful disconnect must evict the prior cached response');
+    assert.equal(next.instances[0].status, 'Disconnected');
   });
 
   await t.test('Client A and Client B never reuse each other’s instances cache', async () => {
