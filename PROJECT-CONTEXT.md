@@ -371,3 +371,56 @@
 - Added an additive `wa_evolution_webhook_deliveries` receipt table and records callback receipt timestamps for tenant-owned instances. No existing customer webhook rows or KHALID01 data are modified.
 - Added tenant-scoped read-only `GET /api/client/evolution-webhook` and a panel above the existing customer-managed webhook table. It inspects Evolution configuration per owned instance, masks callback token, and shows configured events, Active/Inactive and last received callback time. Customer webhook create/edit/test/delivery-log routes remain intact.
 - PR #27 webhook implementation commits are on `fix/startup-import-migration-image-delivery`; latest head is being verified by GitHub Actions. Do not merge or deploy until the full 59-test suite, build, high-severity npm audit and board review pass. Live Evolution registration, actual text/image delivery and PENDING-to-DELIVERED production proof remain NOT DONE pending owner test after merge.
+
+
+## Campaign report and performance remediation — 2026-12-16
+- New branch `fix/campaign-report-performance` created from production `main` commit after PR #27 Railway deployment SUCCESS. No production code or data changed.
+- Confirmed Report button had a tenant-scoped API endpoint and click handler, but displayed raw JSON in the general message area rather than opening a report view. Replaced this with a delivery report dialog showing Total, Sent (inclusive of sent/delivered/read), Delivered, Failed, Pending, per-contact status and failed reason.
+- Report API now returns tenant-scoped aggregate counts and up to 500 contact records; foreign tenant report requests return 404. Retry endpoint is preserved; report dialog includes a retry-failed action and campaign history refreshes asynchronously after retry.
+- Campaign history now uses server-side pagination (20 rows/page) and debounced server-side name search. Campaign creation and retry refresh history without rerendering/reloading the full campaign form.
+- Campaign list Sent totals now include sent, delivered and read statuses, so delivery webhooks do not make the successful-send count appear to drop. Added additive campaign-message and opted-in-contact indexes.
+- Added campaign API response-duration logging with `[PERF]` records and enabled gzip response compression via the standard Express compression middleware.
+- Added integration coverage for tenant-isolated report summary/failure reasons and campaign history pagination/search. Full CI, npm audit, browser QA, Lighthouse and real authenticated action tests are pending. No KHALID01 data, campaign records, import logic, PR #27 webhook registration, or production deployment was changed.
+- Requested icon/button sweep cannot be marked complete without authenticated browser access. Public/unauthenticated source checks are not a substitute for testing Add/Edit/Delete/Import/Export/QR/Disconnect/Logout actions.
+
+- Follow-up report correction: pending recipients are now included by left-joining the campaign's opted-in audience, so queued/unattempted contacts appear as Pending rather than disappearing from the report. The report query preserves explicit campaign and message tenant constraints.
+- CI run #423 on commit `f050761f`: build PASS, tests 61/61 PASS, npm audit PASS with 0 vulnerabilities. Gzip middleware was added after that run; a fresh full CI run is required before merge.
+
+- Dashboard campaign count now reads the paginated API's total count, preserving accurate dashboard stats after history pagination was introduced. Gzip and dashboard-count follow-up changes require the latest CI run before merge.
+
+- Campaign History table opts out of the generic MutationObserver pagination enhancer; the page now has a single server-side search/pagination control set rather than duplicate controls.
+
+## Campaign report/performance branch QA update — 2026-12-16
+- PR #28: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/28 — OPEN, UNMERGED, NOT DEPLOYED.
+- Latest branch head at QA: `cdaf6e4ebd44a553f16304c7768edf591c71252b`.
+- GitHub Actions Backend QA run #431 (`49639608081`) SUCCESS on this head: npm install PASS, `npm run build` PASS, 61/61 tests PASS, 0 failures, `npm audit --audit-level=high` PASS with 0 vulnerabilities. The workflow includes the compression dependency and report/pagination refinements.
+- Board source review: 6 changed files only (PROJECT-CONTEXT, backend/package.json, backend/src/client-dashboard.js, backend/src/server.js, backend/test/client-dashboard.integration.test.js, backend/test/security-contract.test.js). No GaaS, Contacts Import, QR/instance handling, PR #27 webhook registration, or production data changes.
+- Browser runtime test, console capture, Report modal screenshot/video, Lighthouse scores, production API latency before/after, and KHALID01 checks remain NOT DONE. Authenticated production interactions require owner-run browser verification; no credentials requested or used.
+- Export and Disconnect controls are not present in the current Client Dashboard source; Contacts Edit/Delete controls are also not present. Template Edit/Delete and webhook Configure controls are present in source. Do not label missing controls as tested.
+- Production remains on main commit `ae82b58cabc7462fe33544b4e6dc1ec3ff10a76e`; no merge or Railway deployment has been initiated.
+
+- Report recipient listing retains historical campaign recipients even if their consent state later changes; for campaigns with explicit contact IDs it lists the selected tenant-owned contacts, while all-contacts campaigns list the currently opted-in audience. The report remains read-only and does not alter consent or delivery records.
+
+
+- Latest CI verification: GitHub Actions Backend QA run #435 (run ID 49639943110) on PR head `87c84da4fbfbb6764f3d00dbb722b87670503aad` completed SUCCESS: install PASS, build PASS, 61/61 tests PASS, 0 failed, `npm audit --audit-level=high` PASS, 0 vulnerabilities.
+- Source inventory review: campaign Report dialog and retry actions are implemented; history server pagination/search and response-time logging/compression/indexes are present. Browser-driven verification of every navigation/action, console errors, Lighthouse, and before/after latency are still NOT DONE because no authenticated browser session/Playwright runtime is available in this task context.
+- Controls not present in source: Contacts Edit/Delete, Export, Disconnect. Existing controls present in source include dashboard/nav, instance create/QR refresh/reconnect, contacts import/add, campaign send/schedule/history search/pagination/report/retry, template create/edit/delete, and customer webhook management. Presence in source is not proof of successful browser interaction.
+- PR #28 remains OPEN, UNMERGED, and NOT DEPLOYED. Production remains on `ae82b58cabc7462fe33544b4e6dc1ec3ff10a76e`; no KHALID01 data was accessed or changed.
+
+
+## PR #28 follow-up — Evolution callback retry and client performance utilities — 2026-12-16
+- User-provided production screenshot confirms the Evolution callback panel is Inactive / Not configured / Last Delivery Never for instance `cl1_khalid599_ece96e`. This is treated as a live release blocker; no reconnect, outbound send, or KHALID01 data operation was performed by the developer.
+- PR #28 commit `01595e4b8929dce473b29cdab7b689f3f7577680`: added tenant-scoped POST `/api/client/evolution-webhook/:instance/retry`, calls and awaits the existing Evolution registration helper, logs explicit SUCCESS with event list or FAILED with reason, and adds a Retry webhook registration action to the read-only callback panel.
+- PR #28 commit `2604120b485527fc33b98690130db2775950db1a`: added tenant-keyed 10-second dashboard stats cache, `[PERF]` authenticated client API response-duration logging, tenant-scoped CSV contacts export, and tenant-scoped Evolution instance logout/disconnect control. Disconnect calls provider logout and does not delete the local instance or message data.
+- Latest GitHub Actions Backend QA run #437 (run ID 49641726071) on head `2604120b485527fc33b98690130db2775950db1a`: SUCCESS; npm install PASS; build PASS; tests 61/61 PASS, 0 fail; npm audit high PASS, 0 vulnerabilities.
+- CI log includes expected test fixture registration failures because test app does not initialize the Evolution webhook token; this is not production registration proof. Production registration SUCCESS, panel Active, callback Last Delivery, actual PENDING-to-DELIVERED, authenticated browser screenshots, and production [PERF] measurements remain NOT DONE. User must perform owner-run instance retry/reconnect after approved merge/deploy and provide screenshot; do not access KHALID01.
+- PR #28 remains OPEN, UNMERGED, NOT DEPLOYED. Only `backend/src/client-dashboard.js` changed in the follow-up commits; PR changed-file inventory remains the same six paths. No GaaS, Contacts Import, migration, QR flow semantics, PR #27 webhook registration helper, or KHALID01 data was changed/deleted.
+- Production remains on main commit `ae82b58cabc7462fe33544b4e6dc1ec3ff10a76e`. Do not merge or deploy until owner screenshot confirms Active callback, Report view, Last Delivery and runtime performance evidence.
+
+
+## Campaign Report / Webhook Follow-up — 2026-12-15
+- PR #28 remains OPEN and UNMERGED. Latest work on branch `fix/campaign-report-performance` adds a tenant-scoped Evolution webhook retry endpoint and panel action, initializes a missing `evolution_webhook_token` securely with randomBytes + insert-on-conflict, and displays the required event set when provider configuration is absent. Existing Connect and QR refresh call the awaited registration helper; Reconnect also awaits it. Registration failures are logged and surfaced to the QR/panel flow.
+- Added tenant-keyed 10-second dashboard stats cache, authenticated API `[PERF]` duration middleware, browser console `[PERF] Campaign Report open` timing, CSV contact export, and tenant-scoped WhatsApp disconnect action.
+- CI on commit `96a0c21211d72d7c2e5db957e40ddb32a214dde5` succeeded: build PASS, 61/61 tests PASS, 0 failed, npm audit PASS, 0 vulnerabilities. This run predates the final report-timing-only commit `20542923b74028e46f4799e917757dd18f5ae5c2`; that latest commit still requires CI confirmation.
+- Not proven: production webhook Active/Last Delivery, actual text/image delivery status transition, authenticated browser interaction sweep, Lighthouse, and real before/after performance measurements. Do not merge or deploy until CI for latest head and user live screenshot/proof are available.
+- No KHALID01 data accessed, modified, or deleted. No Railway deployment performed.
