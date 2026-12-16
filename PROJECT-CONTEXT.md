@@ -424,3 +424,12 @@
 - CI on commit `96a0c21211d72d7c2e5db957e40ddb32a214dde5` succeeded: build PASS, 61/61 tests PASS, 0 failed, npm audit PASS, 0 vulnerabilities. This run predates the final report-timing-only commit `20542923b74028e46f4799e917757dd18f5ae5c2`; that latest commit still requires CI confirmation.
 - Not proven: production webhook Active/Last Delivery, actual text/image delivery status transition, authenticated browser interaction sweep, Lighthouse, and real before/after performance measurements. Do not merge or deploy until CI for latest head and user live screenshot/proof are available.
 - No KHALID01 data accessed, modified, or deleted. No Railway deployment performed.
+
+
+## PR #31 — Webhook button fix carried onto post-PR #29 main — 2026-12-16
+- PR #30 could not be updated through the available GitHub connector: repository metadata reports `allow_update_branch=false`, and no GitHub Update Branch action is exposed. This is NOT a rebase and no rebase is claimed.
+- Following owner-approved fallback, PR #30 is superseded by PR #31, created directly from current `main` after PR #29 squash merge `43fc90a6a58f8deee27130543a0830f1cd6d52ab`.
+- PR #31 reapplies only the webhook button fix in `backend/src/client-dashboard.js`, carries `backend/test/webhook-buttons.contract.test.js`, and updates this project context. No unrelated PR #30 commits are copied.
+- Preserved PR #29 dashboard cache implementation on the new main base: 30-second TTL, `client_id` tenant key, and disconnect invalidation. PR #31 also retains post-render Retry binding, Add/Retry validator exemptions, native `dialog.showModal()`, Registering feedback and visible errors.
+- Scope exclusions: no GaaS, Contacts, migrations, KHALID01 data, tenant records or production data changes. No Railway deployment.
+- CI, full tests, npm audit and Board review are pending for PR #31. Do not merge until the new PR passes all release gates and the owner authorizes merge.
