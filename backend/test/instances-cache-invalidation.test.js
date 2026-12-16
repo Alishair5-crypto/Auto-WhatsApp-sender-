@@ -93,7 +93,9 @@ async function setup(t) {
   const login = async (username, password, clientCode) => {
     const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
     assert.equal(response.status, 200);
-    const token = (await response.json()).token;\n    assert.ok(sessions.has(hash(token)), 'login must persist the matching token hash in the test session store');\n    return token;
+    const token = (await response.json()).token;
+    assert.ok(sessions.has(hash(token)), 'login must persist the matching token hash in the test session store');
+    return token;
   };
   t.after(async () => {
     globalThis.fetch = previousFetch;
