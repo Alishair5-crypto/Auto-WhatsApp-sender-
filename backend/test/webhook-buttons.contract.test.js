@@ -25,7 +25,7 @@ test('Add webhook opens a real dialog and is exempt from generic capture validat
 });
 
 test('Retry webhook provides visible progress and explicit console/error feedback', () => {
-  assert.match(source, /button\.textContent='Registering…'/);
+  assert.match(source, /async event=>\{button\.textContent='Registering…';button\.disabled=true;event\.preventDefault\(\)/);
   assert.match(source, /\[Webhook\] Retry clicked/);
   assert.match(source, /\[Webhook\] Retry failed/);
   assert.match(source, /Webhook registration failed: '\+error\.message/);
