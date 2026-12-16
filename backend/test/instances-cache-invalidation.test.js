@@ -84,7 +84,13 @@ async function setup(t) {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers }
   });
-  const getInstances = async token => {\n    const response = await request('/api/client/instances', { token });\n    const body = await response.json();\n    assert.equal(response.status, 200, JSON.stringify(body));\n    return body;\n  };\n  const login = async (username, password, clientCode) => {
+  const getInstances = async token => {
+    const response = await request('/api/client/instances', { token });
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    return body;
+  };
+  const login = async (username, password, clientCode) => {
     const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
     assert.equal(response.status, 200);
     return (await response.json()).token;
@@ -95,11 +101,11 @@ async function setup(t) {
   });
   return {
     request,
+    getInstances,
     login,
     providerCalls,
     setFailNextLogout: () => { failNextLogout = true; }
-  };
-}
+  };}
 
 test('instances cache is invalidated after successful disconnect, remains bounded after failure, and isolated by tenant', async t => {
   const h = await setup(t);
