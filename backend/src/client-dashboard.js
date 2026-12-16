@@ -270,6 +270,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   const cr=express.Router();cr.use('/api/client',clientAuth);
   cr.use((req,res,next)=>{const started=process.hrtime.bigint();res.on('finish',()=>console.log('[PERF] '+req.method+' '+req.path+' '+(Number(process.hrtime.bigint()-started)/1e6).toFixed(1)+'ms status='+res.statusCode));next()});
   const dashboardStatsCache=new Map();
+  const instancesListCache=new Map();
+  const invalidateInstancesListCache=clientId=>instancesListCache.delete(String(clientId));
   cr.get('/api/client/dashboard-stats',async(req,res)=>{try{const key=String(req.client.id),hit=dashboardStatsCache.get(key);if(hit&&hit.until>Date.now())return res.json({...hit.data,cached:true});const [contacts,campaigns]=await Promise.all([pool.query('select count(*)::int total from wa_contacts where client_id=$1',[req.client.id]),pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id]),]);const recent=await pool.query('select id,name,status,created_at from wa_campaigns where client_id=$1 order by created_at desc limit 5',[req.client.id]);const data={success:true,totalContacts:contacts.rows[0].total,totalCampaigns:campaigns.rows[0].total,recentCampaigns:recent.rows};dashboardStatsCache.set(key,{data,until:Date.now()+30000});res.json({...data,cached:false})}catch(error){console.error('Dashboard stats failed',error);fail(res,500,'Could not load dashboard stats')}});
   cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
   const webhookEvents=['message.sent','message.failed','campaign.completed'];
@@ -365,15 +367,20 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   }});
 
   cr.get('/api/client/instances',async(req,res)=>{try{
+    const cacheKey=String(req.client.id),cached=instancesListCache.get(cacheKey);
+    if(cached&&cached.until>Date.now())return res.json({...cached.data,cached:true});
     const q=await pool.query('select id,instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
     const rows=await Promise.all(q.rows.map(async x=>{try{const d=await evolution('/instance/connectionState/'+encodeURIComponent(x.instance_name));const state=d.instance?.state||d.state||'unknown';return {...x,status:state==='open'?'Connected':state==='close'?'Disconnected':'QR Pending'}}catch{return {...x,status:'Unavailable'}}}));
-    res.json({success:true,instances:rows});
+    const data={success:true,instances:rows};
+    instancesListCache.set(cacheKey,{data,until:Date.now()+30000});
+    res.json({...data,cached:false});
   }catch(e){console.error(e);fail(res,500,'Could not load instances')}});
   cr.post('/api/client/instances',async(req,res)=>{try{
     const label=String(req.body?.name||'whatsapp').trim().toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,24)||'whatsapp';
     const instance='cl'+req.client.id+'_'+label+'_'+randomBytes(3).toString('hex');
     const d=await evolution('/instance/create','POST',{instanceName:instance,qrcode:true,integration:'WHATSAPP-BAILEYS'});
     await pool.query('insert into wa_client_instances(client_id,instance_name) values($1,$2)',[req.client.id,instance]);
+    invalidateInstancesListCache(req.client.id);
     let webhookStatus='Active',webhookError=null;
     try{await ensureClientEvolutionWebhook(instance)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
     res.status(201).json({success:true,instance:instance,data:d,webhookStatus,webhookError});
@@ -386,8 +393,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
     res.json({success:true,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not get QR')}});
-  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
-  cr.post('/api/client/instances/:id/disconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const data=await evolution('/instance/logout/'+encodeURIComponent(q.rows[0].instance_name),'DELETE');res.json({success:true,data})}catch(error){console.error('WhatsApp disconnect failed',error);fail(res,error.status||502,error.message||'Could not disconnect instance')}});
+  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});invalidateInstancesListCache(req.client.id);let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
+  cr.post('/api/client/instances/:id/disconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const data=await evolution('/instance/logout/'+encodeURIComponent(q.rows[0].instance_name),'DELETE');invalidateInstancesListCache(req.client.id);res.json({success:true,data})}catch(error){console.error('WhatsApp disconnect failed',error);fail(res,error.status||502,error.message||'Could not disconnect instance')}});
   cr.get('/api/client/instances/:id/status',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!q.rowCount)return fail(res,404,'Instance not found');
