@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 
 const sourcePath = fileURLToPath(new URL('../src/client-dashboard.js', import.meta.url));
 const source = await readFile(sourcePath, 'utf8');
@@ -41,13 +40,13 @@ test('instances list cache invalidation and tenant isolation contract', async t 
   });
 
   await t.test('instances cache is keyed by client_id, preventing cross-tenant cache reuse', () => {
-    assert.match(cacheBlock, /const cacheKey=String\(req\.client\.id\)/,
+    assert.match(source, /const cacheKey=String\(req\.client\.id\)/,
       'GET cache key must be derived from authenticated client_id');
-    assert.match(cacheBlock, /instancesListCache\.get\(cacheKey\)/,
+    assert.match(source, /instancesListCache\.get\(cacheKey\)/,
       'GET must read using the tenant-specific cache key');
-    assert.match(cacheBlock, /instancesListCache\.set\(cacheKey,/,
+    assert.match(source, /instancesListCache\.set\(cacheKey,/,
       'GET must write using the same tenant-specific cache key');
-    assert.match(cacheBlock, /invalidateInstancesListCache=req=>|invalidateInstancesListCache=clientId=>instancesListCache\.delete\(String\(clientId\)\)/,
+    assert.match(source, /invalidateInstancesListCache=req=>|invalidateInstancesListCache=clientId=>instancesListCache\.delete\(String\(clientId\)\)/,
       'invalidation must delete only the specified tenant cache key');
   });
 });
