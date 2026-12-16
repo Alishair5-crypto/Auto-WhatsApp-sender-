@@ -34,7 +34,7 @@ async function setup(t) {
         sessions.set(values[0], { client_id: values[1] });
         return { rows: [], rowCount: 1 };
       }
-      if (q.startsWith('select s.client_id,c.username,c.client_code,c.enabled from wa_client_sessions')) {
+      if (q.includes('from wa_client_sessions') && q.includes('where s.token_hash=$1')) {
         const session = sessions.get(values[0]);
         const client = clients.find(item => item.id === session?.client_id);
         return { rows: client ? [{ client_id: client.id, username: client.username, client_code: client.client_code, enabled: true }] : [], rowCount: client ? 1 : 0 };
