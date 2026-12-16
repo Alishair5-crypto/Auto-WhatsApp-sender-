@@ -4,30 +4,29 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../src/client-dashboard.js', import.meta.url), 'utf8');
 
-test('webhook action handlers bind only after their dynamic markup is inserted', () => {
+test('webhook action handlers retain the original PR #28 registration order', () => {
   const webhookStart = source.indexOf("if(tab==='webhooks')");
   const markup = source.indexOf("$('content').innerHTML=", webhookStart);
   const retryBinding = source.indexOf("document.querySelectorAll('[data-retry-evolution-hook]')", webhookStart);
-  const addBinding = source.indexOf("$('addWebhook').addEventListener('click'", webhookStart);
+  const addBinding = source.indexOf("$('addWebhook').onclick=", webhookStart);
 
   assert.notEqual(webhookStart, -1, 'webhook render branch exists');
   assert.ok(markup > webhookStart, 'webhook markup is rendered');
-  assert.ok(retryBinding > markup, 'Retry handlers bind after callback buttons enter the DOM');
-  assert.ok(addBinding > markup, 'Add handler binds after the Add button enters the DOM');
+  assert.ok(retryBinding > webhookStart && retryBinding < markup, 'PR #28 registers Retry handlers before inserting callback buttons');
+  assert.ok(addBinding > markup, 'PR #28 binds Add handler after inserting the Add button');
 });
 
-test('Add webhook opens a real dialog and is exempt from generic capture validation', () => {
-  assert.match(source, /<dialog id="webhookDialog"/);
-  assert.match(source, /\$\('addWebhook'\)\.addEventListener\('click'/);
-  assert.match(source, /dialog\.showModal\(\)/);
-  assert.match(source, /b\.id==='addWebhook'/);
-  assert.match(source, /webhookDialog/);
+test('Add webhook reveals the original PR #28 inline form', () => {
+  assert.match(source, /<div id="webhookForm" hidden>/);
+  assert.match(source, /\$\('addWebhook'\)\.onclick=\(\)=>\{/);
+  assert.match(source, /form\.hidden=false/);
+  assert.match(source, /\$\('cancelWebhook'\)\.onclick=\(\)=>\{form\.hidden=true\}/);
+  assert.doesNotMatch(source, /<dialog id="webhookDialog"/);
 });
 
-test('Retry webhook provides visible progress and explicit console/error feedback', () => {
-  assert.match(source, /async event=>\{button\.textContent='Registering…';button\.disabled=true;event\.preventDefault\(\)/);
-  assert.match(source, /\[Webhook\] Retry clicked/);
-  assert.match(source, /\[Webhook\] Retry failed/);
-  assert.match(source, /Webhook registration failed: '\+error\.message/);
+test('Retry webhook retains the original PR #28 progress and error feedback', () => {
+  assert.match(source, /button\.onclick=async\(\)=>\{const instance=button\.dataset\.retryEvolutionHook;button\.disabled=true;button\.textContent='Registering…'/);
+  assert.match(source, /catch\(error\)\{say\(error\.message\);button\.disabled=false;button\.textContent='Retry webhook registration'\}/);
   assert.match(source, /data-retry-evolution-hook/);
+  assert.doesNotMatch(source, /\[Webhook\] Retry clicked|\[Webhook\] Retry failed/);
 });
