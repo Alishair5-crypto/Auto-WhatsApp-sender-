@@ -388,7 +388,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.get('/api/client/instances/:id/connect',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!q.rowCount)return fail(res,404,'Instance not found');
-    const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));
+    const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));invalidateInstancesListCache(req.client.id);
     let webhookStatus='Active',webhookError=null;
     try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
     res.json({success:true,data:d,webhookStatus,webhookError});
