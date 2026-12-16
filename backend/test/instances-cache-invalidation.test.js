@@ -84,7 +84,7 @@ async function setup(t) {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}), ...options.headers }
   });
-  const login = async (username, password, clientCode) => {
+  const getInstances = async token => {\n    const response = await request('/api/client/instances', { token });\n    const body = await response.json();\n    assert.equal(response.status, 200, JSON.stringify(body));\n    return body;\n  };\n  const login = async (username, password, clientCode) => {
     const response = await request('/api/client/login', { method: 'POST', body: JSON.stringify({ username, password, clientCode }) });
     assert.equal(response.status, 200);
     return (await response.json()).token;
@@ -107,7 +107,7 @@ test('instances cache is invalidated after successful disconnect, remains bounde
   const tokenB = await h.login('tenant-b', 'TenantBPass123!', 'TENANT-B');
 
   await t.test('successful Disconnect forces the next GET to fetch fresh provider state', async () => {
-    const first = await (await h.request('/api/client/instances', { token: tokenA })).json();
+    const first = await h.getInstances(tokenA);
     assert.equal(first.cached, false);
     assert.equal(first.instances[0].status, 'Connected');
 
@@ -135,7 +135,7 @@ test('instances cache is invalidated after successful disconnect, remains bounde
 
   await t.test('Client A and Client B never reuse each other’s instances cache', async () => {
     const a = await (await h.request('/api/client/instances', { token: tokenA })).json();
-    const b = await (await h.request('/api/client/instances', { token: tokenB })).json();
+    const b = await h.getInstances(tokenB);
     assert.equal(a.instances[0].instance_name, 'tenant_a_whatsapp');
     assert.equal(b.instances[0].instance_name, 'tenant_b_whatsapp');
     assert.equal(b.instances[0].status, 'Disconnected');
