@@ -424,3 +424,13 @@
 - CI on commit `96a0c21211d72d7c2e5db957e40ddb32a214dde5` succeeded: build PASS, 61/61 tests PASS, 0 failed, npm audit PASS, 0 vulnerabilities. This run predates the final report-timing-only commit `20542923b74028e46f4799e917757dd18f5ae5c2`; that latest commit still requires CI confirmation.
 - Not proven: production webhook Active/Last Delivery, actual text/image delivery status transition, authenticated browser interaction sweep, Lighthouse, and real before/after performance measurements. Do not merge or deploy until CI for latest head and user live screenshot/proof are available.
 - No KHALID01 data accessed, modified, or deleted. No Railway deployment performed.
+
+
+## PR #30 — Client Webhook buttons dead-click fix — 2026-12-16
+- PR #30 is a targeted fix branch from production `main`: `fix/pr30-webhook-buttons-dead`. PR #29 remains OPEN, UNMERGED and ON HOLD; PR #30 does not include or depend on PR #29.
+- Confirmed root cause in `backend/src/client-dashboard.js`: Retry button handlers were queried/bound before the Webhook view's `innerHTML` inserted those dynamic buttons, so no Retry handlers were attached. Add Webhook had matching HTML/JS ID `addWebhook` and its handler was defined after render, but the document capture-phase generic required-field validator intercepted the click because the hidden required webhook URL input was empty.
+- Source locations on the pre-fix main snapshot: generic capture validation line 633; Retry binding line 665; Add button markup line 667; Add handler line 670. The ID is not mismatched. Retry handler timing is wrong; Add handler timing is correct but click interception blocks it.
+- PR #30 fix moves Retry binding after DOM insertion, explicitly exempts Add/Retry controls from the generic capture-phase validator and pending-button handler, changes Add Webhook to open a native dialog, and adds visible progress/status plus console/error feedback for Retry, Add and Save.
+- Added `backend/test/webhook-buttons.contract.test.js` to guard handler binding order, dialog opening/ID matching, capture-listener exemptions and visible Retry feedback.
+- CI build, full tests, npm audit, authenticated browser verification, Railway deployment and live production retest are PENDING. This PR is NOT MERGED and NOT DEPLOYED. Do not claim production fixed until CI passes, the PR is reviewed/approved, Railway deploy succeeds, and the owner confirms both buttons work in production.
+- No GaaS, Contacts, migrations, KHALID01 data, or production tenant data was changed or accessed. No credentials requested.
