@@ -723,3 +723,13 @@
 - **Production:** Railway deployment 6fa2cfe9-326b-4d7a-ac83-8dc172f6a1c7 SUCCESS for application fix. Health verifier VERIFIED. Startup logs: Migration checked, both indexes OK; webhook startup sync instances=2 matched=1; target instance cl1_khalid599_ece96e registered HTTP 201 with sha256Match=true and token fingerprints matched. PR #44 merge deployment b4501fe38ce90cfa15cf03549c12404fb26b024f is deploying test files; production service remained online and healthy during release.
 - Bug 3 stays **OPEN for final owner-visible acceptance only** until owner refreshes Campaign History and confirms the existing campaign shows Total=5, Sent=4 (or 4/50), Delivered=4, Failed=1, Pending=0, status=partial. No new campaign is required.
 - Next queued tasks remain: HTTP 400 human-readable reason, image normalization pipeline, log redaction, mobile report layout.
+
+
+
+## Contact import — Bug 4 implementation in review, 2026-12-17
+- Owner inspected `Test Contacts - Sheet1 (1).xlsx`: valid XLSX, worksheet `Sheet1`, 10 rows, one column, no header row; cells contain phone numbers in `923xxxxxxxxx` format.
+- Root cause: the old parser used the first phone as an object header and then required Name and Phone headers; the import worker also rejected records with no email.
+- PR #45 (`https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/45`) adds row-array parsing for headerless phone-only sheets while retaining headered files, assigns blank names to the phone number, makes email optional, and adds group/opt-in defaults to the import form. Opt-in defaults to false unless explicitly checked by the owner.
+- Regression fixture generates the exact structure in code: `Sheet1`, one column, ten phone-only rows, no header; asserts all 10 values survive parsing and form defaults are applied. A second fixture protects headered Name/Phone imports with no email.
+- Current status: PR #45 open; CI/build/tests/npm audit not yet verified; not merged or deployed. Owner production acceptance remains pending: starting total 5, import summary imported=10, duplicates/skipped=0, failed/invalid=0, final total=15.
+- Do not mark Bug 4 closed until the owner confirms those exact production counts. No production contacts were imported by this task.
