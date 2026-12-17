@@ -40,6 +40,7 @@ const pool={
 const app=express();
 app.use(express.json({limit:'16mb'}));
 app.get('/health',(_req,res)=>res.json({ok:true}));
+app.get('/api/admin/session',(req,res)=>{const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('wa_admin_session='))?.split('=')[1];res.json({authenticated:token==='qa-admin-session'})});
 app.post('/api/admin/login',(req,res)=>{
   if(String(req.body?.adminKey||'')!=='qa-only-admin-key')return res.status(401).json({success:false,error:'Wrong Admin Key'});
   res.setHeader('Set-Cookie','wa_admin_session=qa-admin-session; Path=/; HttpOnly; SameSite=Strict');

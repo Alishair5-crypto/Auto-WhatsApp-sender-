@@ -906,3 +906,6 @@
 - Playwright asserts the logged-out session status endpoint returns HTTP 200, no dashboard request is made before login, all 401 response URLs are captured, and the existing strict runtime-console assertion remains unchanged.
 - Contact fixture positive/negative tenant ownership checks remain as approved; no campaign or sending feature changes.
 - Current CI run failed solely on the browser-storage security contract and is superseded by this correction. PR remains unmerged; no production deployment.
+
+- E2E fixture follow-up: the authenticated Admin Playwright server now implements the same read-only /api/admin/session contract using its HttpOnly test cookie. Logged-out session check returns HTTP 200 with authenticated=false; after successful login the dashboard APIs remain protected by the fixture Admin middleware.
+- CI run 50119014578 caught the missing fixture endpoint (session-status response was not HTTP 200); production server route is present. Fixture corrected on the latest branch head and full CI rerun is required.
