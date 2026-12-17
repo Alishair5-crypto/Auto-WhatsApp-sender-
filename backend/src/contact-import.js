@@ -123,3 +123,10 @@ export function prepareContactImportBatch(rows,offset=0){
   }
   return {valid,invalid,inFileDuplicates};
 }
+
+export function normalizeBulkContactUpdate(input={}){
+  const update={};
+  if(typeof input.opted_in==='boolean')update.opted_in=input.opted_in;
+  if(typeof input.group==='string')update.group=input.group.trim().slice(0,100);
+  return update;
+}
