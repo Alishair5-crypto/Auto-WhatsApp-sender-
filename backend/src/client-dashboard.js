@@ -577,7 +577,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
         count(m.id)::int total,count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
         count(m.id) filter(where m.status='failed')::int failed,
-        count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
+        count(m.id) filter(where m.status='delivered')::int delivered,
         count(m.id) filter(where m.status='read')::int read
         from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
         where c.client_id=$1 and ($2='' or c.name ilike '%'||$2||'%') group by c.id order by c.created_at desc limit $3 offset $4`,[req.client.id,search,limit,offset]),
