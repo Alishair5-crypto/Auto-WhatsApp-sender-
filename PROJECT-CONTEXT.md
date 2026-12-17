@@ -642,3 +642,15 @@
 - Regression test exercises actual Express route ordering: valid webhook token without license headers reaches the webhook handler with HTTP 200; send-text without license headers remains HTTP 401; invalid webhook token remains HTTP 401.
 - Current status: implementation branch updated; CI, PR, merge, Railway deployment and production callback proof pending. No production restart or configuration changes performed.
 - Image-delivery investigation remains open and is deliberately not a gate for this independent webhook auth fix.
+
+
+## Evolution webhook route interception fix — PR #40 merged and deployed, 2026-12-17
+- PR #40 merged successfully by squash. Merge commit: `f27d964c11204fb7542eaadba2c1ff585d8e7431`.
+- GitHub Actions Backend QA run #560 (`50006861255`) SUCCESS: `npm install --ignore-scripts` PASS, `npm run build` PASS, Playwright webhook E2E PASS, Node tests 89/89 PASS, and `npm audit --audit-level=high` PASS with 0 vulnerabilities.
+- Railway production backend deployment `13b5d8dd-6eaa-4488-9215-a338040c25f1` SUCCESS for merge commit above. Environment status: Online, 1/1 replicas running, 0 crashed, no warnings/criticals, no pending deployment work. Runtime healthcheck succeeded.
+- Startup logs confirm Evolution is Online and startup webhook sync completed. Target instance `cl1_khalid599_ece96e`: Evolution webhook registration HTTP 201; URL token last-four and DB token last-four both `49e4`; `sha256Match=true`. Startup sync summary: 2 instances checked, 1 matched. Unrelated stale admin instance `shahzad` still returns provider 404; target tenant registration succeeded.
+- The route-order regression suite proves valid webhook token without license headers reaches the dedicated handler (HTTP 200), send-text without license remains HTTP 401, and invalid webhook token remains HTTP 401.
+- No post-deployment real Evolution callback has yet been observed; therefore no production HTTP 200 callback, DELIVERY_ACK processing, or campaign Delivered=1 evidence is available. Production acceptance remains NOT DONE; verdict: NOT FIXED IN PRODUCTION until Delivered=1 is observed for the owner-authorized one-text test.
+- Next owner action: `Ab test karo - sirf 1 text message bhejo`. Do not send another message or start the image test until this callback and Delivered=1 are confirmed.
+- After Bug 1 acceptance, continue Bug 2 Step 3: inspect safe media metadata and source bytes for base64 prefix stripping, JPEG FFD8/FFD9 decode validity and decoded byte count; capture exact sendMedia JSON key names and filename presence; inspect Evolution `messages.update` sequence for provider ID `3EB0131A1FA99AFB28B8C4`. Do not log raw base64, API keys, webhook tokens or recipient secrets.
+- Current release status: code merged and deployed; CI/build/tests/audit PASS; target startup webhook sync PASS; live callback and delivery acceptance pending.
