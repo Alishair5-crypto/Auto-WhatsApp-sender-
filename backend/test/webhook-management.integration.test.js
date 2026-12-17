@@ -28,6 +28,9 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
   assert.ok(client.includes('secret_encrypted text'));
   assert.ok(client.includes('alter table wa_client_webhooks add column if not exists secret_encrypted text'));
   assert.ok(client.includes('create table if not exists wa_client_instance_webhooks'));
+  assert.ok(client.includes("select client_id from wa_client_instances where instance_name=$1 and client_id=$2"));
+  assert.ok(client.includes('async function ensureClientEvolutionWebhook(name,clientId)'));
+  assert.ok(client.includes('saveClientEvolutionWebhookState(name,clientId,true,events,null)'));
   assert.ok(client.includes('webhook_configured boolean not null default false'));
   assert.ok(client.includes('webhook_events text[] not null default'));
   assert.ok(client.includes('last_delivery_at timestamptz'));
