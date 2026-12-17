@@ -37,6 +37,11 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
 test('Evolution callbacks use nested Evolution request body and resolve client ownership before fanout', () => {
   assert.ok(client.includes('webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}'));
   assert.ok(client.includes('process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN'));
+  assert.ok(client.includes("app.get('/api/webhooks/evolution-status',clientAuth"));
+  assert.ok(client.includes("app.post('/api/webhooks/retry-evolution',clientAuth"));
+  assert.ok(client.includes("new URL('/api/evolution/webhook',callbackOrigin)"));
+  assert.ok(admin.includes("new URL('/api/evolution/webhook',parsed.origin)"));
+  assert.ok(admin.includes("app.post('/api/evolution/webhook',evolutionWebhookHandler)"));
   assert.ok(!client.includes('auto-whatsapp-backend-production.up.railway.app'));
   assert.ok(admin.includes('webhook:{enabled:true,url:hook,events,webhook_by_events:false,webhook_base64:false}'));
   assert.ok(admin.includes('where instance_name=$1'));
