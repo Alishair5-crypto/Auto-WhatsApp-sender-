@@ -509,7 +509,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   assert.equal(response.status, 200);
   const report = await response.json();
   assert.deepEqual(report.summary, { total: 5, sent: 3, delivered: 2, read: 1, failed: 1, pending: 1 });
-  assert.match(h.pool.reportSummarySql[0], /count\\(distinct m\\.contact_id\\) filter\\(where m\\.status in \\('delivered','read'\\)\\)::int delivered/);
+  assert.match(h.pool.reportSummarySql[0], /count\(distinct m\.contact_id\) filter\(where m\.status in \('delivered','read'\)\)::int delivered/);
   assert.equal(report.messages.length, 5);
   assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
   assert.equal(report.messages.find(x => x.status === 'sent').failed_reason, '');
