@@ -26,7 +26,7 @@ test('client instance limits default to one, are admin-controlled and enforced u
   assert.match(client, /adminRouter\.patch\('\/api\/admin\/clients\/:id\/instance-limit'/);
   assert.match(client, /Number\.isInteger\(instanceLimit\).*instanceLimit<1.*instanceLimit>100/);
   assert.match(client, /select instance_limit from wa_clients where id=\$1 for update/i);
-  assert.match(client, /select count\(\)::int as count from wa_client_instances where client_id=\$1/i);
+  assert.match(client, /select count\\(\\*\\)::int as count from wa_client_instances where client_id=\\$1/i);
   assert.match(client, /Instance limit poori hai, admin se rabta karein/);
   assert.match(client, /data-save-instance-limit/);
   assert.match(client, /instances\.length>=Number\(j\.instanceLimit\|\|1\)/);
