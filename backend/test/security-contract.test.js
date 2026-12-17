@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-const [client, admin, server, migration] = await Promise.all([
+const [client, admin, server, migration, webhook] = await Promise.all([
   read('../src/client-dashboard.js'),
   read('../src/admin-dashboard.js'),
   read('../src/server.js'),
-  read('../migrations/20261212_client_phone_uniqueness.sql')
+  read('../migrations/20261212_client_phone_uniqueness.sql'),
+  read('../src/evolution-webhook.js')
 ]);
 
 test('contact phone uniqueness migration is explicit and backup-gated', () => {
@@ -203,12 +204,13 @@ test('client webhook management is authenticated, tenant-scoped, and bounded to 
   assert.match(client, /Last 50 deliveries/);
   assert.match(client, /Failed/);
 });
-test('Evolution webhook reads the current database token per callback and rejects missing or invalid tokens with HTTP 401', () => {
-  assert.ok(admin.includes("const supplied=String(req.query.token||'')"));
-  assert.ok(admin.includes("select config_value from app_settings where config_key='evolution_webhook_token'"));
-  assert.ok(admin.includes("const expected=String(tokenResult.rows[0]?.config_value?.token||'')"));
-  assert.ok(admin.includes("!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))"));
-  assert.ok(admin.includes("return res.sendStatus(401)"));
+test('Evolution webhook authentication reads the current database token per callback and rejects invalid tokens with HTTP 401', () => {
+  assert.ok(webhook.includes("const supplied = String(req.query?.token || '')"));
+  assert.ok(webhook.includes("select config_value from app_settings where config_key='evolution_webhook_token'"));
+  assert.ok(webhook.includes("const expected = String(tokenResult.rows[0]?.config_value?.token || '')"));
+  assert.ok(webhook.includes('timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))'));
+  assert.ok(webhook.includes('return res.sendStatus(401)'));
+  assert.ok(admin.includes('createEvolutionWebhookAuthMiddleware({pool})'));
 });
 
 test('client campaign form contains exactly one schedule input ID', () => {
