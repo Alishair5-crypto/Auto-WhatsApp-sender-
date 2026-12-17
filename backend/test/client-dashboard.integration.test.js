@@ -396,6 +396,24 @@ test('same phone is allowed across clients but duplicate within one client retur
   assert.equal(h.pool.contacts.filter(x => x.client_id === 2 && x.phone === phone).length, 1);
 });
 
+test('contact import rejects malformed phone length and normalizes valid Pakistani mobile numbers', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const started = await h.request('/api/client/contacts/import', { method: 'POST', token: a.data.token, body: JSON.stringify({ contacts: [
+    { name: 'Short phone', phone: '0303627765', email: 'short@example.com' },
+    { name: 'Valid phone', phone: '03036277656', email: 'valid@example.com' }
+  ] }) });
+  assert.equal(started.status, 202);
+  const job = await started.json();
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  const status = await h.request('/api/client/contacts/import/' + job.jobId + '/status', { token: a.data.token });
+  const result = await status.json();
+  assert.equal(result.failed, 1);
+  assert.equal(result.imported, 1);
+  assert.equal(h.pool.contacts.find(x => x.name === 'Valid phone').phone, '923036277656');
+  assert.equal(h.pool.contacts.some(x => x.name === 'Short phone'), false);
+});
+
 test('manual contact creation rejects truncated Pakistani numbers and normalizes valid 03 numbers', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
