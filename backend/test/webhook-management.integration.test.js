@@ -56,7 +56,7 @@ test('Evolution callbacks use the shared self-healing registration service and r
   assert.ok(webhook.includes("'/webhook/find/'"));
   assert.ok(webhook.includes("new URL('/api/evolution/webhook', origin)"));
   assert.ok(webhook.includes("['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE']"));
-  assert.ok(client.includes("process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN"));
+  assert.ok(admin.includes("publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN"));
   assert.ok(client.includes("app.get('/api/webhooks/evolution-status',clientAuth"));
   assert.ok(client.includes("app.post('/api/webhooks/retry-evolution',clientAuth"));
   assert.ok(client.includes("app.use('/api/webhooks'"));
