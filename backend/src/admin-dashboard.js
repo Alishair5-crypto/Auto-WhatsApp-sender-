@@ -2,7 +2,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
-import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
   await pool.query(`create table if not exists wa_contacts(
@@ -43,16 +43,29 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');return host?'https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(webhookToken):''};
+  const webhookUrl=()=>{const configured=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/webhooks/evolution',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
+  async function deliverClientWebhookEvent(clientId,event,data){
+    const hooks=await pool.query('select id,url,secret_encrypted from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
+    console.log('[WEBHOOK] Evolution fanout clientId='+clientId+' event='+event+' endpoints='+hooks.rows.length);
+    for(const hook of hooks.rows){let status='failed',responseStatus=null,responseBody='';const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+      try{const payload=JSON.stringify({id:randomBytes(8).toString('hex'),event,createdAt:new Date().toISOString(),data});const secret=hook.secret_encrypted?decryptSecret(hook.secret_encrypted):'';const signature=secret?createHmac('sha256',secret).update(payload).digest('hex'):'';const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0',...(signature?{'X-Webhook-Signature':'sha256='+signature}:{})},body:payload,signal:controller.signal});responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed'}catch(error){responseBody=String(error.name==='AbortError'?'Request timed out':error.message||'Delivery failed').slice(0,1000)}finally{clearTimeout(timeout)}
+      await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,clientId,event,status,responseStatus,responseBody]).catch(error=>console.error('[WEBHOOK] Evolution delivery log failed',error));
+      console.log('[WEBHOOK] Evolution endpoint delivery id='+hook.id+' clientId='+clientId+' event='+event+' status='+status+' http='+String(responseStatus||'none'));
+    }
+  }
   app.post('/api/webhooks/evolution',async(req,res)=>{try{
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
+    console.log('[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event);
     const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
-    if(callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'].some(name=>event.includes(name))){
+    if(callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'].some(name=>event.includes(name))){
       await pool.query('insert into wa_evolution_webhook_deliveries(instance_name,client_id,event) values($1,$2,$3)',[callbackInstance,callbackOwner.rows[0]?.client_id??null,event]);
+      const clientId=callbackOwner.rows[0]?.client_id;
+      const eventName=({MESSAGES_UPSERT:'messages.upsert',MESSAGES_UPDATE:'messages.update',CONNECTION_UPDATE:'connection.update',PRESENCE_UPDATE:'presence.update'})[event];
+      if(clientId&&eventName)schedule(()=>deliverClientWebhookEvent(clientId,eventName,data).catch(error=>console.error('[WEBHOOK] Evolution fanout failed clientId='+clientId+' event='+eventName,error)));
     }
     if(event.includes('MESSAGES_UPSERT')){
       const messages=Array.isArray(data)?data:[data];
@@ -83,7 +96,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
-    const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
+    const base=String(cfg.url||process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
     const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
@@ -190,9 +203,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const hook=webhookUrl();
     if(!hook)throw new Error('Evolution webhook callback URL is not configured');
     try{
-      await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:hook,webhookByEvents:false,webhookBase64:false,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']},timeoutMs);
-      console.log('Evolution webhook registration SUCCESS instance='+name+' events=MESSAGES_UPDATE,MESSAGES_UPSERT,SEND_MESSAGE');
-      return {url:hook,events:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']};
+      const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
+      const providerResponse=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:hook,events,webhook_by_events:false,webhook_base64:false}},timeoutMs);
+      console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
+      return {url:hook,events,providerResponse:{status:providerResponse?.status??null,message:providerResponse?.message??null}};
     }catch(error){console.error('Evolution webhook registration FAILED instance='+name+' error='+String(error.message||error));throw error;}
   }
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
