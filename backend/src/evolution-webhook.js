@@ -176,23 +176,23 @@ function tokenMatch(supplied, expected) {
 // Installed before all application middleware. If anything other than the
 // webhook token middleware returns 401, this records the same safe fingerprints.
 export function createEvolutionWebhook401AuditMiddleware({ pool, logger = console }) {
-  return async function evolutionWebhook401Audit(req, res, next) {
+  return function evolutionWebhook401Audit(req, res, next) {
     const path = String(req.path || req.url || '').split('?')[0];
     if (req.method !== 'POST' || !['/api/evolution/webhook', '/api/webhooks/evolution'].includes(path)) {
       return next();
     }
     const supplied = tokenFromRequest(req);
-    let expected = '';
-    try {
-      const result = await pool.query(
-        "select config_value from app_settings where config_key='evolution_webhook_token'"
-      );
-      expected = String(result.rows[0]?.config_value?.token || '');
-    } catch {
-      // The audit layer must never block provider callbacks.
-    }
-    res.on('finish', () => {
+    res.on('finish', async () => {
       if (res.statusCode !== 401 || req.evolutionWebhookAuthRejected) return;
+      let expected = '';
+      try {
+        const result = await pool.query(
+          "select config_value from app_settings where config_key='evolution_webhook_token'"
+        );
+        expected = String(result.rows[0]?.config_value?.token || '');
+      } catch {
+        // Preserve the response trace even if the diagnostic DB read fails.
+      }
       const body = req.body || {};
       logger.error(JSON.stringify({
         event: 'evolution_webhook_401',
