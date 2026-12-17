@@ -597,19 +597,15 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.get('/api/client/campaigns',async(req,res)=>{try{
     const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit,search=String(req.query.search||'').trim().slice(0,100);
     const [q,count]=await Promise.all([
-      pool.query(`select c.id,c.name,c.instance_name,c.message,
-        case when campaign_summary.total>0 and campaign_summary.pending=0 then
-          case when campaign_summary.failed=campaign_summary.total then 'failed'
-               when campaign_summary.failed>0 then 'partial' else 'completed' end
-          when c.status='sending' and campaign_summary.pending>0 then 'sending' else c.status end status,
-        c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
+      pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
         campaign_summary.total,campaign_summary.sent,campaign_summary.failed,campaign_summary.delivered,campaign_summary.read,campaign_summary.pending
         from wa_campaigns c ${campaignSummaryLateral('$1')}
         where c.client_id=$1 and ($2='' or c.name ilike '%'||$2||'%')
         order by c.created_at desc limit $3 offset $4`,[req.client.id,search,limit,offset]),
       pool.query("select count(*)::int total from wa_campaigns where client_id=$1 and ($2='' or name ilike '%'||$2||'%')",[req.client.id,search])
     ]);
-    res.json({success:true,campaigns:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
+    const campaigns=q.rows.map(row=>({...row,status:deriveCampaignStatus(row.status,row)}));
+    res.json({success:true,campaigns,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
   }catch(e){console.error(e);fail(res,500,'Could not load campaigns')}});
   cr.post('/api/client/campaigns',async(req,res)=>{try{
     const name=String(req.body?.name||'Campaign').trim().slice(0,120),instanceId=Number(req.body?.instanceId),message=String(req.body?.message||'').trim(),media=String(req.body?.mediaData||'').trim(),contactIds=Array.isArray(req.body?.contactIds)?[...new Set(req.body.contactIds.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[],scheduled=req.body?.scheduledAt?new Date(req.body.scheduledAt):new Date(),delaySeconds=Number(req.body?.delaySeconds??15),campaignLimit=req.body?.campaignLimit===null?null:Number(req.body?.campaignLimit??50),dailyLimit=Number(req.body?.dailyLimit??500),failureLimit=Number(req.body?.failureLimit??5);
