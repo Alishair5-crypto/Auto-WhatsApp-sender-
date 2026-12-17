@@ -26,11 +26,11 @@ test('campaign list and report share recipient aggregation and derive partial st
         (501,77,104,'read'),(501,77,105,'failed');
     `);
     const listResult = await db.query(
-      `select s.* from wa_campaigns c ${campaignSummaryLateral('$1')} where c.id=$2 and c.client_id=$1`,
+      `select campaign_summary.* from wa_campaigns c ${campaignSummaryLateral('$1')} where c.id=$2 and c.client_id=$1`,
       [77, 501]
     );
     const reportResult = await db.query(
-      `select s.* from wa_campaigns c ${campaignSummaryLateral('$2')} where c.id=$1 and c.client_id=$2`,
+      `select campaign_summary.* from wa_campaigns c ${campaignSummaryLateral('$2')} where c.id=$1 and c.client_id=$2`,
       [501, 77]
     );
     const expected = { total: 5, sent: 4, failed: 1, delivered: 4, read: 1, pending: 0 };
