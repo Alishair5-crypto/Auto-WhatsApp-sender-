@@ -12,7 +12,7 @@ const clients = [
 ];
 
 function createPool() {
-  const sessions = new Map(), attempts = new Map(), templates = [], campaigns = [], sentMessages = [], campaignMessages = [];
+  const sessions = new Map(), attempts = new Map(), templates = [], campaigns = [], sentMessages = [], campaignMessages = [], reportSummarySql = [];
   const instances = [
     { id: 11, client_id: 1, instance_name: 'tenant1_main' },
     { id: 22, client_id: 2, instance_name: 'tenant2_main' }
@@ -23,7 +23,7 @@ function createPool() {
   ];
   let nextTemplateId = 1, nextCampaignId = 100, nextContactId = 300;
   return {
-    sessions, attempts, templates, campaigns, sentMessages, campaignMessages, instances, contacts,
+    sessions, attempts, templates, campaigns, sentMessages, campaignMessages, reportSummarySql, instances, contacts,
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
@@ -114,6 +114,7 @@ function createPool() {
         return { rows: row ? [{ id: row.id, name: row.name }] : [], rowCount: row ? 1 : 0 };
       }
       if (q.startsWith('select (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)')) {
+        reportSummarySql.push(q);
         const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]);
         const count = status => rows.filter(x => x.status === status).length;
         return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
@@ -469,6 +470,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   assert.equal(response.status, 200);
   const report = await response.json();
   assert.deepEqual(report.summary, { total: 5, sent: 3, delivered: 2, read: 1, failed: 1, pending: 1 });
+  assert.match(h.pool.reportSummarySql[0], /count\\(m\\.id\\) filter\\(where m\\.status='delivered'\\)::int delivered/);
   assert.equal(report.messages.length, 5);
   assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
   assert.equal(report.messages.find(x => x.status === 'sent').failed_reason, '');
