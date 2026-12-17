@@ -199,7 +199,7 @@ async function setup(t, providerResponse = new Response(JSON.stringify({ base64:
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
     providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
-    return providerResponse;
+    return providerResponse.clone();
   };
   const { runClientCampaign } = await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
