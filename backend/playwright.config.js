@@ -13,10 +13,18 @@ export default defineConfig({
     video: 'on',
     trace: 'retain-on-failure'
   },
-  webServer: {
-    command: 'node test/fixtures/webhook-e2e-server.js',
-    url: 'http://127.0.0.1:4173/health',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30000
-  }
+  webServer: [
+    {
+      command: 'node test/fixtures/webhook-e2e-server.js',
+      url: 'http://127.0.0.1:4173/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30000
+    },
+    {
+      command: 'PORT=4174 node test/fixtures/admin-e2e-server.js',
+      url: 'http://127.0.0.1:4174/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60000
+    }
+  ]
 });
