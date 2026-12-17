@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const EVOLUTION_WEBHOOK_EVENTS = [
   'MESSAGES_UPSERT',
