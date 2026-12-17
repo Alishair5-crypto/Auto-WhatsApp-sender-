@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const client = await readFile(new URL('../src/client-dashboard.js', import.meta.url), 'utf8');
 const admin = await readFile(new URL('../src/admin-dashboard.js', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
+const webhook = await readFile(new URL('../src/evolution-webhook.js', import.meta.url), 'utf8');
 
 test('webhook CRUD routes are behind client auth and tenant ownership is enforced in every query', () => {
   assert.ok(client.includes("const cr=express.Router();cr.use('/api/client',clientAuth)"));
@@ -30,11 +31,12 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
   assert.ok(client.includes('create table if not exists wa_client_instance_webhooks'));
   assert.ok(client.includes("select client_id from wa_client_instances where instance_name=$1 and client_id=$2"));
   assert.ok(client.includes('async function ensureClientEvolutionWebhook(name,clientId)'));
-  assert.ok(client.includes('saveClientEvolutionWebhookState(name,clientId,true,events,null)'));
+  assert.ok(client.includes("app.locals.syncEvolutionWebhook(name)"));
+  assert.ok(client.includes("saveClientEvolutionWebhookState(name,clientId,true,['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE'],null)"));
   assert.ok(client.includes('webhook_configured boolean not null default false'));
   assert.ok(client.includes('webhook_events text[] not null default'));
   assert.ok(client.includes('last_delivery_at timestamptz'));
-  assert.ok(client.includes('saveClientEvolutionWebhookState(name,clientId,true,events,null)'));
+  assert.ok(client.includes("saveClientEvolutionWebhookState(name,clientId,true,['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE'],null)"));
   assert.ok(client.includes('lastDelivery:delivery.rows[0]?.last_delivery_at||null'));
   assert.ok(admin.includes('last_delivery_at=now(),updated_at=now()'));
   assert.ok(client.includes('safeProviderResponse'));
@@ -46,19 +48,23 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
   assert.ok(client.includes('responseBody=(await upstream.text()).slice(0,1000)'));
 });
 
-test('Evolution callbacks use nested Evolution request body and resolve client ownership before fanout', () => {
-  assert.ok(client.includes('webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}'));
-  assert.ok(client.includes('process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN'));
+test('Evolution callbacks use the shared self-healing registration service and resolve client ownership before fanout', () => {
+  assert.ok(webhook.includes('webhook: {'));
+  assert.ok(webhook.includes('url: callbackUrl'));
+  assert.ok(webhook.includes('webhook_by_events: false'));
+  assert.ok(webhook.includes("'/webhook/set/'"));
+  assert.ok(webhook.includes("'/webhook/find/'"));
+  assert.ok(webhook.includes("new URL('/api/evolution/webhook', origin)"));
+  for (const event of ['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE']) assert.ok(webhook.includes("'"+event+"'"));
+  assert.ok(admin.includes("publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN"));
   assert.ok(client.includes("app.get('/api/webhooks/evolution-status',clientAuth"));
   assert.ok(client.includes("app.post('/api/webhooks/retry-evolution',clientAuth"));
   assert.ok(client.includes("app.use('/api/webhooks'"));
   assert.ok(client.includes("req.url=req.originalUrl.replace(/^\\/api\\/webhooks(?=\\/|$)/,'/api/client/webhooks')"));
   assert.ok(client.includes("req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false"));
-  assert.ok(client.includes("new URL('/api/evolution/webhook',callbackOrigin)"));
-  assert.ok(admin.includes("new URL('/api/evolution/webhook',parsed.origin)"));
-  assert.ok(admin.includes("app.post('/api/evolution/webhook',evolutionWebhookHandler)"));
+  assert.ok(admin.includes("app.post('/api/evolution/webhook',evolutionWebhookAuth,evolutionWebhookHandler)"));
+  assert.ok(admin.includes("router.post('/api/admin/evolution/sync-webhook'"));
   assert.ok(!client.includes('auto-whatsapp-backend-production.up.railway.app'));
-  assert.ok(admin.includes('webhook:{enabled:true,url:hook,events,webhook_by_events:false,webhook_base64:false}'));
   assert.ok(admin.includes('where instance_name=$1'));
   assert.ok(admin.includes('where client_id=$1 and enabled=true and $2=any(events)'));
   assert.ok(admin.includes("MESSAGES_UPSERT:'messages.upsert'"));
