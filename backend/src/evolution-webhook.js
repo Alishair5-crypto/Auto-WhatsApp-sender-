@@ -258,3 +258,12 @@ export function createEvolutionWebhookAuthMiddleware({ pool, logger = console })
     }
   };
 }
+
+
+/** Skip the generic authenticated Evolution action route for the webhook path. */
+export function createEvolutionActionRouteAuth(licenseAuth) {
+  return function evolutionActionRouteAuth(req, res, next) {
+    if (req.params.action === 'webhook') return next('route');
+    return licenseAuth(req, res, next);
+  };
+}
