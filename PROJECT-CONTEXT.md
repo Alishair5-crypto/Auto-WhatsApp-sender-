@@ -665,3 +665,5 @@
 - Regression fixture reproduces the redacted Evolution v2.3.8 shape with both `keyId` and misleading internal `messageId`; tests assert keyId is used and unmatched rows produce a warning. CI/build/audit, PR review, merge, Railway deployment and a fresh live test remain pending.
 - Exact provider ID equality is established between campaign acceptance log and Evolution callback `keyId`. A direct SQL read of the historical production row was not available in this session; the accepted send path writes that same provider ID to `wa_campaign_messages.provider_id`.
 - No production data or configuration was changed, and no additional WhatsApp message was sent.
+
+- H4 review also found a separate report aggregation defect: SQL counted both delivered and read as `delivered`, then response code added `read` again. Corrected SQL to count only `delivered`; response adds `read` once. Added a regression assertion to the tenant campaign report integration test. This secondary issue could overstate Delivered for read receipts, but it did not cause this campaign's zero because the matched recipient row remained `sent`.
