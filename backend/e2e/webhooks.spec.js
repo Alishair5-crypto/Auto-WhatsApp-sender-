@@ -15,6 +15,11 @@ async function installApiMocks(page, tenant='khalid599') {
       lastDelivery: null
     }
   };
+  await page.route('**/api/webhooks/retry-evolution', async route => {
+    const body=route.request().postDataJSON?.()||{};
+    if(body.instance!==state.callback.instance)return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({success:false,error:'WhatsApp instance not found'})});
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,status:'Configured',events:state.callback.events,providerResponse:{status:200,message:'Webhook set successfully'}})});
+  });
   await page.route('**/api/client/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
