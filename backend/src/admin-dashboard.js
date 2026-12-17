@@ -43,7 +43,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const configured=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/webhooks/evolution',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
+  const webhookUrl=()=>{const configured=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/evolution/webhook',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
   async function deliverClientWebhookEvent(clientId,event,data){
     const hooks=await pool.query('select id,url,secret_encrypted from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
@@ -54,7 +54,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       console.log('[WEBHOOK] Evolution endpoint delivery id='+hook.id+' clientId='+clientId+' event='+event+' status='+status+' http='+String(responseStatus||'none'));
     }
   }
-  app.post('/api/webhooks/evolution',async(req,res)=>{try{
+  const evolutionWebhookHandler=async(req,res)=>{try{
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
@@ -92,7 +92,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
       }
     }
     res.json({success:true});
-  }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}});
+  }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}};
+  app.post('/api/webhooks/evolution',evolutionWebhookHandler);
+  app.post('/api/evolution/webhook',evolutionWebhookHandler);
   async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
