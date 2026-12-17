@@ -3,10 +3,18 @@ import { test, expect } from '@playwright/test';
 test('authenticated Admin pages capture console and page errors and expose read-only reports', async ({ page }, testInfo) => {
   const consoleEntries=[];
   const runtimeErrors=[];
+  const unauthorizedResponses=[];
+  const adminDashboardRequestsBeforeLogin=[];
   page.on('console',message=>{
     const entry={route:new URL(page.url()).pathname,type:message.type(),text:message.text()};
     consoleEntries.push(entry);
     if(message.type()==='error')runtimeErrors.push(entry);
+  });
+  page.on('response',response=>{
+    if(response.status()===401)unauthorizedResponses.push({status:response.status(),url:response.url()});
+  });
+  page.on('request',request=>{
+    if(request.url().includes('/api/admin/dashboard')&&!page.locator('#app').isVisible())adminDashboardRequestsBeforeLogin.push(request.url());
   });
   page.on('pageerror',error=>{
     runtimeErrors.push({route:new URL(page.url()).pathname,type:'pageerror',message:error.message,stack:error.stack||''});
@@ -14,6 +22,10 @@ test('authenticated Admin pages capture console and page errors and expose read-
 
   try {
     await page.goto('http://127.0.0.1:4174/');
+    await expect(page.locator('#login')).toBeVisible();
+    await expect(page.locator('#adminKey')).toBeVisible();
+    expect(adminDashboardRequestsBeforeLogin,JSON.stringify(adminDashboardRequestsBeforeLogin,null,2)).toEqual([]);
+    expect(unauthorizedResponses,JSON.stringify(unauthorizedResponses,null,2)).toEqual([]);
     await page.locator('#adminKey').fill('qa-only-admin-key');
     await page.locator('#unlock').click();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
@@ -54,7 +66,7 @@ test('authenticated Admin pages capture console and page errors and expose read-
     await page.locator('h1').click();
     await expect(page.locator('#status')).toContainText('Saved key:');
   } finally {
-    await testInfo.attach('admin-console-capture.json',{body:JSON.stringify({consoleEntries,runtimeErrors},null,2),contentType:'application/json'});
+    await testInfo.attach('admin-console-capture.json',{body:JSON.stringify({consoleEntries,runtimeErrors,unauthorizedResponses,adminDashboardRequestsBeforeLogin},null,2),contentType:'application/json'});
   }
 
   expect(runtimeErrors,JSON.stringify(runtimeErrors,null,2)).toEqual([]);

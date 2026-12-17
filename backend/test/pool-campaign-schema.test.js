@@ -16,8 +16,8 @@ test('pool campaign migration is repeat-safe and enforces tenant-safe item owner
     await client.query('create table wa_contacts(id bigint primary key,client_id bigint not null references wa_clients(id))');
     await client.query('insert into wa_clients(id) values(1),(2)');
     await client.query('insert into wa_contacts(id,client_id) values(101,1),(202,2)');
-    const seededContact=await client.query('select id,client_id from wa_contacts where id=202');
-    assert.deepEqual(seededContact.rows,[{id:'202',client_id:'2'}]);
+    const seededContacts=await client.query('select id,client_id from wa_contacts where id in (101,202) order by id');
+    assert.deepEqual(seededContacts.rows,[{id:'101',client_id:'1'},{id:'202',client_id:'2'}]);
     const migration=await readFile(new URL('../migrations/20261217_pool_campaign_phase1.sql',import.meta.url),'utf8');
     await client.query(migration);
     await client.query(migration);

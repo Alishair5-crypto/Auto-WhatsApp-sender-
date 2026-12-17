@@ -892,3 +892,10 @@
 
 ### Production owner lookup result — 2026-12-17
 - Read-only authenticated browser check against current production GET /api/admin/instances did not find an exact instance name "shahzad". A second check expecting source=admin-database also failed. Therefore no owner table is claimed for that identifier; it is not present under that exact name in the existing API response, or the identifier differs. New branch API adds explicit owner/source fields for provider-listed rows.
+
+### PR #50 CI #642 follow-up — 2026-12-17
+- Owner approved a targeted admin-dashboard authentication startup fix: browser startup checks a non-secret adminSessionHint marker first. With no marker, it shows the login form and makes no /api/admin/dashboard request. After successful /api/admin/login, it stores only the marker; the actual admin session remains the server-issued HttpOnly cookie. Logout or any 401 removes the marker. The marker is not an authentication credential and never replaces server-side session validation.
+- Playwright now captures every HTTP 401 response with its exact request URL and attaches that evidence alongside console/page errors. The logged-out startup assertion requires the login form, zero dashboard API requests before login and zero 401 responses; the existing strict no-console-errors assertion remains unchanged.
+- Pool migration fixture ownership verified: positive contact 101 belongs to client 1 and is inserted into client 1's pool; contact 202 belongs to client 2 and remains the intentional cross-tenant negative insert against client 1, expected to fail with PostgreSQL 23503. No negative isolation assertion was weakened or changed.
+- Functional campaign sender, webhooks, contact import, opt-in, instance-limit behavior and Phase 3 were not modified.
+- Current targeted diff is pending CI verification. PR #50 remains unmerged and production remains unchanged until full CI is green.
