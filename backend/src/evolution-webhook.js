@@ -159,31 +159,101 @@ export function createEvolutionWebhookSync({
   return { readCurrentToken, syncEvolutionWebhook, syncAllEvolutionWebhooks };
 }
 
-export function createEvolutionWebhookAuthMiddleware({ pool }) {
+function tokenFromRequest(req) {
+  try {
+    const requestUrl = req.originalUrl || req.url;
+    if (!requestUrl) return String(req.query?.token || '');
+    return new URL(String(requestUrl), 'http://localhost').searchParams.get('token') || '';
+  } catch {
+    return String(req.query?.token || '');
+  }
+}
+
+function tokenMatch(supplied, expected) {
+  return Boolean(supplied && expected &&
+    Buffer.byteLength(supplied) === Buffer.byteLength(expected) &&
+    timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)));
+}
+
+// Installed before all application middleware. If anything other than the
+// webhook token middleware returns 401, this records the same safe fingerprints.
+export function createEvolutionWebhook401AuditMiddleware({ pool, logger = console }) {
+  return function evolutionWebhook401Audit(req, res, next) {
+    const path = String(req.path || req.url || '').split('?')[0];
+    if (req.method !== 'POST' || !['/api/evolution/webhook', '/api/webhooks/evolution'].includes(path)) {
+      return next();
+    }
+    const supplied = tokenFromRequest(req);
+    res.on('finish', async () => {
+      if (res.statusCode !== 401 || req.evolutionWebhookAuthRejected) return;
+      let expected = '';
+      try {
+        const result = await pool.query(
+          "select config_value from app_settings where config_key='evolution_webhook_token'"
+        );
+        expected = String(result.rows[0]?.config_value?.token || '');
+      } catch {
+        // Preserve the response trace even if the diagnostic DB read fails.
+      }
+      const body = req.body || {};
+      logger.error(JSON.stringify({
+        event: 'evolution_webhook_401',
+        rejectionStage: 'before_webhook_token_auth',
+        method: req.method,
+        path,
+        instanceRaw: body.instance ?? body.instanceName ?? body.sender ?? null,
+        suppliedTokenLast4: last4(supplied),
+        expectedTokenLast4: last4(expected),
+        tokenSource: 'url.query.token',
+        sha256Match: tokenMatch(supplied, expected),
+        eventName: String(body.event || 'unknown'),
+        providerId: String(body.data?.key?.id || body.data?.[0]?.key?.id || body.data?.data?.key?.id || 'unknown')
+      }));
+    });
+    next();
+  };
+}
+
+export function createEvolutionWebhookAuthMiddleware({ pool, logger = console }) {
   return async function evolutionWebhookAuth(req, res, next) {
-    const supplied = String(req.query?.token || '');
+    const supplied = tokenFromRequest(req);
     const event = String(req.body?.event || 'unknown');
     const data = req.body?.data || {};
-    const keyId = String(data.key?.id || data.data?.key?.id || data.id || data.messageId || 'unknown');
+    const keyId = String(data.key?.id || data[0]?.key?.id || data.data?.key?.id || data.id || data.messageId || 'unknown');
+    let expected = '';
     try {
       const tokenResult = await pool.query(
         "select config_value from app_settings where config_key='evolution_webhook_token'"
       );
-      const expected = String(tokenResult.rows[0]?.config_value?.token || '');
-      const match = Boolean(supplied && expected &&
-        Buffer.byteLength(supplied) === Buffer.byteLength(expected) &&
-        timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)));
+      expected = String(tokenResult.rows[0]?.config_value?.token || '');
+      const match = tokenMatch(supplied, expected);
       if (!match) {
-        const instance = String(req.body?.instance || req.body?.instanceName || 'unknown');
-        console.warn('[EVOLUTION WEBHOOK AUTH] rejected instance=' + instance +
-          ' event=' + event + ' keyId=' + keyId +
-          ' suppliedTokenLast4=' + last4(supplied) +
-          ' expectedTokenLast4=' + last4(expected) + ' match=false');
+        req.evolutionWebhookAuthRejected = true;
+        const instanceRaw = req.body?.instance ?? req.body?.instanceName ?? req.body?.sender ?? null;
+        logger.error(JSON.stringify({
+          event: 'evolution_webhook_401',
+          rejectionStage: 'webhook_token_auth',
+          instanceRaw,
+          suppliedTokenLast4: last4(supplied),
+          expectedTokenLast4: last4(expected),
+          tokenSource: 'url.query.token',
+          sha256Match: false,
+          eventName: event,
+          providerId: keyId
+        }));
         return res.sendStatus(401);
       }
       return next();
     } catch (error) {
-      console.error('[EVOLUTION WEBHOOK AUTH] token lookup failed; callback rejected');
+      logger.error(JSON.stringify({
+        event: 'evolution_webhook_auth_error',
+        rejectionStage: 'webhook_token_lookup',
+        instanceRaw: req.body?.instance ?? req.body?.instanceName ?? req.body?.sender ?? null,
+        suppliedTokenLast4: last4(supplied),
+        expectedTokenLast4: last4(expected),
+        tokenSource: 'url.query.token',
+        sha256Match: tokenMatch(supplied, expected)
+      }));
       return res.sendStatus(503);
     }
   };
