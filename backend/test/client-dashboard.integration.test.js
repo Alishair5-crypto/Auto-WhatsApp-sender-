@@ -194,12 +194,12 @@ function createPool() {
   };
 }
 
-async function setup(t) {
+async function setup(t, providerResponse = new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 201, headers: { 'content-type': 'application/json' } })) {
   const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis), providerCalls = [];
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
     providerCalls.push({ url: String(url), method: options.method || 'GET', body: options.body || null });
-    return new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return providerResponse;
   };
   const { runClientCampaign } = await registerClientDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key' });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
@@ -303,7 +303,7 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(sent.values[3], '923001111111');
 });
 
-test('image campaign sends a valid image/jpeg Evolution payload and stores only the provider message ID on success', async t => {
+test('image campaign requires HTTP 2xx and provider key.id before recording SENT', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
   const mediaData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
@@ -325,6 +325,46 @@ test('image campaign sends a valid image/jpeg Evolution payload and stores only 
   assert.equal(stored.query.includes('provider_id,failed_reason'), true);
   assert.equal(stored.values[4], 'provider-message-1');
   assert.equal(stored.values.length, 5, 'successful response body must not be persisted');
+  assert.match(stored.query, /'sent'/);
+});
+
+for (const status of [400, 500]) {
+  test('image campaign records Evolution HTTP ' + status + ' as FAILED, never SENT', async t => {
+    const providerResponse = new Response(JSON.stringify({ message: status === 400 ? 'Invalid media URL' : 'Evolution internal error' }), { status, headers: { 'content-type': 'application/json' } });
+    const h = await setup(t, providerResponse);
+    const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+    const created = await h.request('/api/client/campaigns', {
+      method: 'POST', token: a.data.token,
+      body: JSON.stringify({ instanceId: 11, message: 'Image test caption', mediaData: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', contactIds: [101] })
+    });
+    assert.equal(created.status, 201);
+    const campaign = await created.json();
+    await h.runClientCampaign(campaign.campaign.id);
+    assert.equal(h.providerCalls.length, 1);
+    assert.equal(h.pool.sentMessages.length, 1);
+    const stored = h.pool.sentMessages[0];
+    assert.match(stored.query, /'failed'/);
+    assert.doesNotMatch(stored.query, /'sent'/);
+    assert.equal(stored.values[4], status === 400 ? 'Evolution HTTP 400: Invalid media URL' : 'Evolution HTTP 500: Evolution internal error');
+    assert.equal(stored.values.length, 5);
+  });
+}
+
+test('image campaign treats HTTP 201 without key.id as FAILED and never increments successful-send count', async t => {
+  const providerResponse = new Response(JSON.stringify({ message: { status: 'PENDING' } }), { status: 201, headers: { 'content-type': 'application/json' } });
+  const h = await setup(t, providerResponse);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const created = await h.request('/api/client/campaigns', {
+    method: 'POST', token: a.data.token,
+    body: JSON.stringify({ instanceId: 11, message: 'Image test caption', mediaData: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', contactIds: [101] })
+  });
+  assert.equal(created.status, 201);
+  const campaign = await created.json();
+  await h.runClientCampaign(campaign.campaign.id);
+  assert.equal(h.pool.sentMessages.length, 1);
+  const stored = h.pool.sentMessages[0];
+  assert.match(stored.query, /'failed'/);
+  assert.equal(stored.values[4], 'Evolution returned HTTP success without a provider message ID');
 });
 
 test('campaign delay is enforced and campaign limit 50 pauses before the 51st send', async t => {
