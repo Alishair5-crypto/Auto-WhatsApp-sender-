@@ -373,10 +373,13 @@ test('same phone is allowed across clients but duplicate within one client retur
 test('manual contact creation rejects truncated Pakistani numbers and normalizes valid 03 numbers', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
-  const invalid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Bad number', phone: '92323953310' }) });
-  assert.equal(invalid.status, 400);
-  assert.equal((await invalid.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
-  assert.equal(h.pool.contacts.some(x => x.client_id === 1 && x.phone === '92323953310'), false);
+  const invalidTenDigits = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Bad ten-digit number', phone: '0303627765' }) });
+  assert.equal(invalidTenDigits.status, 400);
+  assert.equal((await invalidTenDigits.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
+  const invalidTruncated = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Truncated number', phone: '92323953310' }) });
+  assert.equal(invalidTruncated.status, 400);
+  assert.equal((await invalidTruncated.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
+  assert.equal(h.pool.contacts.some(x => x.client_id === 1 && ['0303627765','92323953310'].includes(x.phone)), false);
   const valid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Valid Pakistan number', phone: '03036277656' }) });
   assert.equal(valid.status, 201);
   assert.equal(h.pool.contacts.find(x => x.name === 'Valid Pakistan number').phone, '923036277656');
