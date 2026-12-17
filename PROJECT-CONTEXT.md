@@ -633,3 +633,12 @@
 - Production acceptance is NOT DONE: no live image+caption was sent after this deployment; no authenticated DB query of the original recipient row was available; no WhatsApp receipt was captured. The prior production log showed SERVER_ACK and webhook 401, not DELIVERY_ACK. The separate webhook 401 remains a delivery-report issue and must not be conflated with sendMedia acceptance.
 - Next owner action: after this deployment, run exactly one authorized image+caption test to the owner's number and inspect the new `[EVOLUTION SEND]` and `[CAMPAIGN DELIVERY]` logs for HTTP status/provider ID, then confirm WhatsApp image and caption received. Confirm DB provider_id matches. Delivered=1 still requires the independent webhook callback to return HTTP 200 and persist DELIVERY_ACK.
 - Release status: CI PASS, merged, Railway deployment SUCCESS, healthcheck SUCCESS. Live image receipt/provider_id DB verification remains pending. Project progress remains 99%.
+
+
+## Evolution webhook route interception fix — in progress, 2026-12-17
+- Owner accepted the production root cause: the generic Evolution action route in backend/src/server.js applied license authentication to /api/evolution/webhook before the dedicated shared-token route registered by backend/src/admin-dashboard.js.
+- New branch: fix/webhook-route-auth-interception, based on current main.
+- Fix: generic action route now uses createEvolutionActionRouteAuth(auth); for action webhook it calls Express next('route'), allowing the later dedicated webhook route to execute its database-backed webhook-token middleware. All actual Evolution actions continue through license auth.
+- Regression test exercises actual Express route ordering: valid webhook token without license headers reaches the webhook handler with HTTP 200; send-text without license headers remains HTTP 401; invalid webhook token remains HTTP 401.
+- Current status: implementation branch updated; CI, PR, merge, Railway deployment and production callback proof pending. No production restart or configuration changes performed.
+- Image-delivery investigation remains open and is deliberately not a gate for this independent webhook auth fix.
