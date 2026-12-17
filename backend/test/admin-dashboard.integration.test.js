@@ -6,7 +6,7 @@ import { registerAdminDashboard } from '../src/admin-dashboard.js';
 import { createEvolutionWebhook401AuditMiddleware } from '../src/evolution-webhook.js';
 
 function createPool() {
-  const tenantInstances = new Set(['tenant-owned','cl_khalid599_ece96e']);
+  const tenantInstances = new Set(['tenant-owned','cl_khalid599_ece96e','cl1_khalid599_ece96e']);
   const providerCalls = [], statusUpdates = [], statusUpdateSql = [];
   const webhookToken = 'test-evolution-webhook-token';
   return {
@@ -17,7 +17,7 @@ function createPool() {
       if (q.startsWith("select config_value from app_settings where config_key='evolution_webhook_token'")) return { rows: [{ config_value: { token: webhookToken } }], rowCount: 1 };
       if (q.startsWith("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token'")) return { rows: [], rowCount: 1 };
       if (q === 'select client_id from wa_client_instances where instance_name=$1') {
-        const rows = values[0] === 'cl_khalid599_ece96e' ? [{ client_id: 1 }] : [];
+        const rows = ['cl_khalid599_ece96e','cl1_khalid599_ece96e'].includes(values[0]) ? [{ client_id: 1 }] : [];
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('insert into wa_evolution_webhook_deliveries')) return { rows: [], rowCount: 1 };
