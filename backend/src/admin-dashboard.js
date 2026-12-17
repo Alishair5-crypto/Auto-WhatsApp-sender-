@@ -101,8 +101,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
-    const base=String(cfg.url||process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
-    const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
+    const base=String(process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||cfg.url||'').replace(/\/$/,'');
+    const key=String(process.env.EVOLUTION_API_KEY||(cfg.encryptedKey?decryptSecret(cfg.encryptedKey):''));
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
     let response,raw;
