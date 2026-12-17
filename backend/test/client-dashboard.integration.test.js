@@ -133,7 +133,12 @@ function createPool() {
         const matched = campaigns.filter(x => x.client_id === clientId && (!search || x.name.toLowerCase().includes(search.toLowerCase()))).sort((a,b) => b.id-a.id);
         const rows = matched.slice(offset, offset + limit).map(x => {
           const messages = campaignMessages.filter(m => m.campaign_id === x.id && m.client_id === clientId);
-          return { ...x, total: messages.length, sent: messages.filter(m=>['sent','delivered','read'].includes(m.status)).length, failed: messages.filter(m=>m.status==='failed').length, delivered: messages.filter(m=>['delivered','read'].includes(m.status)).length, read: messages.filter(m=>m.status==='read').length };
+          const total = x.contact_ids?.length || contacts.filter(contact => contact.client_id === clientId && contact.opted_in).length;
+          const distinct = statuses => new Set(messages.filter(m => statuses.includes(m.status)).map(m => m.contact_id)).size;
+          const sent = distinct(['sent','delivered','read']), delivered = distinct(['delivered','read']);
+          const failed = distinct(['failed']), read = distinct(['read']);
+          const attempted = distinct(['sent','delivered','read','failed']);
+          return { ...x, total, sent, failed, delivered, read, pending: Math.max(total-attempted,0) };
         });
         return { rows, rowCount: rows.length };
       }
@@ -457,6 +462,33 @@ test('manual contact creation rejects truncated Pakistani numbers and normalizes
   const valid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Valid Pakistan number', phone: '03036277656' }) });
   assert.equal(valid.status, 201);
   assert.equal(h.pool.contacts.find(x => x.name === 'Valid Pakistan number').phone, '923036277656');
+});
+
+test('campaign history and report return identical audience counters and partial status', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  for (let id = 102; id <= 105; id++) h.pool.contacts.push({ id, client_id: 1, name: 'Recipient '+id, phone: '9230011111'+String(id).padStart(2,'0'), opted_in: true });
+  h.pool.campaigns.push({ id: 702, client_id: 1, name: 'Five recipient acceptance', instance_name: 'tenant1_main', contact_ids: [101,102,103,104,105], status: 'queued' });
+  h.pool.campaignMessages.push(
+    { campaign_id: 702, client_id: 1, contact_id: 101, status: 'delivered' },
+    { campaign_id: 702, client_id: 1, contact_id: 102, status: 'delivered' },
+    { campaign_id: 702, client_id: 1, contact_id: 103, status: 'delivered' },
+    { campaign_id: 702, client_id: 1, contact_id: 104, status: 'read' },
+    { campaign_id: 702, client_id: 1, contact_id: 105, status: 'failed', details: { error: 'Provider rejected recipient' } }
+  );
+  const history = await (await h.request('/api/client/campaigns', { token: a.data.token })).json();
+  const row = history.campaigns.find(x => x.id === 702);
+  assert.deepEqual(
+    { total: row.total, sent: row.sent, delivered: row.delivered, failed: row.failed, pending: row.pending, status: row.status },
+    { total: 5, sent: 4, delivered: 4, failed: 1, pending: 0, status: 'partial' }
+  );
+  const reportResponse = await h.request('/api/client/campaigns/702/report', { token: a.data.token });
+  assert.equal(reportResponse.status, 200);
+  const report = await reportResponse.json();
+  assert.deepEqual(
+    { total: report.summary.total, sent: report.summary.sent, delivered: report.summary.delivered, failed: report.summary.failed, pending: report.summary.pending, status: report.campaign.status },
+    { total: 5, sent: 4, delivered: 4, failed: 1, pending: 0, status: 'partial' }
+  );
 });
 
 test('campaign report modal API returns delivery summary and tenant-scoped per-contact failure reasons', async t => {
