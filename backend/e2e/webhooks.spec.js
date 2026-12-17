@@ -33,7 +33,7 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/login' && method === 'POST') return json({success:true,token:'playwright-session',client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/me') return json({success:true,client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/dashboard-stats') return json({success:true,totalContacts:4,totalCampaigns:5,recentCampaigns:[]});
-    if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances});
+    if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances,instanceLimit:2,instanceCount:state.instances.length});
     if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
     if(path.startsWith('/api/client/instances/')&&path.endsWith('/connect'))return json({success:true,data:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X1sAAAAASUVORK5CYII='}});
     if(path.startsWith('/api/client/instances/')&&path.endsWith('/status'))return json({success:true,data:{state:'connecting'}});
