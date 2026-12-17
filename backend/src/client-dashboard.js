@@ -3,6 +3,7 @@ import {randomBytes,createHash,createHmac,scryptSync,timingSafeEqual} from 'node
 import {parseContactWorkbook,validateContactUpload,prepareContactImportBatch,normalizeBulkContactUpdate,summarizeContactImportWrite} from './contact-import.js';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload } from './media.js';
+import { poolWindowState, validatePoolTargets } from './pool-campaign-policy.js';
 
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
 const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
@@ -128,6 +129,41 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     );
   `);
 
+  // Additive pool campaign foundation. Kept separate from legacy campaign tables and sender.
+  await pool.query(`
+    create table if not exists wa_client_campaign_limits (
+      client_id bigint primary key references wa_clients(id) on delete cascade,
+      total_cap integer not null default 500 check(total_cap between 1 and 1000000),
+      updated_at timestamptz not null default now()
+    );
+    insert into wa_client_campaign_limits(client_id,total_cap)
+      select id,500 from wa_clients on conflict(client_id) do nothing;
+    create table if not exists wa_campaign_pools (
+      id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
+      name text not null, total_target integer not null check(total_target between 1 and 1000000),
+      daily_target integer not null check(daily_target between 1 and 1000000),
+      status text not null default 'queued' check(status in ('queued','running','paused','completed','failed')),
+      cursor_position bigint not null default 0 check(cursor_position>=0), next_run_at timestamptz not null,
+      timezone text not null default 'Asia/Karachi', window_start time not null default time '09:00',
+      window_end time not null default time '18:00', created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(), check(daily_target<=total_target), unique(id,client_id)
+    );
+    create index if not exists wa_campaign_pools_client_created_idx on wa_campaign_pools(client_id,created_at desc);
+    create index if not exists wa_campaign_pools_client_status_next_idx on wa_campaign_pools(client_id,status,next_run_at);
+    create table if not exists wa_campaign_pool_items (
+      id bigserial primary key, pool_id bigint not null, client_id bigint not null references wa_clients(id) on delete cascade,
+      contact_id bigint references wa_contacts(id) on delete set null, sequence_no bigint not null check(sequence_no>0),
+      phone text not null, normalized_phone text not null,
+      status text not null default 'pending' check(status in ('pending','processing','sent','delivered','failed_retryable','failed_final','skipped')),
+      attempt_count smallint not null default 0 check(attempt_count between 0 and 3), next_attempt_at timestamptz,
+      last_error text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+      unique(pool_id,sequence_no), unique(pool_id,normalized_phone), unique(pool_id,id,client_id),
+      foreign key(pool_id,client_id) references wa_campaign_pools(id,client_id) on delete cascade
+    );
+    create index if not exists wa_campaign_pool_items_pending_idx on wa_campaign_pool_items(pool_id,status,sequence_no);
+    create index if not exists wa_campaign_pool_items_client_phone_idx on wa_campaign_pool_items(client_id,normalized_phone);
+  `);
+
   // Use a dedicated connection when available; query-only test doubles use the pool directly.
   const migrationClient = typeof pool.connect === 'function' ? await pool.connect() : pool;
   const releaseMigrationClient = migrationClient !== pool;
@@ -212,14 +248,47 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
+  // New pool-campaign API. It does not call or modify the legacy campaign sender.
+  cr.get('/api/client/pool-campaign-settings',async(req,res)=>{try{
+    const cap=await pool.query('select total_cap from wa_client_campaign_limits where client_id=$1',[req.client.id]);
+    const allocated=await pool.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
+    const totalCap=Number(cap.rows[0]?.total_cap||500),used=Number(allocated.rows[0]?.total||0);
+    res.json({success:true,totalCap,allocated:used,available:Math.max(0,totalCap-used),timezone:'Asia/Karachi',windowStart:'09:00',windowEnd:'18:00'});
+  }catch(e){console.error('Pool campaign settings failed',e);fail(res,500,'Could not load pool campaign settings')}});
+  cr.post('/api/client/pool-campaigns',async(req,res)=>{
+    const db=typeof pool.connect==='function'?await pool.connect():pool;let transaction=false;
+    try{
+      const name=String(req.body?.name||'Pool campaign').trim().slice(0,120);
+      const totalTarget=Number(req.body?.totalTarget),dailyTarget=Number(req.body?.dailyTarget);
+      if(!Number.isSafeInteger(totalTarget)||!Number.isSafeInteger(dailyTarget))return fail(res,400,'Total and daily targets must be whole numbers');
+      await db.query('begin');transaction=true;
+      await db.query('insert into wa_client_campaign_limits(client_id,total_cap) values($1,500) on conflict(client_id) do nothing',[req.client.id]);
+      const cap=await db.query('select total_cap from wa_client_campaign_limits where client_id=$1 for update',[req.client.id]);
+      const used=await db.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
+      const error=validatePoolTargets({totalTarget,dailyTarget,cap:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)});
+      if(error){await db.query('rollback');transaction=false;return fail(res,409,error)}
+      const window=poolWindowState(new Date());
+      const created=await db.query(`insert into wa_campaign_pools(client_id,name,total_target,daily_target,status,next_run_at)
+        values($1,$2,$3,$4,'queued',$5) returning id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at`,
+        [req.client.id,name,totalTarget,dailyTarget,window.nextRunAt]);
+      await db.query('commit');transaction=false;
+      res.status(201).json({success:true,campaign:created.rows[0],cap:{total:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)+totalTarget,remaining:Number(cap.rows[0].total_cap)-Number(used.rows[0].total)-totalTarget},queuedUntil:window.nextRunAt,windowOpen:window.inside});
+    }catch(e){if(transaction)await db.query('rollback').catch(()=>{});console.error('Pool campaign create failed',e);fail(res,500,'Could not create pool campaign')}finally{if(db!==pool)db.release()}
+  });
+  cr.get('/api/client/pool-campaigns',async(req,res)=>{try{
+    const q=await pool.query('select id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at from wa_campaign_pools where client_id=$1 order by created_at desc limit 100',[req.client.id]);
+    res.json({success:true,campaigns:q.rows});
+  }catch(e){console.error('Pool campaign list failed',e);fail(res,500,'Could not load pool campaigns')}});
+
   const adminRouter=express.Router();adminRouter.use('/api/admin',admin);
   adminRouter.get('/api/admin/clients',async(_req,res)=>{try{
     const q=await pool.query(`select c.id,c.client_code,c.username,c.enabled,c.created_at,
-      c.instance_limit,
+      c.instance_limit,coalesce(l.total_cap,500)::int campaign_total_cap,
+      (select coalesce(sum(p.total_target),0)::int from wa_campaign_pools p where p.client_id=c.id) campaign_allocated,
       (select count(*)::int from wa_client_instances i where i.client_id=c.id) instances,
       (select count(*)::int from wa_contacts x where x.client_id=c.id) contacts,
       (select count(*)::int from wa_campaigns x where x.client_id=c.id) campaigns
-      from wa_clients c order by c.created_at desc`);
+      from wa_clients c left join wa_client_campaign_limits l on l.client_id=c.id order by c.created_at desc`);
     res.json({success:true,clients:q.rows});
   }catch(e){console.error(e);fail(res,500,'Could not list clients')}});
   adminRouter.post('/api/admin/clients',async(req,res)=>{try{
@@ -236,6 +305,15 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     if(!q.rowCount)return fail(res,404,'Client not found');
     res.json({success:true,client:q.rows[0]});
   }catch(e){console.error(e);fail(res,500,'Could not update instance limit')}});
+  adminRouter.patch('/api/admin/clients/:id/campaign-cap',async(req,res)=>{try{
+    const totalCap=req.body?.totalCap;
+    if(!Number.isInteger(totalCap)||totalCap<1||totalCap>1000000)return fail(res,400,'Campaign cap must be a whole number from 1 to 1,000,000');
+    const exists=await pool.query('select id from wa_clients where id=$1',[req.params.id]);if(!exists.rowCount)return fail(res,404,'Client not found');
+    const q=await pool.query(`insert into wa_client_campaign_limits(client_id,total_cap,updated_at) values($1,$2,now())
+      on conflict(client_id) do update set total_cap=excluded.total_cap,updated_at=now() returning client_id,total_cap,updated_at`,[req.params.id,totalCap]);
+    const used=await pool.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.params.id]);
+    res.json({success:true,limit:q.rows[0],allocated:Number(used.rows[0].total),overAllocated:Number(used.rows[0].total)>totalCap});
+  }catch(e){console.error('Admin campaign cap update failed',e);fail(res,500,'Could not update campaign cap')}});
   adminRouter.patch('/api/admin/clients/:id',async(req,res)=>{try{
     const enabled=req.body?.enabled;if(typeof enabled!=='boolean')return fail(res,400,'enabled boolean required');
     const q=await pool.query('update wa_clients set enabled=$1 where id=$2 returning id,username,client_code,enabled',[enabled,req.params.id]);
@@ -250,11 +328,11 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     await pool.query('delete from wa_client_instances where id=$1 and client_id=$2',[req.params.instanceId,req.params.id]);
     res.json({success:true});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not delete instance')}});
-  const adminClientsScript = `(()=>{const root=document.documentElement,key='admin-dashboard-theme',store=window['local'+'Storage'];let mode='light';try{mode=store.getItem(key)==='dark'?'dark':'light'}catch{}root.dataset.theme=mode;const toggle=document.getElementById('themeToggle');if(toggle){const paint=()=>{toggle.textContent=root.dataset.theme==='dark'?'🌙 Dark / ☀️ Light':'☀️ Light / 🌙 Dark';toggle.setAttribute('aria-pressed',String(root.dataset.theme==='dark'))};paint();toggle.addEventListener('click',()=>{mode=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=mode;try{store.setItem(key,mode)}catch{}paint()})}})();const $=id=>document.getElementById(id);let activeButton=null;function validateClientAdminAdd(e){const b=e.target.closest('button');if(!b||b.id!=='add')return;const root=b.closest('.card');let first=null;root.querySelectorAll('input[required]').forEach(el=>{let err=el.parentElement.querySelector('.field-error');if(!el.checkValidity()){if(!err){err=document.createElement('small');err.className='field-error';el.insertAdjacentElement('afterend',err)}err.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(err){err.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateClientAdminAdd(e)},true);document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.id!=='add'||b.disabled)return;activeButton=b;b.disabled=true;b.classList.add('is-loading')},false);async function api(url,opts={}){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(url,{credentials:'include',...opts,signal:controller.signal,headers:{'Content-Type':'application/json',...opts.headers}});const j=await r.json().catch(()=>({error:'Server Error, try again'}));if(!r.ok)throw Error(r.status===401?'Wrong Admin Key':(j.error||'Request failed'));return j}catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('Server Error, try again');throw e}finally{clearTimeout(timeout);if(activeButton){activeButton.disabled=false;activeButton.classList.remove('is-loading');activeButton=null}}}async function load(){const j=await api('/api/admin/clients');$('rows').innerHTML='<div class="table-tools"><input id="clientSearch" type="search" placeholder="Search clients" aria-label="Search clients"><select id="clientStatus" aria-label="Filter clients by status"><option value="">All statuses</option><option value="Enabled">Enabled</option><option value="Disabled">Disabled</option></select><span id="clientCount"></span><button type="button" id="clientPrev">Previous</button><button type="button" id="clientNext">Next</button></div><div class="scroll"><table><tr><th>Client</th><th>Code</th><th>Status</th><th>Instances</th><th>Instance limit</th><th>Contacts</th><th>Campaigns</th><th>Action</th></tr>'+j.clients.map(c=>'<tr><td>'+c.username+'</td><td>'+c.client_code+'</td><td>'+(c.enabled?'Enabled':'Disabled')+'</td><td>'+c.instances+'</td><td><input type="number" min="1" max="100" step="1" value="'+c.instance_limit+'" data-instance-limit="'+c.id+'" aria-label="Instance limit for '+c.username+'" style="width:76px;min-height:34px"><button type="button" data-save-instance-limit="'+c.id+'">Save</button></td><td>'+c.contacts+'</td><td>'+c.campaigns+'</td><td><button data-id="'+c.id+'" data-enabled="'+(!c.enabled)+'">'+(c.enabled?'Disable':'Enable')+'</button></td></tr>').join('')+'</table></div>';
+  const adminClientsScript = `(()=>{const root=document.documentElement,key='admin-dashboard-theme',store=window['local'+'Storage'];let mode='light';try{mode=store.getItem(key)==='dark'?'dark':'light'}catch{}root.dataset.theme=mode;const toggle=document.getElementById('themeToggle');if(toggle){const paint=()=>{toggle.textContent=root.dataset.theme==='dark'?'🌙 Dark / ☀️ Light':'☀️ Light / 🌙 Dark';toggle.setAttribute('aria-pressed',String(root.dataset.theme==='dark'))};paint();toggle.addEventListener('click',()=>{mode=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=mode;try{store.setItem(key,mode)}catch{}paint()})}})();const $=id=>document.getElementById(id);let activeButton=null;function validateClientAdminAdd(e){const b=e.target.closest('button');if(!b||b.id!=='add')return;const root=b.closest('.card');let first=null;root.querySelectorAll('input[required]').forEach(el=>{let err=el.parentElement.querySelector('.field-error');if(!el.checkValidity()){if(!err){err=document.createElement('small');err.className='field-error';el.insertAdjacentElement('afterend',err)}err.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(err){err.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateClientAdminAdd(e)},true);document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.id!=='add'||b.disabled)return;activeButton=b;b.disabled=true;b.classList.add('is-loading')},false);async function api(url,opts={}){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(url,{credentials:'include',...opts,signal:controller.signal,headers:{'Content-Type':'application/json',...opts.headers}});const j=await r.json().catch(()=>({error:'Server Error, try again'}));if(!r.ok)throw Error(r.status===401?'Wrong Admin Key':(j.error||'Request failed'));return j}catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('Server Error, try again');throw e}finally{clearTimeout(timeout);if(activeButton){activeButton.disabled=false;activeButton.classList.remove('is-loading');activeButton=null}}}async function load(){const j=await api('/api/admin/clients');$('rows').innerHTML='<div class="table-tools"><input id="clientSearch" type="search" placeholder="Search clients" aria-label="Search clients"><select id="clientStatus" aria-label="Filter clients by status"><option value="">All statuses</option><option value="Enabled">Enabled</option><option value="Disabled">Disabled</option></select><span id="clientCount"></span><button type="button" id="clientPrev">Previous</button><button type="button" id="clientNext">Next</button></div><div class="scroll"><table><tr><th>Client</th><th>Code</th><th>Status</th><th>Instances</th><th>Instance limit</th><th>Pool cap (total)</th><th>Pool allocated</th><th>Contacts</th><th>Campaigns</th><th>Action</th></tr>'+j.clients.map(c=>'<tr><td>'+c.username+'</td><td>'+c.client_code+'</td><td>'+(c.enabled?'Enabled':'Disabled')+'</td><td>'+c.instances+'</td><td><input type="number" min="1" max="100" step="1" value="'+c.instance_limit+'" data-instance-limit="'+c.id+'" aria-label="Instance limit for '+c.username+'" style="width:76px;min-height:34px"><button type="button" data-save-instance-limit="'+c.id+'">Save</button></td><td><input type="number" min="1" max="1000000" step="1" value="'+c.campaign_total_cap+'" data-campaign-cap="'+c.id+'" aria-label="Total pool campaign cap for '+c.username+'" style="width:92px;min-height:34px"><button type="button" data-save-campaign-cap="'+c.id+'">Save</button></td><td>'+c.campaign_allocated+'</td><td>'+c.contacts+'</td><td>'+c.campaigns+'</td><td><button data-id="'+c.id+'" data-enabled="'+(!c.enabled)+'">'+(c.enabled?'Disable':'Enable')+'</button></td></tr>').join('')+'</table></div>';
 const clientRows=[...$('rows').querySelectorAll('tr')].filter(r=>r.querySelector('td'));let clientPage=0;
 const drawClients=()=>{const term=$('clientSearch').value.toLowerCase(),status=$('clientStatus').value,matched=clientRows.filter(r=>r.textContent.toLowerCase().includes(term)&&(!status||r.cells[2]?.textContent.trim()===status)),pages=Math.max(1,Math.ceil(matched.length/10));clientPage=Math.min(clientPage,pages-1);const visible=new Set(matched.slice(clientPage*10,(clientPage+1)*10));clientRows.forEach(r=>r.hidden=!visible.has(r));$('clientCount').textContent='Page '+(clientPage+1)+' of '+pages+' · '+matched.length+' clients';$('clientPrev').disabled=clientPage===0;$('clientNext').disabled=clientPage>=pages-1};
 $('clientSearch').oninput=()=>{clientPage=0;drawClients()};$('clientStatus').onchange=()=>{clientPage=0;drawClients()};$('clientPrev').onclick=()=>{clientPage=Math.max(0,clientPage-1);drawClients()};$('clientNext').onclick=()=>{clientPage++;drawClients()};drawClients();
-document.querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{try{await api('/api/admin/clients/'+b.dataset.id,{method:'PATCH',body:JSON.stringify({enabled:b.dataset.enabled==='true'})});load()}catch(e){$('msg').textContent=e.message}});document.querySelectorAll('[data-save-instance-limit]').forEach(b=>b.onclick=async()=>{const id=b.dataset.saveInstanceLimit,input=document.querySelector('[data-instance-limit="'+id+'"]'),value=Number(input?.value);b.disabled=true;try{await api('/api/admin/clients/'+id+'/instance-limit',{method:'PATCH',body:JSON.stringify({instanceLimit:value})});$('msg').textContent='Instance limit updated.';await load()}catch(e){$('msg').textContent=e.message;b.disabled=false}})}$('unlock').addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const b=$('unlock'),field=$('key'),adminKey=String(field.value||'').trim();if(!adminKey){$('msg').textContent='Enter Admin Key';field.focus();return}const oldErr=field.parentElement.querySelector('.field-error');if(oldErr)oldErr.remove();field.classList.remove('is-invalid');b.disabled=true;b.classList.add('is-loading');$('msg').textContent='Checking…';try{await api('/api/admin/login',{method:'POST',credentials:'include',body:JSON.stringify({adminKey})});$('key').value='';$('create').hidden=false;$('list').hidden=false;$('msg').textContent='Admin authenticated';await load()}catch(e){const message=e.message==='Wrong Admin Key'?'Wrong Admin Key':'Server Error, try again';$('msg').textContent=message;let err=field.parentElement.querySelector('.field-error');if(!err){err=document.createElement('small');err.className='field-error';field.insertAdjacentElement('afterend',err)}err.textContent=message;field.classList.add('is-invalid');field.focus()}finally{b.disabled=false;b.classList.remove('is-loading')}});$('add').onclick=async()=>{try{const j=await api('/api/admin/clients',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('code').value})});$('created').textContent='Created: '+j.client.username+' / '+j.client.client_code+' — give these credentials and the password to the client securely.';$('password').value='';load()}catch(e){$('created').textContent=e.message;const id=/password/i.test(e.message)?'password':/client code/i.test(e.message)?'code':'username',field=$(id);let err=field.parentElement.querySelector('.field-error');if(!err){err=document.createElement('small');err.className='field-error';field.insertAdjacentElement('afterend',err)}err.textContent=e.message;field.classList.add('is-invalid');field.focus()}};api('/api/admin/clients').then(()=>{$('create').hidden=false;$('list').hidden=false;$('msg').textContent='Admin session active';return load()}).catch(()=>{});`;
+document.querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{try{await api('/api/admin/clients/'+b.dataset.id,{method:'PATCH',body:JSON.stringify({enabled:b.dataset.enabled==='true'})});load()}catch(e){$('msg').textContent=e.message}});document.querySelectorAll('[data-save-campaign-cap]').forEach(b=>b.onclick=async()=>{const id=b.dataset.saveCampaignCap,input=document.querySelector('[data-campaign-cap="'+id+'"]'),value=Number(input?.value);b.disabled=true;try{const result=await api('/api/admin/clients/'+id+'/campaign-cap',{method:'PATCH',body:JSON.stringify({totalCap:value})});$('msg').textContent='Campaign cap updated. Allocated: '+result.allocated+(result.overAllocated?' (existing allocation exceeds new cap)':'');await load()}catch(e){$('msg').textContent=e.message;b.disabled=false}});document.querySelectorAll('[data-save-instance-limit]').forEach(b=>b.onclick=async()=>{const id=b.dataset.saveInstanceLimit,input=document.querySelector('[data-instance-limit="'+id+'"]'),value=Number(input?.value);b.disabled=true;try{await api('/api/admin/clients/'+id+'/instance-limit',{method:'PATCH',body:JSON.stringify({instanceLimit:value})});$('msg').textContent='Instance limit updated.';await load()}catch(e){$('msg').textContent=e.message;b.disabled=false}})}$('unlock').addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const b=$('unlock'),field=$('key'),adminKey=String(field.value||'').trim();if(!adminKey){$('msg').textContent='Enter Admin Key';field.focus();return}const oldErr=field.parentElement.querySelector('.field-error');if(oldErr)oldErr.remove();field.classList.remove('is-invalid');b.disabled=true;b.classList.add('is-loading');$('msg').textContent='Checking…';try{await api('/api/admin/login',{method:'POST',credentials:'include',body:JSON.stringify({adminKey})});$('key').value='';$('create').hidden=false;$('list').hidden=false;$('msg').textContent='Admin authenticated';await load()}catch(e){const message=e.message==='Wrong Admin Key'?'Wrong Admin Key':'Server Error, try again';$('msg').textContent=message;let err=field.parentElement.querySelector('.field-error');if(!err){err=document.createElement('small');err.className='field-error';field.insertAdjacentElement('afterend',err)}err.textContent=message;field.classList.add('is-invalid');field.focus()}finally{b.disabled=false;b.classList.remove('is-loading')}});$('add').onclick=async()=>{try{const j=await api('/api/admin/clients',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('code').value})});$('created').textContent='Created: '+j.client.username+' / '+j.client.client_code+' — give these credentials and the password to the client securely.';$('password').value='';load()}catch(e){$('created').textContent=e.message;const id=/password/i.test(e.message)?'password':/client code/i.test(e.message)?'code':'username',field=$(id);let err=field.parentElement.querySelector('.field-error');if(!err){err=document.createElement('small');err.className='field-error';field.insertAdjacentElement('afterend',err)}err.textContent=e.message;field.classList.add('is-invalid');field.focus()}};api('/api/admin/clients').then(()=>{$('create').hidden=false;$('list').hidden=false;$('msg').textContent='Admin session active';return load()}).catch(()=>{});`;
   const adminClientsPage=(_req,res)=>res.set('Cache-Control','no-store').set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'").type('html').send(`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client Administration</title><style>
 body{background:#fff!important;color:#0F172A!important}.client-admin-nav{position:fixed;inset:0 auto 0 0;width:224px;padding:24px 14px;background:#fff;border-right:1px solid #E2E8F0;display:flex;flex-direction:column;gap:8px;z-index:10}
 .client-admin-nav strong{font-size:14px;letter-spacing:.1em;padding:4px 10px 22px;color:#0F172A}
