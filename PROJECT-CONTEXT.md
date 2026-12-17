@@ -754,3 +754,17 @@
 - Updated the 10k PostgreSQL fixture and acceptance counts: 9,533 imported, 400 duplicates, 67 invalid (34 empty phone + 33 malformed phone), 10,000 processed. Expected tenant contact total is 9,933 (400 seeded + 9,533 inserted).
 - Latest code head at this correction: b99675df61f0c41538262eb9604714765e87742e. Backend QA run #596 (50028919893) is in progress; npm install and build passed, Chromium setup still running. Run #596 is the required current full-suite/audit gate.
 - Final UI import summary labels are Imported / Skipped / Invalid. PR #45 remains open and unmerged; no Railway deploy or production contacts import has occurred.
+
+
+
+## Bug 4 — Universal smart contact importer release, 2026-12-17
+- Bug 1, Bug 2 and Bug 3 remain CLOSED per owner instruction.
+- Universal importer merged in PR #45: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/45
+- Merge commit: 40dd5dfa97d5edde2eb6a594f012f13340659a50.
+- Backend QA run #597: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/50029103450 — build PASS, Playwright webhook E2E PASS, Node tests 105 passed / 0 failed, npm audit high-severity gate PASS with 0 vulnerabilities.
+- Regression matrix includes owner XLSX headerless 10-row phone-only Sheet1, XLSX details, reversed Phone/Name, headerless CSV, CSV Mobile/Full Name, legacy XLS, mixed Pakistan phone formats and numeric Excel cells, unknown columns/blank rows/invalid/in-file duplicate counts, legacy Name/Phone compatibility, headerless multi-column detection, and MIME validation.
+- Parser supports CSV/XLS/XLSX, recognized header aliases, data-vs-header detection, headerless column inference, optional email, group/opt-in defaults, phone normalization, duplicate/invalid accounting and mapping preview for owner confirmation. Import summary labels are Imported / Skipped / Invalid.
+- Railway production backend deployment: d5cd46b1-1b12-400c-96a1-d93e66ac2ed0, SUCCESS on main commit above. Environment health: backend 1/1 running, Postgres 1/1, Redis 1/1, Evolution API 1/1; zero recent failures, zero active warnings/criticals.
+- Railway verifier `universal-contact-import-live-ui` (f0424a8f-b03c-4fed-8a41-eff58247be8f) verified: GET /client returns HTTP 200 and contains Contacts. This verifies the deployed client dashboard entry point, not an authenticated end-to-end import session.
+- Owner production acceptance is still NOT DONE: owner must import the phone-only 10-row XLSX first and verify imported=10, skipped=0, invalid=0, contacts total 5→15; then import a headered details file and confirm mapping/columns/valid records. No production contact import was executed by this release.
+- Bug 4 implementation and deployment are complete; Bug 4 remains open pending the two owner-run production import checks. Do not claim the final 5→15 acceptance passed.
