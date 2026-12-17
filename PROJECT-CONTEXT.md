@@ -883,3 +883,9 @@
 - Current commit's GitHub combined status shows only the Vercel rate-limit failure; no current-head Backend QA workflow run is present. npm test, Playwright E2E and npm audit for the corrected head remain NOT VERIFIED.
 - Production authenticated browser verifiers: primary Admin routes, Client Administration and Settings each VERIFIED separately. These are navigation/auth smoke checks only; they do not replace the Playwright console capture or establish the exact missing textContent element.
 - No current production contact duplicate report, no production shahzad owner attribution, no exact textContent root cause, no merge and no deploy. Phase 3 remains NOT STARTED.
+
+### PR #50 sandbox result correction — 2026-12-17 22:28 PKT
+- Latest isolated sandbox-check completed for code commit 1855491a31738d157e110fcd3625decbf35b310d: 8/9 checks passed. Backend production image built from the exact workspace tree; backend GET /health returned HTTP 200 (410 ms); backend/Postgres/Redis health probes passed; DATABASE_URL, Evolution Redis URI and Evolution Postgres URI references authenticated successfully.
+- The only failed check was Evolution API GET / returning HTTP 502. Sandbox logs identify Evolution Prisma migration error P3005 because the isolated sandbox database already had a non-empty schema and Evolution's own migration baseline failed. This is isolated Evolution sandbox setup, not the Auto WhatsApp Backend build or health route.
+- Production remains on deployment 5858ff7d-ed86-4e62-8465-80fb75dff594, source commit f8d1bc352db42d708cb877b3b643a4747ff1f852. No PR #50 code is deployed.
+- Current-head Backend QA, Playwright console capture and npm audit remain pending; the GitHub combined status for test commit 6a434a04bbfd70748706d210195d7c435bd42719 shows only the unrelated Vercel rate-limit failure and no Backend QA run.
