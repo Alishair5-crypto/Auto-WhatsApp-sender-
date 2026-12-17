@@ -9,6 +9,29 @@ const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
 const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)};
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
+
+export function deriveCampaignStatus(storedStatus, summary) {
+  const total=Number(summary?.total||0), failed=Number(summary?.failed||0), pending=Number(summary?.pending||0);
+  if(total>0&&pending===0){if(failed===total)return 'failed';if(failed>0)return 'partial';return 'completed'}
+  if(storedStatus==='sending'&&pending>0)return 'sending';
+  return storedStatus;
+}
+function campaignSummaryLateral(clientParam) {
+  return `left join lateral (
+    select
+      (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
+        else (select count(*)::int from wa_contacts t where t.client_id=${clientParam} and t.opted_in=true) end)::int total,
+      count(distinct m.contact_id) filter(where m.status in ('sent','delivered','read'))::int sent,
+      count(distinct m.contact_id) filter(where m.status='failed')::int failed,
+      count(distinct m.contact_id) filter(where m.status in ('delivered','read'))::int delivered,
+      count(distinct m.contact_id) filter(where m.status='read')::int read,
+      greatest((case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
+        else (select count(*)::int from wa_contacts t where t.client_id=${clientParam} and t.opted_in=true) end)
+        - count(distinct m.contact_id) filter(where m.status in ('sent','delivered','read','failed')),0)::int pending
+    from wa_campaign_messages m where m.campaign_id=c.id and m.client_id=${clientParam}
+  ) campaign_summary on true`;
+}
+
 export function readableEvolutionError(error){
   const keys=['message','error','reason','description','details','response'];
   const extract=(value,depth=0)=>{
@@ -574,13 +597,16 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.get('/api/client/campaigns',async(req,res)=>{try{
     const page=Math.max(1,Number.parseInt(req.query.page||'1',10)||1),limit=20,offset=(page-1)*limit,search=String(req.query.search||'').trim().slice(0,100);
     const [q,count]=await Promise.all([
-      pool.query(`select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
-        count(m.id)::int total,count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
-        count(m.id) filter(where m.status='failed')::int failed,
-        count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
-        count(m.id) filter(where m.status='read')::int read
-        from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$1
-        where c.client_id=$1 and ($2='' or c.name ilike '%'||$2||'%') group by c.id order by c.created_at desc limit $3 offset $4`,[req.client.id,search,limit,offset]),
+      pool.query(`select c.id,c.name,c.instance_name,c.message,
+        case when campaign_summary.total>0 and campaign_summary.pending=0 then
+          case when campaign_summary.failed=campaign_summary.total then 'failed'
+               when campaign_summary.failed>0 then 'partial' else 'completed' end
+          when c.status='sending' and campaign_summary.pending>0 then 'sending' else c.status end status,
+        c.status_reason,c.campaign_limit,c.daily_limit,c.scheduled_at,c.created_at,
+        campaign_summary.total,campaign_summary.sent,campaign_summary.failed,campaign_summary.delivered,campaign_summary.read,campaign_summary.pending
+        from wa_campaigns c ${campaignSummaryLateral('$1')}
+        where c.client_id=$1 and ($2='' or c.name ilike '%'||$2||'%')
+        order by c.created_at desc limit $3 offset $4`,[req.client.id,search,limit,offset]),
       pool.query("select count(*)::int total from wa_campaigns where client_id=$1 and ($2='' or name ilike '%'||$2||'%')",[req.client.id,search])
     ]);
     res.json({success:true,campaigns:q.rows,total:count.rows[0].total,page,limit,pages:Math.max(1,Math.ceil(count.rows[0].total/limit))});
@@ -614,20 +640,19 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.status(201).json({success:true,retryCampaign:retry.rows[0],retriedRecipients:contactIds.length});
   }catch(e){console.error('Campaign retry failed',e);fail(res,500,'Could not retry failed campaign recipients')}});
   cr.get('/api/client/campaigns/:id/report',async(req,res)=>{try{
-    const own=await pool.query('select id,name from wa_campaigns where id=$1 and client_id=$2',[req.params.id,req.client.id]);
+    const own=await pool.query(`select c.id,c.name,
+      case when campaign_summary.total>0 and campaign_summary.pending=0 then
+        case when campaign_summary.failed=campaign_summary.total then 'failed'
+             when campaign_summary.failed>0 then 'partial' else 'completed' end
+        when c.status='sending' and campaign_summary.pending>0 then 'sending' else c.status end status
+      from wa_campaigns c ${campaignSummaryLateral('$2')}
+      where c.id=$1 and c.client_id=$2`,[req.params.id,req.client.id]);
     if(!own.rowCount)return fail(res,404,'Campaign not found');
     const [summary,messages]=await Promise.all([
-      pool.query(`select
-        (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
-          else (select count(*)::int from wa_contacts t where t.client_id=$2 and t.opted_in=true) end)::int total,
-        count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
-        count(m.id) filter(where m.status='delivered')::int delivered,
-        count(m.id) filter(where m.status='read')::int read,
-        count(m.id) filter(where m.status='failed')::int failed,
-        greatest((case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
-          else (select count(*)::int from wa_contacts t where t.client_id=$2 and t.opted_in=true) end)-count(m.id),0)::int pending
-        from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2
-        where c.id=$1 and c.client_id=$2 group by c.contact_ids`,[req.params.id,req.client.id]),
+      pool.query(`select campaign_summary.total,campaign_summary.sent,campaign_summary.delivered,
+        campaign_summary.read,campaign_summary.failed,campaign_summary.pending
+        from wa_campaigns c ${campaignSummaryLateral('$2')}
+        where c.id=$1 and c.client_id=$2`,[req.params.id,req.client.id]),
       pool.query(`select ct.phone,ct.name contact_name,coalesce(m.status,'pending') status,
         case when m.status='failed' then coalesce(nullif(m.failed_reason,''),nullif(m.details->'error'->>'message',''),nullif(m.details->'error'->>'error',''),nullif(m.details->>'error',''),nullif(m.details->>'message',''),'') else '' end failed_reason,coalesce(m.created_at,c.created_at) created_at
         from wa_campaigns c join wa_contacts ct on ct.client_id=$2
@@ -637,6 +662,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         order by coalesce(m.created_at,c.created_at) desc limit 500`,[req.params.id,req.client.id])
     ]);
     const counts=summary.rows[0];
+    own.rows[0].status=deriveCampaignStatus(own.rows[0].status,counts);
     const safeMessages=messages.rows.map(row=>({...row,failed_reason:row.status==='failed'?readableEvolutionError(row.failed_reason):''}));
     res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:safeMessages});
   }catch(e){console.error('Campaign report failed',e);fail(res,500,'Could not load report')}});
