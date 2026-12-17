@@ -3,8 +3,7 @@ import { test, expect } from '@playwright/test';
 async function installApiMocks(page, tenant='khalid599') {
   const state = {
     tenant,
-    webhooks: [],
-    foreignWebhooks: [{id:'foreign-1',url:'https://other.example.test/hook',events:['messages.upsert'],enabled:true}],
+    webhooks: [{id:'foreign-1',tenant:'other',url:'https://other.example.test/hook',events:['messages.upsert'],enabled:true}],
     instances: [{id:'instance-1',instance_name:'cl_khalid599_ece96e',status:'Connected'}],
     clients: [],adminAuthenticated:false,
     nextId: 1,
