@@ -36,7 +36,7 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/templates') return json({success:true,templates:[]});
     if (path === '/api/client/webhooks' && method === 'GET') return json({success:true,webhooks:state.webhooks.filter(x=>x.tenant===state.tenant),events:['messages.upsert','messages.update','connection.update','presence.update']});
     if (path === '/api/client/webhooks' && method === 'POST') {
-      const webhook={id:String(state.nextId++),url:body.url,events:body.events,enabled:body.enabled!==false,last_status:null,last_delivery:null};
+      const webhook={id:String(state.nextId++),url:body.url,events:body.events,enabled:body.active!==undefined?body.active!==false:body.enabled!==false,last_status:null,last_delivery:null};
       webhook.tenant=state.tenant;state.webhooks.push(webhook);
       return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,webhook})});
     }
