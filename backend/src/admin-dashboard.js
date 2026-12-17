@@ -61,6 +61,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
     console.log('[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event);
     const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
+    const tenantClientId=callbackOwner.rows[0]?.client_id;
+    if(tenantClientId&&callbackInstance)await pool.query(`insert into wa_client_instance_webhooks(client_id,instance_name,webhook_configured,webhook_events,last_delivery_at,last_error,updated_at)
+      values($1,$2,true,$3,now(),null,now()) on conflict(client_id,instance_name) do update set last_delivery_at=now(),updated_at=now()`,[tenantClientId,callbackInstance,['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE']]);
     if(callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'].some(name=>event.includes(name))){
       await pool.query('insert into wa_evolution_webhook_deliveries(instance_name,client_id,event) values($1,$2,$3)',[callbackInstance,callbackOwner.rows[0]?.client_id??null,event]);
       const clientId=callbackOwner.rows[0]?.client_id;
