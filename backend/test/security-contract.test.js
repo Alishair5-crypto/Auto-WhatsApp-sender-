@@ -298,3 +298,7 @@ test('admin create UX reports progress, isolates list loading, retries and alway
   assert.match(admin, /instanceQrModal/);
   assert.match(admin, /qrClose/);
 });
+
+test('contact importer duplicate upsert only adds consent and keeps tenant conflict scope',()=>{
+  assert.match(client,/on conflict\(client_id,phone\) where client_id is not null do update set opted_in=\(wa_contacts\.opted_in or excluded\.opted_in\) returning \(xmax=0\) as was_inserted/i);
+});
