@@ -667,3 +667,14 @@
 - No production data or configuration was changed, and no additional WhatsApp message was sent.
 
 - H4 review also found a separate report aggregation defect: SQL counted both delivered and read as `delivered`, then response code added `read` again. Corrected SQL to count only `delivered`; response adds `read` once. Added a regression assertion to the tenant campaign report integration test. This secondary issue could overstate Delivered for read receipts, but it did not cause this campaign's zero because the matched recipient row remained `sent`.
+
+
+## Evolution DELIVERY_ACK provider-key correlation fix — PR #41 merged and deployed, 2026-12-17
+- PR #41 merged by squash as `4446c67befb704da4fae4c3f39eac0954ea40845`.
+- Latest-head GitHub Actions Backend QA run #569 (`50010382743`) SUCCESS: `npm install --ignore-scripts` PASS, `npm run build` PASS, Chromium install PASS, Playwright webhook E2E PASS, Node tests PASS, and `npm audit --audit-level=high` PASS with 0 vulnerabilities.
+- Railway production backend deployment `dc34bdc2-42b0-4832-ab20-05de2a90f7be` SUCCESS for merge commit above. Environment is Online, 1/1 replicas running, 0 crashed, no warnings/criticals. Runtime logs confirm migration check, API listening on 3000, and healthcheck succeeded.
+- Target startup sync at 08:30:08.692 UTC: instance `cl1_khalid599_ece96e`, Evolution registration HTTP 201, URL token last-four and DB token last-four both `49e4`, `sha256Match=true`; summary `instances=2 matched=1`. Unrelated stale admin instance `shahzad` continues to return provider 404.
+- Post-deployment inspection found no webhook POST 401 rows and no `evolution_webhook_401` rejection logs. No real post-deployment callback has occurred yet, so HTTP 200 on a fresh callback, `matchedRows=1`, `newStatus=delivered`, and campaign Delivered=1 are still pending owner-initiated one-text acceptance.
+- PR #41 also corrected the report's secondary delivered/read double-count: report SQL now counts only delivered rows before adding read rows once. Campaign list counts remain delivered+read.
+- No post-deployment WhatsApp message has been sent by this session. Next owner action: initiate exactly one text from campaign 17/client khalid599 to the owner's receiver number; inspect the new callback for HTTP 200, provider keyId match, matchedRows=1, oldStatus=sent, newStatus=delivered, and report Delivered=1. Do not start Bug 2 media tests until Bug 1 acceptance is proven.
+- Release status: CI PASS, merged, Railway deployment SUCCESS, target startup sync PASS; live acceptance pending. Verdict remains NOT FIXED IN PRODUCTION until Delivered=1 is seen.
