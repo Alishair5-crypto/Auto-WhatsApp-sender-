@@ -579,3 +579,13 @@
 - No merge, Railway deployment, production DB write, webhook registration, Evolution setting change, instance action or live WhatsApp message has been performed.
 - Production acceptance still requires an authorized real campaign receipt test after a separately authorized deployment; mocked webhook tests do not prove production callback delivery.
 - Task progress: code changes committed; PR open; CI running; production proof pending.
+
+## Campaign Report PR #35 — merged and deployed (2026-12-17)
+- PR #35 merged successfully by squash. Merge commit: `6eac91f08483612184eb3cb5ff395addbb8e7f78`.
+- Latest-head GitHub Actions Backend QA run #531 (`49990265241`) on PR head `1ef54bd1c9b4c90eaf1b6a413266c7f7475f29eb`: SUCCESS. Build, Playwright webhook E2E, Node test suite, audit capture and `npm audit --audit-level=high` all passed.
+- Railway production backend deployment `043f8b49-c5bb-4445-b345-25e1978306c0` deployed merge commit above and reached SUCCESS. Environment status: Online, 1/1 replicas running, 0 crashed, no warnings/criticals. Runtime logs confirm `Evolution Check: Online`, `Migration checked: both indexes OK`, `API listening on 3000`, and Railway healthcheck succeeded.
+- Image MIME regression coverage confirms JPEG data URL and JPG URL inputs produce `mimetype: image/jpeg`; campaign sendMedia payload includes the caption and stores only provider message ID on successful send. This is automated regression evidence, not a live WhatsApp image-delivery test.
+- Live production acceptance remains NOT DONE: no authenticated tenant session was available to initiate the requested text and JPG sends to the owner's own WhatsApp number, and no inbound receipt/report screenshot or database Delivered=1 evidence was captured. Do not mark the bugs production-fixed until both real messages are received and the corresponding report rows show Delivered=1 with empty Failed reason.
+- Next required owner-assisted verification: send one text and one JPG with caption from the khalid599 tenant campaign UI to the owner's own number; capture WhatsApp receipt and Campaign Report rows for both. No other production tenant or instance was used.
+- Developer credit remains present in the dashboard footer and Help support links as previously verified.
+- Release status: merged and deployed; live WhatsApp verification pending. Project progress estimate: 99% pending owner live delivery proof.
