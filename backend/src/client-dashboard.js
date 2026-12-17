@@ -1,6 +1,6 @@
 import express from 'express';
 import {randomBytes,createHash,createHmac,scryptSync,timingSafeEqual} from 'node:crypto';
-import XLSX from 'xlsx';
+import {parseContactWorkbook,validateContactUpload,prepareContactImportBatch} from './contact-import.js';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload } from './media.js';
 
@@ -50,51 +50,6 @@ export function readableEvolutionError(error){
     const reason=extract(candidate);if(reason)return reason.slice(0,200);
   }
   return 'Message could not be sent';
-}
-
-export function parseContactWorkbook(buffer,{groupDefault='',optedInDefault=false}={}) {
-  const wb=XLSX.read(buffer,{type:'buffer'}),sheet=wb.Sheets[wb.SheetNames[0]];
-  if(!sheet)throw new Error('Please select CSV or Excel file only');
-  const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});
-  const nonEmpty=matrix.map((row,index)=>({row,index})).filter(x=>x.row.some(cell=>String(cell??'').trim()!==''));
-  if(nonEmpty.length>10000)throw new Error('File has more than 10,000 contacts, please split into 2 files');
-  if(!nonEmpty.length)throw new Error('No contacts found in file');
-  const normalizeHeader=value=>String(value??'').toLowerCase().replace(/[^a-z]/g,'');
-  const first=nonEmpty[0].row.map(normalizeHeader);
-  const phoneAliases=['phone','mobile','mobilenumber','phonenumber','whatsapp','number'];
-  const hasHeader=first.some(value=>phoneAliases.includes(value));
-  const group=String(groupDefault??'').trim().slice(0,100);
-  const defaultOptIn=optedInDefault===true||String(optedInDefault).toLowerCase()==='true'||String(optedInDefault)==='1';
-  const contacts=[];
-  for(const entry of nonEmpty.slice(hasHeader?1:0)){
-    let row={};
-    if(hasHeader){
-      for(let column=0;column<first.length;column++){
-        const key=first[column],value=entry.row[column]??'';
-        if(['name','phone','mobile','mobilenumber','phonenumber','whatsapp','number','email','group','groupname','notes','optedin'].includes(key)){
-          const target=['mobile','mobilenumber','phonenumber','whatsapp','number'].includes(key)?'phone':key==='groupname'?'group':key==='optedin'?'opted_in':key;
-          if(target==='phone'&&!row.phone)row.phone=value;
-          else if(target!=='phone')row[target]=value;
-        }
-      }
-    }else{
-      if(entry.row.length!==1)throw new Error('Headerless files must contain one phone-number column');
-      row.phone=entry.row[0];
-    }
-    const phone=String(row.phone??'').trim();
-    contacts.push({
-      _row:entry.index+1,
-      name:String(row.name??'').trim()||phone,
-      phone,
-      email:String(row.email??'').trim(),
-      group:String(row.group??'').trim()||group,
-      notes:String(row.notes??''),
-      opted_in:row.opted_in===undefined||row.opted_in===''?defaultOptIn:
-        (row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1')
-    });
-  }
-  if(!contacts.length)throw new Error('No contacts found in file');
-  return {contacts,total:contacts.length};
 }
 
 export async function registerClientDashboard(app,{pool,admin,decryptSecret,encryptSecret,startContactImportWorker=true}) {
@@ -552,15 +507,16 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.post('/api/client/contacts/parse',async(req,res)=>{try{
     const raw=String(req.body?.fileBase64||'').replace(/^data:[^,]+,/,'');
     const fileName=String(req.body?.fileName||'').toLowerCase();
-    if(!/\.(csv|xls|xlsx)$/.test(fileName))return fail(res,400,'Please select CSV or Excel file only');
-    if(!raw)return fail(res,400,'Please select CSV or Excel file only');
-    if(raw.length>14000000)return fail(res,400,'File is too big, please make file smaller than 10 MB');
+    const fileMime=String(req.body?.fileMime||'').toLowerCase();
+    const upload=validateContactUpload(fileName,fileMime);
+    if(!upload.valid)return fail(res,400,upload.error);
+    if(!raw)return fail(res,400,'Please select a file first');
+    if(raw.length>14000000)return fail(res,413,'File is too big, please make file smaller than 10 MB');
     const parsed=parseContactWorkbook(Buffer.from(raw,'base64'),{
-      groupDefault:req.body?.groupDefault,
-      optedInDefault:req.body?.optedInDefault
+      fileName,fileMime,groupDefault:req.body?.groupDefault,optedInDefault:req.body?.optedInDefault
     });
     res.json({success:true,...parsed});
-  }catch(e){fail(res,400,e.message||'Please select CSV or Excel file only')}});
+  }catch(e){fail(res,400,e.message||'Could not read contact file')}});
 
   async function runContactImportWorker(){
     const client=await pool.connect();
@@ -586,14 +542,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       if(!batch.length){
         await pool.query("update wa_contact_import_jobs set status='completed',payload='[]'::jsonb,claimed_at=null,updated_at=now() where id=$1",[job.id]);return;
       }
-      const valid=[],bad=[];
-      for(const row of batch){
-        let phone=String(row.phone??'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
-        if(/^03\d{9}$/.test(phone))phone='92'+phone.slice(1);
-        if(!/^923\d{9}$/.test(phone)){bad.push({row:row._row||offset+bad.length+1,name:String(row.name||''),phone:String(row.phone||''),reason:'Invalid or empty phone'});continue}
-        const email=String(row.email||'').trim().slice(0,254);
-        valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email,group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
-      }
+      const prepared=prepareContactImportBatch(batch,offset);
+      const valid=prepared.valid,bad=prepared.invalid;
       let inserted=0;
       if(valid.length){
         const vals=[job.client_id,valid.map(x=>x.name),valid.map(x=>x.phone),valid.map(x=>x.email),valid.map(x=>x.group),valid.map(x=>x.notes),valid.map(x=>x.opted)];
@@ -604,7 +554,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
           on conflict(client_id,phone) where client_id is not null do nothing returning id`,vals);
         inserted=q.rowCount;
       }
-      const duplicates=valid.length-inserted,failed=bad.length;
+      const duplicates=prepared.inFileDuplicates+valid.length-inserted,failed=bad.length;
       await pool.query(`update wa_contact_import_jobs set imported=imported+$2,duplicates=duplicates+$3,failed=failed+$4,
         failed_rows=failed_rows || $5::jsonb,claimed_at=null,updated_at=now(),
         status=case when imported+duplicates+failed+$2+$3+$4 >= total then 'completed' else 'processing' end
@@ -810,13 +760,13 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     }
     if(tab==='contacts'){
       let contactPage=1,contactSearch='',contactPages=1,contactTotal=0,previewRows=[],searchTimer;
-      $('content').innerHTML='<section><h3>Add contacts manually</h3><input id="cName" placeholder="Name" maxlength="160"><input id="cPhone" type="tel" placeholder="Phone: 03XXXXXXXXX or 923XXXXXXXXX" required><input id="cGroup" placeholder="Group (optional)"><label><input id="cOpt" type="checkbox" style="width:auto"> Contact has opted in</label><button class="primary" id="add">Add contact</button></section><section><h3>Import CSV / Excel</h3><input id="file" type="file" accept=".csv,.xls,.xlsx" required><label for="importGroup">Default group (optional)</label><input id="importGroup" maxlength="100" placeholder="Group for imported contacts"><label><input id="importOptIn" type="checkbox" style="width:auto"> Mark imported contacts as opted in (only with consent)</label><div id="fileMeta" class="muted">Please select CSV or Excel file.</div><button id="preview" disabled>Preview file</button><button class="primary" id="import" disabled>Import contacts</button><div id="previewBox" role="status">Please select file first</div></section><section><div class="row" style="justify-content:space-between"><h3>Contacts <span id="totalContacts"></span></h3><button id="exportContacts">Export CSV</button></div><input id="search" placeholder="Search by Name / Phone / Email"><div id="contactTable"></div><div class="row"><button id="prevContacts" disabled>Previous</button><span id="contactPageInfo"></span><button id="nextContacts" disabled>Next</button></div></section>';
+      $('content').innerHTML='<section><h3>Add contacts manually</h3><input id="cName" placeholder="Name" maxlength="160"><input id="cPhone" type="tel" placeholder="Phone: 03XXXXXXXXX or 923XXXXXXXXX" required><input id="cGroup" placeholder="Group (optional)"><label><input id="cOpt" type="checkbox" style="width:auto"> Contact has opted in</label><button class="primary" id="add">Add contact</button></section><section><h3>Import CSV / Excel</h3><input id="file" type="file" accept=".csv,text/csv,application/csv,.xls,application/vnd.ms-excel,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required><label for="importGroup">Default group (optional)</label><input id="importGroup" maxlength="100" placeholder="Group for imported contacts"><label><input id="importOptIn" type="checkbox" style="width:auto"> Mark imported contacts as opted in (only with consent)</label><div id="fileMeta" class="muted">Please select CSV or Excel file.</div><button id="preview" disabled>Preview file</button><button class="primary" id="import" disabled>Import contacts</button><div id="previewBox" role="status">Please select file first</div></section><section><div class="row" style="justify-content:space-between"><h3>Contacts <span id="totalContacts"></span></h3><button id="exportContacts">Export CSV</button></div><input id="search" placeholder="Search by Name / Phone / Email"><div id="contactTable"></div><div class="row"><button id="prevContacts" disabled>Previous</button><span id="contactPageInfo"></span><button id="nextContacts" disabled>Next</button></div></section>';
       const loadContacts=async()=>{const j=await api('/api/client/contacts?search='+encodeURIComponent(contactSearch)+'&page='+contactPage);contacts=j.contacts;contactPages=j.pages;contactTotal=j.total;$('totalContacts').textContent='Total Contacts: '+contactTotal;$('contactTable').innerHTML='<div class="scroll"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th>Group</th><th>Opt-in</th></tr>'+contacts.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.email||'')+'</td><td>'+esc(x.group)+'</td><td>'+(x.opted_in?'Yes':'No')+'</td></tr>').join('')+'</table></div>';$('contactPageInfo').textContent='Page '+contactPage+' of '+contactPages;$('prevContacts').disabled=contactPage<=1;$('nextContacts').disabled=contactPage>=contactPages};
       await loadContacts();
       $('exportContacts').onclick=async()=>{try{const response=await fetch('/api/client/contacts/export.csv',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('Export failed');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='contacts-export.csv';a.click();URL.revokeObjectURL(url)}catch(error){say(error.message)}};
       $('add').onclick=async()=>{const button=$('add');button.disabled=true;button.classList.add('is-loading');button.textContent='Adding…';try{const j=await api('/api/client/contacts',{method:'POST',body:JSON.stringify({name:$('cName').value,phone:$('cPhone').value,group:$('cGroup').value,opted_in:$('cOpt').checked})});say(j.inserted?'Contact added successfully':'Contact saved');await loadContacts()}catch(e){say(e.message||'Could not add contact')}finally{button.disabled=false;button.classList.remove('is-loading');button.textContent='Add contact'}};
-      $('file').onchange=()=>{const f=$('file').files[0];previewRows=[];$('import').disabled=true;$('previewBox').textContent='';$('preview').disabled=!f;if(!f){$('fileMeta').textContent='Please select CSV or Excel file.';return}const ext=f.name.split('.').pop().toLowerCase();if(!['csv','xls','xlsx'].includes(ext)){ $('fileMeta').textContent='Please select CSV or Excel file only';$('preview').disabled=true;return}if(f.size>10*1024*1024){$('fileMeta').textContent='File is too big, please make file smaller than 10 MB';$('preview').disabled=true;return}$('fileMeta').textContent=f.name+' · '+(f.size/1024/1024).toFixed(2)+' MB'};
-      $('preview').onclick=async()=>{try{const f=$('file').files[0];if(!f){$('previewBox').textContent='Please select file first';return}const b=new Uint8Array(await f.arrayBuffer());let binary='';for(const v of b)binary+=String.fromCharCode(v);const j=await api('/api/client/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(binary),fileName:f.name,groupDefault:$('importGroup').value,optedInDefault:$('importOptIn').checked})});previewRows=j.contacts;$('previewBox').textContent='Preview ready: '+j.total+' rows. Phone is required; names default to phone. Email is optional.';$('import').disabled=!previewRows.length}catch(e){$('previewBox').textContent=e.message||'Could not read file';$('import').disabled=true}};
+      $('file').onchange=()=>{const f=$('file').files[0];previewRows=[];$('import').disabled=true;$('previewBox').textContent='';$('preview').disabled=!f;if(!f){$('fileMeta').textContent='Please select CSV or Excel file.';return}const ext=f.name.split('.').pop().toLowerCase(),mime=(f.type||'').toLowerCase().split(';')[0];const allowed={csv:['','text/csv','application/csv','text/plain','application/vnd.ms-excel','application/octet-stream'],xls:['','application/vnd.ms-excel','application/octet-stream','application/x-ole-storage'],xlsx:['','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream','application/zip']};if(!allowed[ext]||!allowed[ext].includes(mime)){ $('fileMeta').textContent='File extension and file type do not match';$('preview').disabled=true;return}if(f.size>10*1024*1024){$('fileMeta').textContent='File is too big, please make file smaller than 10 MB';$('preview').disabled=true;return}$('fileMeta').textContent=f.name+' · '+(f.size/1024/1024).toFixed(2)+' MB'};
+      $('preview').onclick=async()=>{try{const f=$('file').files[0];if(!f){$('previewBox').textContent='Please select file first';return}const b=new Uint8Array(await f.arrayBuffer());let binary='';for(const v of b)binary+=String.fromCharCode(v);const j=await api('/api/client/contacts/parse',{method:'POST',body:JSON.stringify({fileBase64:btoa(binary),fileName:f.name,fileMime:f.type,groupDefault:$('importGroup').value,optedInDefault:$('importOptIn').checked})});previewRows=j.contacts;const m=j.mapping||{};$('previewBox').innerHTML='<strong>Detected columns — please confirm before importing</strong><div>Phone: '+esc(m.phone||'Not detected')+' · Name: '+esc(m.name||'Not detected')+' · Email: '+esc(m.email||'Not detected')+' · Group: '+esc(m.group||'Not detected')+'</div><div class="muted">Detected '+j.total+' non-empty rows. Blank names use the phone number. Email is optional.</div>';$('import').disabled=!previewRows.length}catch(e){$('previewBox').textContent=e.message||'Could not read file';$('import').disabled=true}};
       $('import').onclick=async()=>{const btn=$('import');if(!previewRows.length){$('previewBox').textContent='Please select file first';return}btn.disabled=true;try{const j=await api('/api/client/contacts/import',{method:'POST',body:JSON.stringify({contacts:previewRows})});btn.disabled=true;const slowNotice=setTimeout(()=>{const el=$('importStatus');if(el)el.textContent='Still uploading, please wait, do not close.'},10000);$('previewBox').innerHTML='<div>Uploading import job…</div><progress id="importProgress" max="100" value="0" style="width:100%"></progress><div id="importStatus">Processing 0 / '+j.totalRows+'...</div>';let done=false;while(!done){await new Promise(resolve=>setTimeout(resolve,2000));const status=await api('/api/client/contacts/import/'+encodeURIComponent(j.jobId)+'/status');$('importProgress').value=status.progress;$('importStatus').textContent='Processing '+(status.imported+status.duplicates+status.failed)+' / '+status.total+'...';if(status.status==='completed'){done=true;clearTimeout(slowNotice);$('previewBox').innerHTML='Completed — Imported: '+status.imported+', Duplicate: '+status.duplicates+', Failed: '+status.failed+(status.failedRows?.length?'<details><summary>Failed list ('+status.failedRows.length+')</summary>'+status.failedRows.map(x=>'<div>Row '+esc(x.row)+' · '+esc(x.phone)+' · '+esc(x.reason)+'</div>').join('')+'</details>':'');btn.disabled=false;await loadContacts()}else if(status.status==='failed'){clearTimeout(slowNotice);throw Error(status.error||'Import failed. Please try again.')}}}catch(e){$('previewBox').textContent=e.message||'Import could not be completed';btn.disabled=false}};
       $('search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{contactSearch=$('search').value.trim();contactPage=1;loadContacts().catch(()=>say('Could not search contacts'))},250)};
       $('prevContacts').onclick=()=>{if(contactPage>1){contactPage--;loadContacts()}};$('nextContacts').onclick=()=>{if(contactPage<contactPages){contactPage++;loadContacts()}};
