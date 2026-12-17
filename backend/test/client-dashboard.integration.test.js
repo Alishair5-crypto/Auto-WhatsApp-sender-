@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { createHash, scryptSync } from 'node:crypto';
-import { registerClientDashboard } from '../src/client-dashboard.js';
+import { registerClientDashboard, readableEvolutionError } from '../src/client-dashboard.js';
 
 const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
 const salt = 'integration-test-salt';
@@ -212,6 +212,12 @@ async function setup(t) {
   t.after(async () => { globalThis.fetch = previousFetch; await new Promise(resolve => server.close(resolve)); });
   return { pool, providerCalls, runClientCampaign, request, login };
 }
+
+test('Evolution error formatter extracts structured messages without object coercion', () => {
+  assert.equal(readableEvolutionError({ response: { data: { message: 'Invalid number' } } }), 'Invalid number');
+  assert.equal(readableEvolutionError({ response: { data: { error: 'Instance not connected' } } }), 'Instance not connected');
+  assert.notEqual(readableEvolutionError({ message: '[object Object]', response: { data: { details: { code: 400 } } } }), '[object Object]');
+});
 
 test('client login accepts valid credentials and locks after five invalid attempts', async t => {
   const h = await setup(t);
