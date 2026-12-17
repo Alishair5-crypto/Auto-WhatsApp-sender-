@@ -329,7 +329,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,webhooks:q.rows,events:webhookEvents});
   }catch(e){console.error(e);fail(res,500,'Could not load webhooks')}});
   cr.post('/api/client/webhooks',async(req,res)=>{try{
-    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=req.body?.enabled!==false,secret=String(req.body?.secret||'');
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=(req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false),secret=String(req.body?.secret||'');
     console.log('[WEBHOOK] create requested clientId='+req.client.id);
     if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
     if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
@@ -341,7 +341,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.status(201).json({success:true,webhook:q.rows[0]});
   }catch(e){console.error('[WEBHOOK] create failed clientId='+req.client?.id+' error='+String(e.message||e));fail(res,500,'Could not create webhook: '+String(e.message||'Database error').slice(0,240))}});
   cr.patch('/api/client/webhooks/:id',async(req,res)=>{try{
-    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=req.body?.enabled!==false,secret=String(req.body?.secret||''),clearSecret=req.body?.clearSecret===true;
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=(req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false),secret=String(req.body?.secret||''),clearSecret=req.body?.clearSecret===true;
     if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
     if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
     if(secret.length>500)return fail(res,400,'Webhook secret must be 500 characters or fewer');
@@ -618,6 +618,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const result=await ensureClientEvolutionWebhook(name);
     res.json({success:true,status:'Configured',events:result.events,providerResponse:result.providerResponse});
   }catch(error){const message=String(error.message||'Unknown Evolution registration error').slice(0,300);console.error('[WEBHOOK] Evolution retry failed clientId='+req.client?.id+' instance='+String(req.body?.instance||'')+' error='+message);fail(res,error.status||502,'Evolution webhook registration failed: '+message)}});
+  app.use('/api/webhooks',(req,res,next)=>{if(req.path==='/evolution-status'||req.path==='/retry-evolution')return next();req.url=req.originalUrl.replace(/^\/api\/webhooks(?=\/|$)/,'/api/client/webhooks');next()},cr);
   
   async function runClientCampaign(id){
     const q=await pool.query("update wa_campaigns set status='sending',status_reason=null,started_at=now() where id=$1 and client_id is not null and status in ('queued','scheduled') and scheduled_at<=now() returning *",[id]);
@@ -739,7 +740,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
             if(!events.length)throw Error('Select at least one webhook event');
             if(secret.length>500)throw Error('Webhook secret must be 500 characters or fewer');
             setBusy(button,'Saving…');
-            await api(editing?'/api/client/webhooks/'+encodeURIComponent(editing):'/api/client/webhooks',{method:editing?'PATCH':'POST',body:JSON.stringify({url,events,enabled:activeInput.checked,secret,clearSecret:!!(clearInput&&clearInput.checked)})});
+            await api(editing?'/api/client/webhooks/'+encodeURIComponent(editing):'/api/client/webhooks',{method:editing?'PATCH':'POST',body:JSON.stringify({url,events,active:activeInput.checked,secret,clearSecret:!!(clearInput&&clearInput.checked)})});
             say(editing?'Webhook updated':'Webhook added');await render();
           }catch(error){showHookError('webhookResult',error);resetBusy(button)}
           return;
