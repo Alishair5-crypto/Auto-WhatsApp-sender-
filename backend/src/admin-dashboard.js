@@ -4,7 +4,7 @@ import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
-export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate}) {
+export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate,publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN}) {
   await pool.query(`create table if not exists wa_contacts(
     id bigserial primary key,name text not null,phone text not null,group_name text not null default '',
     notes text not null default '',opted_in boolean not null default false,opted_out_at timestamptz,created_at timestamptz not null default now()
@@ -43,7 +43,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
   let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
   if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const configured=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/evolution/webhook',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
+  const webhookUrl=()=>{const configured=String(publicBaseUrl||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/evolution/webhook',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
   async function deliverClientWebhookEvent(clientId,event,data){
     const hooks=await pool.query('select id,url,secret_encrypted from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
