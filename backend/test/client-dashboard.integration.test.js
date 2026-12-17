@@ -323,6 +323,7 @@ test('image campaign requires HTTP 2xx and provider key.id before recording SENT
   assert.equal(payload.mediatype, 'image');
   assert.equal(payload.media, '/9j/4AAQSkZJRg==');
   assert.equal(payload.caption, 'Hello Its Test Messaging Service');
+  assert.equal(payload.fileName, 'campaign-image.jpg', 'Evolution infers base64 media MIME type from the filename extension');
   const stored = h.pool.sentMessages[0];
   assert.equal(stored.query.includes('provider_id,failed_reason'), true);
   assert.equal(stored.values[4], 'provider-message-1');
