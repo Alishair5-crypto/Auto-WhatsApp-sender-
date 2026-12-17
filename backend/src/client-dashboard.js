@@ -161,7 +161,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     if(path.startsWith('/message/sendMedia/')||path.startsWith('/message/sendText/')){
       const providerId=data?.key?.id||data?.data?.key?.id||null;
       const media=typeof body?.media==='string'?body.media:'';
-      const mediaSource=!media?'none':/^https?:\\/\\//i.test(media)?'url':'base64';
+      const mediaSource=!media?'none':/^https?:\/\//i.test(media)?'url':'base64';
       console.log('[EVOLUTION SEND] method='+method+' path='+path+' httpStatus='+up.status+
         ' providerIdPresent='+Boolean(providerId)+' mediatype='+String(body?.mediatype||'text')+
         ' mimetype='+String(body?.mimetype||'none')+' mediaSource='+mediaSource+
