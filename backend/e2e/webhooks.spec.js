@@ -99,7 +99,7 @@ async function loginClient(page, tenant='khalid599') {
 async function openWebhooks(page) {
   const tab=page.locator('[data-tab="webhooks"]');
   if(await tab.isVisible()) await tab.click();
-  else await page.locator('[data-more-action="webhooks"]').click();
+  else {await page.locator('.more-menu summary').click();await page.locator('[data-more-action="webhooks"]').click();}
   await expect(page.getByRole('heading',{name:'Webhook endpoints'})).toBeVisible();
 }
 
