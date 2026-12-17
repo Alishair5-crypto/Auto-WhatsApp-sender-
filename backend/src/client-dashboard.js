@@ -694,7 +694,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
           if(c.media_url){
             const image=imageMediaPayload(c.media_url);
             console.log('Evolution image payload mimetype='+image.mimetype);
-            d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image'});
+            const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[image.mimetype]||'jpg';
+            d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image.'+extension});
           }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           const providerId=d?.key?.id||d?.data?.key?.id||null;
           if(typeof providerId!=='string'||!providerId.trim())throw Object.assign(new Error('Evolution returned HTTP success without a provider message ID'),{status:502});
