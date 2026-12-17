@@ -1,7 +1,7 @@
 import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
-import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
+import { imageMediaPayload, extractEvolutionMessageUpdate } from './media.js';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {createEvolutionWebhookSync,createEvolutionWebhookAuthMiddleware,EVOLUTION_WEBHOOK_EVENTS} from './evolution-webhook.js';
 
@@ -56,7 +56,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   const evolutionWebhookHandler=async(req,res)=>{try{
     const event=String(req.body?.event||'').toUpperCase().replace(/[.\s-]+/g,'_'),data=req.body?.data||{};
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
-    console.log('[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event);
+    const firstUpdate=Array.isArray(data)?data[0]:data;
+    const firstReceipt=extractEvolutionMessageUpdate(firstUpdate,req.body);
+    const webhookLog=(level,line)=>{const logger=webhookLogger||console;const fn=typeof logger[level]==='function'?logger[level]:console[level];fn.call(logger,line);};
+    webhookLog('info','[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event+' keyId='+(firstReceipt.keyId||'none')+' matchedRows=0 oldStatus=none newStatus=none');
     const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
     const tenantClientId=callbackOwner.rows[0]?.client_id;
     if(tenantClientId&&callbackInstance&&['MESSAGES_UPDATE','MESSAGES_UPSERT','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'].some(name=>event.includes(name)))await pool.query(`insert into wa_client_instance_webhooks(client_id,instance_name,webhook_configured,webhook_events,last_delivery_at,last_error,updated_at)
@@ -81,19 +84,33 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     if(event.includes('MESSAGES_UPDATE')){
       const updates=Array.isArray(data)?data:[data];
       const instanceName=String(req.body?.instance||req.body?.instanceName||'');
-      if(!instanceName)console.warn('[EVOLUTION WEBHOOK] messages.update ignored: callback instance is missing');
+      if(!instanceName)webhookLog('warn','[EVOLUTION WEBHOOK] messages.update ignored instance=unknown reason=callback instance missing keyId='+(firstReceipt.keyId||'none')+' matchedRows=0 oldStatus=unknown newStatus=unknown');
       const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[],rowCount:0};
-      if(instanceName&&!owner.rowCount)console.warn('[EVOLUTION WEBHOOK] messages.update could not resolve instance owner instance='+instanceName);
+      if(instanceName&&!owner.rowCount)webhookLog('warn','[EVOLUTION WEBHOOK] messages.update could not resolve instance owner instance='+instanceName+' keyId='+(firstReceipt.keyId||'none')+' matchedRows=0 oldStatus=unknown newStatus=unknown');
       for(const item of updates){
-        const id=item.key?.id||item.data?.key?.id||item.id||item.messageId;
-        const raw=item.update?.status??item.status??item.update?.ack??item.ack??item.data?.update?.status;
-        const status=normalizeEvolutionMessageStatus(raw);
-        if(!id||!status){console.warn('[EVOLUTION WEBHOOK] messages.update ignored instance='+instanceName+' reason='+(!id?'provider message ID missing':'unsupported status')+' rawStatus='+String(raw??'missing'));continue}
-        if(!owner.rowCount)continue;
+        const receipt=extractEvolutionMessageUpdate(item,req.body);
+        const keyId=receipt.keyId;
+        const status=receipt.status;
+        if(!keyId||!status){webhookLog('warn','[EVOLUTION WEBHOOK] messages.update ignored instance='+instanceName+' event='+event+' keyId='+(keyId||'none')+' matchedRows=0 oldStatus=unknown newStatus=unknown reason='+(!keyId?'provider keyId missing':'unsupported status')+' rawStatus='+String(receipt.rawStatus??'missing'));continue}
+        if(!owner.rowCount){webhookLog('warn','[EVOLUTION WEBHOOK] messages.update skipped instance='+instanceName+' event='+event+' keyId='+keyId+' matchedRows=0 oldStatus=unknown newStatus='+status+' reason=instance owner not found');continue}
         const clientId=owner.rows[0].client_id??null;
-        const updated=await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb,delivered_at=case when $1 in ('delivered','read') then coalesce(delivered_at,now()) else delivered_at end,updated_at=now() where provider_id=$3 and client_id is not distinct from $4 returning id",[status,JSON.stringify(req.body),String(id),clientId]);
-        if(!updated.rowCount)console.warn('[EVOLUTION WEBHOOK] delivery receipt unmatched instance='+instanceName+' clientId='+String(clientId)+' providerId='+String(id)+' status='+status);
-        else console.log('[EVOLUTION WEBHOOK] campaign delivery updated instance='+instanceName+' clientId='+String(clientId)+' providerId='+String(id)+' status='+status+' rows='+updated.rowCount);
+        const updated=await pool.query(`with previous as materialized (
+          select id,status as old_status from wa_campaign_messages
+          where provider_id=$3 and client_id is not distinct from $4
+        ), changed as (
+          update wa_campaign_messages m
+          set status=case when m.status in ('delivered','read') and $1='sent' then m.status else $1 end,
+              details=details||$2::jsonb,
+              delivered_at=case when $1 in ('delivered','read') then coalesce(delivered_at,now()) else delivered_at end,
+              updated_at=now()
+          where m.id in (select id from previous)
+          returning m.id,m.status as new_status
+        )
+        select changed.id,previous.old_status,changed.new_status
+        from changed join previous using(id)`,[status,JSON.stringify(req.body),String(keyId),clientId]);
+        const matchedRows=Number(updated.rowCount??updated.rows.length);
+        if(!matchedRows)webhookLog('warn','[EVOLUTION WEBHOOK] delivery receipt unmatched instance='+instanceName+' clientId='+String(clientId)+' event='+event+' keyId='+keyId+' matchedRows=0 oldStatus=unknown newStatus='+status);
+        else for(const row of updated.rows)webhookLog('info','[EVOLUTION WEBHOOK] campaign delivery updated instance='+instanceName+' clientId='+String(clientId)+' event='+event+' keyId='+keyId+' matchedRows='+matchedRows+' oldStatus='+String(row.old_status)+' newStatus='+String(row.new_status));
       }
     }
     res.json({success:true});

@@ -621,7 +621,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
           else (select count(*)::int from wa_contacts t where t.client_id=$2 and t.opted_in=true) end)::int total,
         count(m.id) filter(where m.status in ('sent','delivered','read'))::int sent,
-        count(m.id) filter(where m.status in ('delivered','read'))::int delivered,
+        count(m.id) filter(where m.status='delivered')::int delivered,
         count(m.id) filter(where m.status='read')::int read,
         count(m.id) filter(where m.status='failed')::int failed,
         greatest((case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
