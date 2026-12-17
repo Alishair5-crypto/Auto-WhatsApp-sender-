@@ -5,15 +5,25 @@ import express from 'express';
 import { registerAdminDashboard } from '../src/admin-dashboard.js';
 
 function createPool() {
-  const tenantInstances = new Set(['tenant-owned']);
-  const providerCalls = [];
+  const tenantInstances = new Set(['tenant-owned','cl_khalid599_ece96e']);
+  const providerCalls = [], statusUpdates = [];
+  const webhookToken = 'test-evolution-webhook-token';
   return {
-    tenantInstances, providerCalls,
+    tenantInstances, providerCalls, statusUpdates, webhookToken,
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
-      if (q.startsWith("select config_value from app_settings where config_key='evolution_webhook_token'")) return { rows: [], rowCount: 0 };
+      if (q.startsWith("select config_value from app_settings where config_key='evolution_webhook_token'")) return { rows: [{ config_value: { token: webhookToken } }], rowCount: 1 };
       if (q.startsWith("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token'")) return { rows: [], rowCount: 1 };
+      if (q.startsWith('select client_id from wa_client_instances where instance_name=$1')) {
+        const rows = values[0] === 'cl_khalid599_ece96e' ? [{ client_id: 1 }] : [];
+        return { rows, rowCount: rows.length };
+      }
+      if (q.startsWith('insert into wa_evolution_webhook_deliveries')) return { rows: [], rowCount: 1 };
+      if (q.startsWith('update wa_campaign_messages set status=$1')) {
+        statusUpdates.push({ status: values[0], providerId: values[2], clientId: values[3] });
+        return { rows: [{ id: 9001 }], rowCount: 1 };
+      }
       if (q.startsWith('select id,instance_name,client_id from wa_client_instances')) return { rows: [{ id: 77, instance_name: 'missing-instance', client_id: 5 }], rowCount: 1 };
       if (q.startsWith('select id from wa_client_instances where instance_name=$1')) return { rows: [], rowCount: 0 };
       if (q.startsWith('insert into wa_admin_instances')) return { rows: [{ instance_name: values[0] }], rowCount: 1 };
@@ -52,6 +62,20 @@ async function setup(t, fetchImpl = null, dependencies = {}) {
   });
   return { pool, request };
 }
+
+test('Evolution messages.update receipt marks the matching tenant campaign message delivered', async t => {
+  const h = await setup(t);
+  const response = await h.request('/api/evolution/webhook?token=' + h.pool.webhookToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      event: 'messages.update',
+      instance: 'cl_khalid599_ece96e',
+      data: [{ key: { id: 'provider-message-123' }, update: { status: 3 } }]
+    })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.pool.statusUpdates, [{ status: 'delivered', providerId: 'provider-message-123', clientId: 1 }]);
+});
 
 test('admin disconnect calls Evolution logout and reports Disconnected for shahzad instances', async t => {
   const h = await setup(t);
