@@ -161,9 +161,11 @@ export function createEvolutionWebhookSync({
 
 function tokenFromRequest(req) {
   try {
-    return new URL(String(req.originalUrl || req.url || ''), 'http://localhost').searchParams.get('token') || '';
+    const requestUrl = req.originalUrl || req.url;
+    if (!requestUrl) return String(req.query?.token || '');
+    return new URL(String(requestUrl), 'http://localhost').searchParams.get('token') || '';
   } catch {
-    return '';
+    return String(req.query?.token || '');
   }
 }
 
