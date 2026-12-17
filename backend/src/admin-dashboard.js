@@ -3,6 +3,7 @@ import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
+import {createEvolutionWebhookSync,createEvolutionWebhookAuthMiddleware,EVOLUTION_WEBHOOK_EVENTS} from './evolution-webhook.js';
 
 export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate,publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN}) {
   await pool.query(`create table if not exists wa_contacts(
@@ -40,10 +41,6 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   create index if not exists wa_evolution_webhook_deliveries_client_received_idx on wa_evolution_webhook_deliveries(client_id,received_at desc);`);
   const router=express.Router();
   router.use('/api/admin',admin);
-  let webhookTokenRow=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
-  let webhookToken=webhookTokenRow.rows[0]?.config_value?.token;
-  if(!webhookToken){webhookToken=randomBytes(32).toString('hex');await pool.query("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token',$1,now()) on conflict(config_key) do update set config_value=excluded.config_value,updated_at=now()",[{token:webhookToken}])}
-  const webhookUrl=()=>{const configured=String(publicBaseUrl||'').trim();if(!configured)return '';try{const parsed=new URL(configured.includes('://')?configured:'https://'+configured);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return '';const callback=new URL('/api/evolution/webhook',parsed.origin);callback.searchParams.set('token',webhookToken);return callback.toString()}catch{return ''}};
   const fail=(res,status,error)=>res.status(status).json({success:false,error});
   async function deliverClientWebhookEvent(clientId,event,data){
     const hooks=await pool.query('select id,url,secret_encrypted from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
@@ -55,10 +52,6 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     }
   }
   const evolutionWebhookHandler=async(req,res)=>{try{
-    const supplied=String(req.query.token||'');
-    const tokenResult=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
-    const expected=String(tokenResult.rows[0]?.config_value?.token||'');
-    if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
     const event=String(req.body?.event||'').toUpperCase().replace(/[.\s-]+/g,'_'),data=req.body?.data||{};
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
     console.log('[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event);
@@ -103,9 +96,10 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}};
-  app.post('/api/webhooks/evolution',evolutionWebhookHandler);
-  app.post('/api/evolution/webhook',evolutionWebhookHandler);
-  async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs) {
+  const evolutionWebhookAuth=createEvolutionWebhookAuthMiddleware({pool});
+  app.post('/api/webhooks/evolution',evolutionWebhookAuth,evolutionWebhookHandler);
+  app.post('/api/evolution/webhook',evolutionWebhookAuth,evolutionWebhookHandler);
+  async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs,onResponseStatus) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
     const base=String(process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||cfg.url||'').replace(/\/$/,'');
@@ -113,7 +107,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     if(!base||!key) throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
     let response,raw;
-    try{response=await fetchImpl(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await response.text()}
+    try{response=await fetchImpl(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});if(onResponseStatus)onResponseStatus(response.status);raw=await response.text()}
     catch(error){if(error.name==='AbortError')throw Object.assign(new Error(`Evolution API timed out after ${timeoutMs / 1000} seconds. Check that the shared WhatsApp server is online, then retry.`),{status:504});throw Object.assign(new Error('Could not reach Evolution API. Check the server URL and network.'),{status:502})}
     finally{clearTimeout(timeout)}
     let data; try{data=JSON.parse(raw)}catch{data={message:raw}};
@@ -121,6 +115,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     if(data?.error===true)throw Object.assign(new Error(data.message||'Evolution API could not generate the QR code'),{status:502,provider:data});
     return data;
   }
+  const webhookSync=createEvolutionWebhookSync({pool,evolution,publicBaseUrl});
+  app.locals.syncEvolutionWebhook=webhookSync.syncEvolutionWebhook;
+  app.locals.syncEvolutionWebhooksOnStartup=webhookSync.syncAllEvolutionWebhooks;
   // Verify the shared Evolution provider during startup; never log credentials.
   try{const check=await evolution('/instance/fetchInstances');const checkRows=Array.isArray(check)?check:(check.instances||[]);console.log('Evolution fetchInstances: '+checkRows.length+' instance(s)');console.log('Evolution Check: Online')}catch(error){console.error('Evolution fetchInstances failed:',error.message);console.log('Evolution Check: Offline')}
   router.get('/api/admin/evolution-status',async(_req,res)=>{try{const data=await evolution('/instance/fetchInstances');const rows=Array.isArray(data)?data:(data.instances||[]);res.json({evolution:'Online',instances_count:rows.length,error:null})}catch(error){res.json({evolution:'Offline',instances_count:0,error:error.message||'Evolution connection failed'})}});
@@ -146,6 +143,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     for(const row of adminDb.rows){if(!known.has(row.instance_name))providerRows.push({name:row.instance_name,status:row.status,source:'admin-database'});}
     res.json({success:true,instances:providerRows});
   }catch(e){fail(res,e.status||502,e.message)}});
+  router.post('/api/admin/evolution/sync-webhook',async(req,res)=>{try{
+    const name=String(req.body?.instanceName||'').trim();
+    const results=name?[await webhookSync.syncEvolutionWebhook(name)]:await webhookSync.syncAllEvolutionWebhooks();
+    res.json({success:results.length>0&&results.every(item=>item.sha256Match===true),instances:results});
+  }catch(error){console.error('Evolution webhook sync endpoint failed:',error.message);fail(res,error.status||502,error.message||'Webhook synchronization failed')}});
   router.post('/api/admin/instances/sync',async(_req,res)=>{try{
     const data=await evolution('/instance/fetchInstances');const rows=Array.isArray(data)?data:(data.instances||[]);
     const existing=new Set(rows.map(x=>x.instance?.instanceName||x.instanceName||x.name).filter(Boolean));
@@ -211,15 +213,9 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     res.json({success:true});
   }catch(e){fail(res,500,'Could not delete draft')}});
 
-  async function ensureWebhook(name,timeoutMs=12000){
-    const hook=webhookUrl();
-    if(!hook)throw new Error('Evolution webhook callback URL is not configured');
-    try{
-      const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
-      const providerResponse=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:hook,events,webhook_by_events:false,webhook_base64:false}},timeoutMs);
-      console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
-      return {url:hook,events,providerResponse:{status:providerResponse?.status??null,message:providerResponse?.message??null}};
-    }catch(error){console.error('Evolution webhook registration FAILED instance='+name+' error='+String(error.message||error));throw error;}
+  async function ensureWebhook(name){
+    const diagnostic=await webhookSync.syncEvolutionWebhook(name);
+    return {...diagnostic,events:EVOLUTION_WEBHOOK_EVENTS};
   }
   async function assertAdminInstanceAccess(name,res){const owned=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id is not null',[name]);if(owned.rowCount){fail(res,403,'Tenant-owned instances cannot be controlled by the admin instance action');return false}return true}
   router.get('/api/admin/instances/:name/connect',async(req,res)=>{try{const name=String(req.params.name||'').trim();if(!name)return fail(res,400,'Instance name is required');if(!await assertAdminInstanceAccess(name,res))return;const data=await evolution('/instance/connect/'+encodeURIComponent(name),'GET',undefined,providerTimeoutMs);const webhook=await ensureWebhook(name,10000);res.json({success:true,data,webhookStatus:'Active',webhookWarning:null,webhookEvents:webhook.events})}catch(e){console.error('Evolution QR connect failed:',e.status,e.message,e.provider||'');fail(res,e.status||502,e.message)}});
