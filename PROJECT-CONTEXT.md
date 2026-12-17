@@ -733,3 +733,16 @@
 - Regression fixture generates the exact structure in code: `Sheet1`, one column, ten phone-only rows, no header; asserts all 10 values survive parsing and form defaults are applied. A second fixture protects headered Name/Phone imports with no email.
 - Current status: PR #45 open; CI/build/tests/npm audit not yet verified; not merged or deployed. Owner production acceptance remains pending: starting total 5, import summary imported=10, duplicates/skipped=0, failed/invalid=0, final total=15.
 - Do not mark Bug 4 closed until the owner confirms those exact production counts. No production contacts were imported by this task.
+
+
+
+## Bug 4 — Universal smart contact importer, expanded scope, 2026-12-17
+- Owner's expanded requirement supersedes the initial phone-only parser scope. PR #45 is the active implementation branch and remains open pending QA.
+- Added backend/src/contact-import.js: supports CSV, legacy XLS and XLSX; headered/headerless sheets; arbitrary column order; header aliases Phone/Mobile/Number/WhatsApp/Contact, Name/Full Name/Customer, Email/Mail, Group/Tag; ignores unknown columns; skips blank rows; infers headerless phone/email/name columns; reports detected mapping for owner confirmation.
+- Phone normalization accepts Pakistani 923..., +92 3..., 03..., bare 3... national digits, whitespace, dashes, brackets and numeric/scientific-notation Excel cells. Parser reads raw cell values to avoid Excel display/scientific formatting corruption.
+- Email is optional. Existing worker counts database conflicts as duplicates; new preparation helper also counts duplicates within a file, records invalid phone rows, and continues valid rows. Group and opt-in defaults remain configurable; opt-in defaults false.
+- Browser file picker and server parser both validate extension/MIME combinations, while accepting common empty/generic browser MIME values.
+- Regression suite covers the owner 10-row headerless XLSX fixture, XLSX detail and reversed-order headers, headerless CSV, CSV aliases, legacy XLS, mixed phone formats and numeric Excel values, unknown columns/blank rows/invalid/in-file duplicate accounting, legacy import compatibility, headerless multi-column inference, and MIME mismatch validation.
+- Current head includes parser module, client-dashboard integration and expanded test matrix. Backend QA run #593 (50028582417) is triggered and in progress at this context update. Vercel status failure is the separate preview build-rate-limit check, not Backend QA.
+- Not merged or deployed. Do not mark Bug 4 closed until Backend QA/build/audit pass, Railway deploy/healthcheck pass, and owner confirms both production imports: phone-only workbook first, then headered details workbook. For the phone-only 10-row acceptance, expected imported=10, skipped/duplicates=0, invalid=0, contacts total 5 to 15.
+- Bug 1, Bug 2 and Bug 3 are closed per owner instruction; do not reopen them.
