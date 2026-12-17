@@ -61,6 +61,9 @@ test('Evolution callbacks use nested Evolution request body and resolve client o
   assert.ok(admin.includes("MESSAGES_UPSERT:'messages.upsert'"));
   assert.ok(admin.includes("CONNECTION_UPDATE:'connection.update'"));
   assert.ok(server.includes('registerClientDashboard(app,{pool,admin,decryptSecret,encryptSecret})'));
+  assert.ok(client.includes('process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||cfg.url'));
+  assert.ok(admin.includes('process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||cfg.url'));
+  assert.ok(client.includes("process.env.EVOLUTION_API_KEY||(cfg.encryptedKey?decryptSecret(cfg.encryptedKey):'')"));
 });
 
 test('webhook UI exposes events, active toggle, secret, edit/delete/test and delivery history', () => {
