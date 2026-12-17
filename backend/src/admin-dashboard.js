@@ -23,6 +23,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     status text not null check(status in ('sent','delivered','failed','read')),provider_id text,
     details jsonb not null default '{}',created_at timestamptz not null default now()
   );
+  alter table wa_campaign_messages add column if not exists delivered_at timestamptz;
+  alter table wa_campaign_messages add column if not exists updated_at timestamptz not null default now();
   alter table wa_campaigns add column if not exists media_url text;
   alter table wa_campaigns add column if not exists contact_ids bigint[] not null default '{}';
   create index if not exists wa_campaign_messages_campaign_idx on wa_campaign_messages(campaign_id,created_at desc);
@@ -89,7 +91,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
         if(!id||!status){console.warn('[EVOLUTION WEBHOOK] messages.update ignored instance='+instanceName+' reason='+(!id?'provider message ID missing':'unsupported status')+' rawStatus='+String(raw??'missing'));continue}
         if(!owner.rowCount)continue;
         const clientId=owner.rows[0].client_id??null;
-        const updated=await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb where provider_id=$3 and client_id is not distinct from $4 returning id",[status,JSON.stringify(req.body),String(id),clientId]);
+        const updated=await pool.query("update wa_campaign_messages set status=$1,details=details||$2::jsonb,delivered_at=case when $1 in ('delivered','read') then coalesce(delivered_at,now()) else delivered_at end,updated_at=now() where provider_id=$3 and client_id is not distinct from $4 returning id",[status,JSON.stringify(req.body),String(id),clientId]);
         if(!updated.rowCount)console.warn('[EVOLUTION WEBHOOK] delivery receipt unmatched instance='+instanceName+' clientId='+String(clientId)+' providerId='+String(id)+' status='+status);
         else console.log('[EVOLUTION WEBHOOK] campaign delivery updated instance='+instanceName+' clientId='+String(clientId)+' providerId='+String(id)+' status='+status+' rows='+updated.rowCount);
       }
