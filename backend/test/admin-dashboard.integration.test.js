@@ -41,7 +41,7 @@ async function setup(t, fetchImpl = null, dependencies = {}) {
     if (fetchImpl) return fetchImpl(url, options);
     return new Response(String(url).endsWith('/instance/fetchInstances') ? '[]' : JSON.stringify({ status: 'loggedOut' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
-  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', fetchImpl: providerFetch, ...dependencies });
+  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', fetchImpl: providerFetch, publicBaseUrl: 'https://backend.example.test', ...dependencies });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
   const request = (path, options = {}) => nativeFetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });

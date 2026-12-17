@@ -1,5 +1,5 @@
 import express from 'express';
-import {randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
+import {randomBytes,createHash,createHmac,scryptSync,timingSafeEqual} from 'node:crypto';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
 import { imageMediaPayload } from './media.js';
@@ -10,7 +10,7 @@ const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));ret
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
 
-export async function registerClientDashboard(app,{pool,admin,decryptSecret,startContactImportWorker=true}) {
+export async function registerClientDashboard(app,{pool,admin,decryptSecret,encryptSecret,startContactImportWorker=true}) {
   await pool.query(`
     create table if not exists wa_clients(
       id bigserial primary key, client_code text not null unique, username text not null unique,
@@ -56,9 +56,10 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     create table if not exists wa_client_daily_usage(client_id bigint not null references wa_clients(id) on delete cascade,usage_date date not null,sent_count integer not null default 0,daily_limit integer not null,updated_at timestamptz not null default now(),primary key(client_id,usage_date));
     create table if not exists wa_client_webhooks(
       id bigserial primary key,client_id bigint not null references wa_clients(id) on delete cascade,
-      url text not null,events text[] not null default '{}',enabled boolean not null default true,
+      url text not null,events text[] not null default '{}',enabled boolean not null default true,secret_encrypted text,
       created_at timestamptz not null default now(),updated_at timestamptz not null default now()
     );
+    alter table wa_client_webhooks add column if not exists secret_encrypted text;
     create index if not exists wa_client_webhooks_owner_idx on wa_client_webhooks(client_id,created_at desc);
     create table if not exists wa_client_webhook_deliveries(
       id bigserial primary key,webhook_id bigint not null references wa_client_webhooks(id) on delete cascade,
@@ -67,6 +68,13 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
       response_body text not null default '',created_at timestamptz not null default now()
     );
     create index if not exists wa_client_webhook_deliveries_owner_idx on wa_client_webhook_deliveries(client_id,webhook_id,created_at desc);
+    create table if not exists wa_client_instance_webhooks(
+      client_id bigint not null references wa_clients(id) on delete cascade,
+      instance_name text not null references wa_client_instances(instance_name) on delete cascade,
+      webhook_configured boolean not null default false,webhook_events text[] not null default '{}',
+      last_delivery_at timestamptz,last_error text,updated_at timestamptz not null default now(),
+      primary key(client_id,instance_name)
+    );
   `);
 
   // Use a dedicated connection when available; query-only test doubles use the pool directly.
@@ -100,23 +108,36 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,star
     if (releaseMigrationClient) migrationClient.release();
   }
 
-  async function ensureClientEvolutionWebhook(name){
+  async function saveClientEvolutionWebhookState(name,clientId,configured,events=[],error=null){
+    const owner=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id=$2',[name,clientId]);
+    if(!owner.rowCount)return;
+    await pool.query(`insert into wa_client_instance_webhooks(client_id,instance_name,webhook_configured,webhook_events,last_error,updated_at)
+      values($1,$2,$3,$4,$5,now()) on conflict(client_id,instance_name) do update set
+      webhook_configured=excluded.webhook_configured,webhook_events=excluded.webhook_events,last_error=excluded.last_error,updated_at=now()`,
+      [owner.rows[0].client_id,name,configured,events,error?String(error).slice(0,500):null]);
+  }
+  async function ensureClientEvolutionWebhook(name,clientId){
+    try{
     const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
     const token=String(setting.rows[0]?.config_value?.token||'');
     if(!token)throw new Error('Evolution webhook token is not initialized');
-    const host=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'auto-whatsapp-backend-production.up.railway.app').replace(/^https?:[/][/]/,'').replace(/[/]$/,'');
-    const callbackUrl='https://'+host+'/api/webhooks/evolution?token='+encodeURIComponent(token);
-    const events=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
-    const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{enabled:true,url:callbackUrl,webhookByEvents:false,webhookBase64:false,events});
+    const configuredBase=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();
+    if(!configuredBase)throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN is required for Evolution callbacks');
+    let callbackOrigin;try{const parsed=new URL(configuredBase.includes('://')?configuredBase:'https://'+configuredBase);if(parsed.protocol!=='https:'||parsed.username||parsed.password)throw new Error('invalid origin');callbackOrigin=parsed.origin}catch{throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN must be a valid HTTPS origin')}
+    const callback=new URL('/api/evolution/webhook',callbackOrigin);callback.searchParams.set('token',token);const callbackUrl=callback.toString();
+    const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
+    const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}});
     if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
+    await saveClientEvolutionWebhookState(name,clientId,true,events,null);
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
-    return {callbackUrl,events};
+    return {callbackUrl,events,providerResponse:{status:registration?.status??null,message:registration?.message??null}};
+    }catch(error){await saveClientEvolutionWebhookState(name,clientId,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));throw error}
   }
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
     const cfg=q.rows[0]?.config_value||{};
-    const base=String(cfg.url||process.env.EVOLUTION_URL||'').replace(/\/$/,'');
-    const key=cfg.encryptedKey?decryptSecret(cfg.encryptedKey):String(process.env.EVOLUTION_API_KEY||'');
+    const base=String(process.env.EVOLUTION_API_URL||process.env.EVOLUTION_URL||cfg.url||'').replace(/\/$/,'');
+    const key=String(process.env.EVOLUTION_API_KEY||(cfg.encryptedKey?decryptSecret(cfg.encryptedKey):''));
     if(!base||!key)throw Object.assign(new Error('Evolution API credentials are not configured'),{status:503});
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);let up,raw;
     try{up=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await up.text()}catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution: Request timed out after 12 seconds.'),{status:504});throw Object.assign(new Error('Evolution: Could not reach API server.'),{status:502})}finally{clearTimeout(timeout)}
@@ -206,7 +227,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.metric{font-size:26px;font-weight:800}.muted{color:var(--muted)}.connection-badge{display:inline-flex;padding:5px 9px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:700}.connection-badge[data-state="connected"]{background:#dcfce7;color:#166534}.qr-panel{max-width:440px;margin:18px auto;padding:20px;border:1px solid var(--border);border-radius:14px;background:#fff;text-align:center}.qr{width:min(100%,300px);max-width:300px;aspect-ratio:1;object-fit:contain}.qr-error{padding:28px;color:#b91c1c;background:#fef2f2;border-radius:10px}.qr-panel .status[data-state="close"]{background:#fee2e2;color:#991b1b}.qr-panel .status[data-state="open"]{background:#dcfce7;color:#166534}.template-row{padding:14px 0;border-bottom:1px solid var(--border)}
   #msg{padding:10px 12px;border-radius:8px;color:#92400e;background:#fffbeb}
   button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}.loading{min-height:120px;display:flex;align-items:center;justify-content:center;gap:12px;color:var(--muted)}.loading:before{content:'';width:18px;height:18px;border:2px solid #cbd5e1;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}.error-state{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:16px}@keyframes spin{to{transform:rotate(360deg)}}.table-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}.table-tools input{flex:1;min-width:160px;margin:0}.table-tools button{min-width:84px}.table-tools span{font-size:12px;color:var(--muted)}.table-tools button:disabled{opacity:.45;cursor:not-allowed}
-  @media(max-width:767px){.scroll table{min-width:0}.scroll tr:has(th){display:none}.scroll table,.scroll tbody{display:block}.scroll tr:not(:has(th)){display:block;background:#fff;border:1px solid var(--border);border-radius:12px;margin:10px 0;padding:6px}.scroll td{display:flex;justify-content:space-between;gap:12px;text-align:right;white-space:normal}.scroll td:before{content:attr(data-label);font-weight:700;color:var(--muted);text-align:left}.wrap{margin:0;padding:84px 14px 90px}.wrap:before{position:absolute;left:16px;top:18px}.tabs{top:auto;bottom:0;width:100%;height:auto;position:fixed;left:0;right:0;flex-direction:row;overflow-x:auto;padding:8px;background:#fff;border-top:1px solid var(--border);border-right:0}.tabs button{min-width:92px;white-space:nowrap;justify-content:center;padding:9px 10px}.dev-credit{padding-bottom:10px}.card,section{padding:14px}}
+  @media(max-width:767px){.tablewrap table{min-width:0}.tablewrap tr:has(th){display:none}.tablewrap table,.tablewrap tbody{display:block}.tablewrap tr:not(:has(th)){display:block;background:#fff;border:1px solid var(--border);border-radius:12px;margin:10px 0;padding:6px}.tablewrap td{display:flex;justify-content:space-between;gap:12px;text-align:right;white-space:normal}.tablewrap td:before{content:attr(data-label);font-weight:700;color:var(--muted);text-align:left}.scroll table{min-width:0}.scroll tr:has(th){display:none}.scroll table,.scroll tbody{display:block}.scroll tr:not(:has(th)){display:block;background:#fff;border:1px solid var(--border);border-radius:12px;margin:10px 0;padding:6px}.scroll td{display:flex;justify-content:space-between;gap:12px;text-align:right;white-space:normal}.scroll td:before{content:attr(data-label);font-weight:700;color:var(--muted);text-align:left}.wrap{margin:0;padding:84px 14px 90px}.wrap:before{position:absolute;left:16px;top:18px}.tabs{top:auto;bottom:0;width:100%;height:auto;position:fixed;left:0;right:0;flex-direction:row;overflow-x:auto;padding:8px;background:#fff;border-top:1px solid var(--border);border-right:0}.tabs button{min-width:92px;white-space:nowrap;justify-content:center;padding:9px 10px}.dev-credit{padding-bottom:10px}.card,section{padding:14px}}
   @media(min-width:768px) and (max-width:1023px){.wrap{margin-left:204px;padding:24px}.tabs{width:188px}}
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style><style>
@@ -266,15 +287,20 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   const dashboardStatsCache=new Map();
   cr.get('/api/client/dashboard-stats',async(req,res)=>{try{const key=String(req.client.id),hit=dashboardStatsCache.get(key);if(hit&&hit.until>Date.now())return res.json({...hit.data,cached:true});const [contacts,campaigns]=await Promise.all([pool.query('select count(*)::int total from wa_contacts where client_id=$1',[req.client.id]),pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id]),]);const recent=await pool.query('select id,name,status,created_at from wa_campaigns where client_id=$1 order by created_at desc limit 5',[req.client.id]);const data={success:true,totalContacts:contacts.rows[0].total,totalCampaigns:campaigns.rows[0].total,recentCampaigns:recent.rows};dashboardStatsCache.set(key,{data,until:Date.now()+10000});res.json({...data,cached:false})}catch(error){console.error('Dashboard stats failed',error);fail(res,500,'Could not load dashboard stats')}});
   cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
-  const webhookEvents=['message.sent','message.failed','campaign.completed'];
-  const validWebhookUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!['localhost','127.0.0.1','::1'].includes(u.hostname)&&!/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(u.hostname)}catch{return false}};
+  cr.use('/api/client/webhooks',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
+  cr.use('/api/client/evolution-webhook',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
+  const webhookEvents=['messages.upsert','messages.update','connection.update','presence.update','message.sent','message.failed','campaign.completed'];
+  const validWebhookUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!['localhost','127.0.0.1','::1'].includes(u.hostname)&&!/^\d{1,3}(\.\d{1,3}){3}$/.test(u.hostname)}catch{return false}};
   async function deliverTenantEvent(clientId,event,data){
-    const hooks=await pool.query('select id,url from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
+    const hooks=await pool.query('select id,url,secret_encrypted from wa_client_webhooks where client_id=$1 and enabled=true and $2=any(events)',[clientId,event]);
     for(const hook of hooks.rows){
       let status='failed',responseStatus=null,responseBody='';
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
       try{
-        const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0'},body:JSON.stringify({id:randomBytes(8).toString('hex'),event,createdAt:new Date().toISOString(),data}),signal:controller.signal});
+        const payload=JSON.stringify({id:randomBytes(8).toString('hex'),event,createdAt:new Date().toISOString(),data});
+        const secret=hook.secret_encrypted&&decryptSecret?decryptSecret(hook.secret_encrypted):'';
+        const signature=secret?createHmac('sha256',secret).update(payload).digest('hex'):'';
+        const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0',...(signature?{'X-Webhook-Signature':'sha256='+signature}:{})},body:payload,signal:controller.signal});
         responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
       }catch(e){responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000)}
       finally{clearTimeout(timeout)}
@@ -285,9 +311,9 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const name=String(req.params.instance||'');
     const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
     if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
-    const result=await ensureClientEvolutionWebhook(name);
+    const result=await ensureClientEvolutionWebhook(name,req.client.id);
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+result.events.join(','));
-    res.json({success:true,status:'Active',events:result.events});
+    res.json({success:true,status:'Active',events:result.events,providerResponse:result.providerResponse});
   }catch(error){
     const reason=String(error.message||'Unknown Evolution registration error').slice(0,300);
     console.error('Evolution webhook registration FAILED instance='+String(req.params.instance||'')+' reason='+reason);
@@ -295,7 +321,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   }});
   cr.get('/api/client/evolution-webhook',async(req,res)=>{try{
     const instances=await pool.query('select instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
-    const last=await pool.query('select instance_name,max(received_at) last_delivery from wa_evolution_webhook_deliveries where client_id=$1 group by instance_name',[req.client.id]);
+    const last=await pool.query('select instance_name,last_delivery_at last_delivery from wa_client_instance_webhooks where client_id=$1',[req.client.id]);
     const lastByInstance=new Map(last.rows.map(row=>[row.instance_name,row.last_delivery]));
     const callbacks=await Promise.all(instances.rows.map(async row=>{
       const name=row.instance_name;
@@ -306,35 +332,53 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         const parsed=rawUrl?new URL(rawUrl):null;
         if(parsed&&parsed.searchParams.has('token'))parsed.searchParams.set('token','****');
         const events=Array.isArray(config?.events)?config.events.map(String):[];
-        const expected=['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE'];
-        const active=config?.enabled===true&&rawUrl.includes('/api/webhooks/evolution')&&expected.every(event=>events.includes(event));
+        const expected=['MESSAGES_UPDATE','MESSAGES_UPSERT','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
+        const active=config?.enabled===true&&rawUrl.includes('/api/evolution/webhook')&&expected.every(event=>events.includes(event));
         return {instance:name,url:parsed?parsed.toString():'Not configured',events,status:active?'Active':'Inactive',lastDelivery:lastByInstance.get(name)||null,error:null};
       }catch(error){return {instance:name,url:'Unavailable',events:[],status:'Inactive',lastDelivery:lastByInstance.get(name)||null,error:String(error.message||'Could not inspect Evolution webhook').slice(0,240)}}
     }));
-    res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']});
+    res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE']});
   }catch(error){console.error('Client Evolution webhook status failed',error);fail(res,500,'Could not load Evolution webhook status')}});
   cr.get('/api/client/webhooks',async(req,res)=>{try{
+    console.log('[WEBHOOK] list requested clientId='+req.client.id);
     const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
       (select d.status from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_status,
       (select d.created_at from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_delivery
       from wa_client_webhooks w where w.client_id=$1 order by w.created_at desc`,[req.client.id]);
+    console.log('[WEBHOOK] list returned clientId='+req.client.id+' count='+q.rows.length);
     res.json({success:true,webhooks:q.rows,events:webhookEvents});
-  }catch(e){console.error(e);fail(res,500,'Could not load webhooks')}});
+  }catch(e){console.error('[WEBHOOK] list failed clientId='+req.client?.id,e);fail(res,500,'Could not load webhooks')}});
   cr.post('/api/client/webhooks',async(req,res)=>{try{
-    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[];
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=(req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false),secret=String(req.body?.secret||'');
+    console.log('[WEBHOOK] create requested clientId='+req.client.id);
     if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
     if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
-    const q=await pool.query('insert into wa_client_webhooks(client_id,url,events,enabled) values($1,$2,$3,true) returning id,url,events,enabled,created_at,updated_at',[req.client.id,url,events]);
+    if(secret.length>500)return fail(res,400,'Webhook secret must be 500 characters or fewer');
+    if(secret&&!encryptSecret)return fail(res,503,'Webhook secret encryption is not configured');
+    const secretEncrypted=secret?encryptSecret(secret):null;
+    const q=await pool.query('insert into wa_client_webhooks(client_id,url,events,enabled,secret_encrypted) values($1,$2,$3,$4,$5) returning id,url,events,enabled,created_at,updated_at',[req.client.id,url,events,enabled,secretEncrypted]);
+    console.log('[WEBHOOK] created id='+q.rows[0]?.id+' clientId='+req.client.id);
     res.status(201).json({success:true,webhook:q.rows[0]});
-  }catch(e){console.error(e);fail(res,500,'Could not create webhook')}});
+  }catch(e){console.error('[WEBHOOK] create failed clientId='+req.client?.id+' error='+String(e.message||e));fail(res,500,'Could not create webhook: '+String(e.message||'Database error').slice(0,240))}});
   cr.patch('/api/client/webhooks/:id',async(req,res)=>{try{
-    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=req.body?.enabled!==false;
+    const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=(req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false),secret=String(req.body?.secret||''),clearSecret=req.body?.clearSecret===true;
     if(!validWebhookUrl(url))return fail(res,400,'Webhook URL must be a public HTTPS URL');
     if(!events.length||events.some(x=>!webhookEvents.includes(x)))return fail(res,400,'Select one or more supported events');
-    const q=await pool.query('update wa_client_webhooks set url=$1,events=$2,enabled=$3,updated_at=now() where id=$4 and client_id=$5 returning id,url,events,enabled,created_at,updated_at',[url,events,enabled,req.params.id,req.client.id]);
+    if(secret.length>500)return fail(res,400,'Webhook secret must be 500 characters or fewer');
+    if(secret&&!encryptSecret)return fail(res,503,'Webhook secret encryption is not configured');
+    const secretEncrypted=secret?encryptSecret(secret):null;
+    const q=await pool.query('update wa_client_webhooks set url=$1,events=$2,enabled=$3,secret_encrypted=case when $4::boolean then null when $5::text is not null then $5 else secret_encrypted end,updated_at=now() where id=$6 and client_id=$7 returning id,url,events,enabled,created_at,updated_at',[url,events,enabled,clearSecret,secretEncrypted,req.params.id,req.client.id]);
     if(!q.rowCount)return fail(res,404,'Webhook not found');
+    console.log('[WEBHOOK] updated id='+req.params.id+' clientId='+req.client.id);
     res.json({success:true,webhook:q.rows[0]});
-  }catch(e){console.error(e);fail(res,500,'Could not update webhook')}});
+  }catch(e){console.error('[WEBHOOK] update failed clientId='+req.client?.id+' error='+String(e.message||e));fail(res,500,'Could not update webhook: '+String(e.message||'Database error').slice(0,240))}});
+  cr.delete('/api/client/webhooks/:id',async(req,res)=>{try{
+    console.log('[WEBHOOK] delete requested id='+req.params.id+' clientId='+req.client.id);
+    const q=await pool.query('delete from wa_client_webhooks where id=$1 and client_id=$2 returning id',[req.params.id,req.client.id]);
+    if(!q.rowCount)return fail(res,404,'Webhook not found');
+    console.log('[WEBHOOK] deleted id='+req.params.id+' clientId='+req.client.id);
+    res.json({success:true,deleted:true,id:q.rows[0].id});
+  }catch(e){console.error('[WEBHOOK] delete failed clientId='+req.client?.id+' error='+String(e.message||e));fail(res,500,'Could not delete webhook: '+String(e.message||'Database error').slice(0,240))}});
   cr.get('/api/client/webhooks/:id/deliveries',async(req,res)=>{try{
     const own=await pool.query('select id from wa_client_webhooks where id=$1 and client_id=$2',[req.params.id,req.client.id]);
     if(!own.rowCount)return fail(res,404,'Webhook not found');
@@ -342,19 +386,23 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,deliveries:q.rows});
   }catch(e){console.error(e);fail(res,500,'Could not load delivery logs')}});
   cr.post('/api/client/webhooks/:id/test',async(req,res)=>{let status='failed',responseStatus=null,responseBody='';try{
-    const own=await pool.query('select id,url,events from wa_client_webhooks where id=$1 and client_id=$2 and enabled=true',[req.params.id,req.client.id]);
+    console.log('[WEBHOOK] test requested id='+req.params.id+' clientId='+req.client.id);
+    const own=await pool.query('select id,url,events,secret_encrypted from wa_client_webhooks where id=$1 and client_id=$2 and enabled=true',[req.params.id,req.client.id]);
     if(!own.rowCount)return fail(res,404,'Webhook not found or disabled');
     const hook=own.rows[0],payload={id:'test_'+randomBytes(8).toString('hex'),event:'webhook.test',tenantId:req.client.id,createdAt:new Date().toISOString(),data:{message:'This is a test webhook delivery.'}};
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
     try{
-      const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0'},body:JSON.stringify(payload),signal:controller.signal});
+      const body=JSON.stringify(payload),secret=hook.secret_encrypted&&decryptSecret?decryptSecret(hook.secret_encrypted):'',signature=secret?createHmac('sha256',secret).update(body).digest('hex'):'';
+      const upstream=await fetch(hook.url,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'SlimSmart-Webhook/1.0',...(signature?{'X-Webhook-Signature':'sha256='+signature}:{})},body,signal:controller.signal});
       responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
     }finally{clearTimeout(timeout)}
     await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,req.client.id,'webhook.test',status,responseStatus,responseBody]);
+    console.log('[WEBHOOK] test completed id='+hook.id+' clientId='+req.client.id+' status='+status+' http='+String(responseStatus||'none'));
     res.json({success:status==='success',status,responseStatus,responseBody});
   }catch(e){
     responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000);
     try{await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) select id,$2,$3,$4,$5,$6 from wa_client_webhooks where id=$1 and client_id=$2',[req.params.id,req.client.id,'webhook.test','failed',responseStatus,responseBody])}catch{}
+    console.error('[WEBHOOK] test failed id='+req.params.id+' clientId='+req.client?.id+' reason='+responseBody);
     res.json({success:false,status:'failed',responseStatus,responseBody});
   }});
 
@@ -369,7 +417,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const d=await evolution('/instance/create','POST',{instanceName:instance,qrcode:true,integration:'WHATSAPP-BAILEYS'});
     await pool.query('insert into wa_client_instances(client_id,instance_name) values($1,$2)',[req.client.id,instance]);
     let webhookStatus='Active',webhookError=null;
-    try{await ensureClientEvolutionWebhook(instance)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
+    try{await ensureClientEvolutionWebhook(instance,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
     res.status(201).json({success:true,instance:instance,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not create instance')}});
   cr.get('/api/client/instances/:id/connect',async(req,res)=>{try{
@@ -377,10 +425,10 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     if(!q.rowCount)return fail(res,404,'Instance not found');
     const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));
     let webhookStatus='Active',webhookError=null;
-    try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
+    try{await ensureClientEvolutionWebhook(name,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
     res.json({success:true,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not get QR')}});
-  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
+  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
   cr.post('/api/client/instances/:id/disconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const data=await evolution('/instance/logout/'+encodeURIComponent(q.rows[0].instance_name),'DELETE');res.json({success:true,data})}catch(error){console.error('WhatsApp disconnect failed',error);fail(res,error.status||502,error.message||'Could not disconnect instance')}});
   cr.get('/api/client/instances/:id/status',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
@@ -571,7 +619,32 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.patch('/api/client/templates/:id',async(req,res)=>{try{const name=String(req.body?.name||'').trim().slice(0,80),body=String(req.body?.body||'').trim(),media=String(req.body?.mediaData||'').trim();if(!name||(!body&&!media)||body.length>4000)return fail(res,400,'Template name and a message or image are required');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}const q=await pool.query('update wa_client_templates set name=$1,body=$2,media_url=$3,updated_at=now() where id=$4 and client_id=$5 returning id,name,body,media_url,created_at,updated_at',[name,body,media||null,req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Template not found');res.json({success:true,template:q.rows[0]})}catch(e){if(e.code==='23505')return fail(res,409,'A template with this name already exists');console.error(e);fail(res,500,'Could not update template')}});
   cr.delete('/api/client/templates/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_client_templates where id=$1 and client_id=$2 returning id',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Template not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete template')}});
   app.use(cr);
-
+  app.get('/api/webhooks/evolution-status',clientAuth,async(req,res)=>{try{
+    const name=String(req.query.instance||'').trim();
+    if(!name)return fail(res,400,'Instance is required');
+    const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
+    const provider=await evolution('/webhook/find/'+encodeURIComponent(name));
+    const config=provider?.webhook||provider?.data?.webhook||provider?.data||provider;
+    const url=String(config?.url||''),events=Array.isArray(config?.events)?config.events.map(String):[];
+    const expected=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
+    const configured=config?.enabled===true&&url.includes('/api/evolution/webhook')&&expected.every(event=>events.includes(event));
+    const delivery=await pool.query('select last_delivery_at from wa_client_instance_webhooks where client_id=$1 and instance_name=$2',[req.client.id,name]);
+    const safeProviderResponse={enabled:config?.enabled===true,url:url.replace(/([?&]token=)[^&]+/,'$1****'),events,webhook_by_events:config?.webhook_by_events??config?.webhookByEvents??null,webhook_base64:config?.webhook_base64??config?.webhookBase64??null};
+    console.log('[WEBHOOK] Evolution status instance='+name+' clientId='+req.client.id+' configured='+configured);
+    res.json({success:true,instance:name,status:configured?'Configured':'Not configured',url:configured?url.replace(/([?&]token=)[^&]+/,'$1****'):'Not configured',events,lastDelivery:delivery.rows[0]?.last_delivery_at||null,providerResponse:safeProviderResponse});
+  }catch(error){console.error('[WEBHOOK] Evolution status failed clientId='+req.client?.id+' error='+String(error.message||error));fail(res,error.status||502,'Evolution status check failed: '+String(error.message||'Unknown provider error').slice(0,300))}});
+  app.post('/api/webhooks/retry-evolution',clientAuth,async(req,res)=>{try{
+    const name=String(req.body?.instance||'').trim();
+    if(!name)return fail(res,400,'Instance is required');
+    const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
+    console.log('[WEBHOOK] Evolution retry requested instance='+name+' clientId='+req.client.id);
+    const result=await ensureClientEvolutionWebhook(name,req.client.id);
+    res.json({success:true,status:'Configured',events:result.events,providerResponse:result.providerResponse});
+  }catch(error){const message=String(error.message||'Unknown Evolution registration error').slice(0,300);console.error('[WEBHOOK] Evolution retry failed clientId='+req.client?.id+' instance='+String(req.body?.instance||'')+' error='+message);fail(res,error.status||502,'Evolution webhook registration failed: '+message)}});
+  app.use('/api/webhooks',(req,res,next)=>{if(req.path==='/evolution-status'||req.path==='/retry-evolution')return next();req.url=req.originalUrl.replace(/^\/api\/webhooks(?=\/|$)/,'/api/client/webhooks');next()},cr);
+  
   async function runClientCampaign(id){
     const q=await pool.query("update wa_campaigns set status='sending',status_reason=null,started_at=now() where id=$1 and client_id is not null and status in ('queued','scheduled') and scheduled_at<=now() returning *",[id]);
     if(!q.rowCount)return;const c=q.rows[0];let paused=false,campaignSent=0;
@@ -624,8 +697,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   function enhanceTables(){document.querySelectorAll('#content table').forEach(t=>{const labels=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());t.querySelectorAll('tr').forEach(r=>[...r.querySelectorAll('td')].forEach((d,i)=>d.dataset.label=labels[i]||'Detail'));if(t.dataset.paged)return;const rows=[...t.querySelectorAll('tr')].filter(r=>r.querySelector('td'));if(!rows.length)return;t.dataset.paged='1';let page=0;const size=10,tools=document.createElement('div'),search=document.createElement('input'),filter=document.createElement('select'),prev=document.createElement('button'),next=document.createElement('button'),info=document.createElement('span');tools.className='table-tools';search.type='search';search.placeholder='Search records';search.setAttribute('aria-label','Search table records');filter.setAttribute('aria-label','Filter records');const filterColumn=Array.from({length:Math.max(0,labels.length-1)},(_,i)=>i+1).find(i=>{const vals=[...new Set(rows.map(r=>r.cells[i]?.textContent.trim()).filter(Boolean))];return vals.length>1&&vals.length<=20});if(filterColumn===undefined){filter.hidden=true}else{const values=[...new Set(rows.map(r=>r.cells[filterColumn]?.textContent.trim()).filter(Boolean))];filter.add(new Option('All '+(labels[filterColumn]||'values'),'') );values.forEach(v=>filter.add(new Option(v,v)))}prev.type='button';prev.textContent='Previous';next.type='button';next.textContent='Next';tools.append(search,filter,prev,info,next);t.parentElement.insertBefore(tools,t);const draw=()=>{const term=search.value.toLowerCase(),selected=filter.value,matched=rows.filter(r=>r.textContent.toLowerCase().includes(term)&&(!selected||r.cells[filterColumn]?.textContent.trim()===selected)),pages=Math.max(1,Math.ceil(matched.length/size));page=Math.min(page,pages-1);const visible=new Set(matched.slice(page*size,(page+1)*size));rows.forEach(r=>r.hidden=!visible.has(r));info.textContent='Page '+(page+1)+' of '+pages+' · '+matched.length+' records';prev.disabled=page===0;next.disabled=page>=pages-1};search.oninput=()=>{page=0;draw()};filter.onchange=()=>{page=0;draw()};prev.onclick=()=>{page=Math.max(0,page-1);draw()};next.onclick=()=>{page++;draw()};draw()})}
   const cardObserver=new MutationObserver(enhanceTables);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let pendingButton=null;function validateAction(e){const b=e.target.closest('button');if(!b||b.id==='create'||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;const root=b.closest('section')||b.closest('.card')||document;let first=null;root.querySelectorAll('input,select,textarea').forEach(el=>{if(!el.required)return;let error=el.parentElement.querySelector(':scope > .field-error');if(!el.checkValidity()){if(!error){error=document.createElement('span');error.className='field-error';el.insertAdjacentElement('afterend',error)}error.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(error){error.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateAction(e);if(e.defaultPrevented)return;const b=e.target.closest('button');if(!b||b.id==='create'||b.disabled||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;pendingButton=b;b.disabled=true;b.classList.add('is-loading')},true);document.addEventListener('input',e=>{const el=e.target;if(!el.matches('input,select,textarea'))return;const error=el.parentElement.querySelector(':scope > .field-error');if(error&&el.checkValidity()){error.remove();el.classList.remove('is-invalid')}},true);async function api(url,opts={}){try{const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(typeof j.error==='string'?j.error:'Request failed');return j}finally{if(pendingButton){pendingButton.disabled=false;pendingButton.classList.remove('is-loading');pendingButton=null}}}
-  function say(x){$('msg').textContent=x}async function compressImageFile(file,previewId){if(!file)return '';if(file.size>10*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPG, PNG or WEBP image up to 10 MB');const source=await createImageBitmap(file);const scale=Math.min(1,1800/Math.max(source.width,source.height));const canvas=document.createElement('canvas');canvas.width=Math.round(source.width*scale);canvas.height=Math.round(source.height*scale);canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));for(let q=.78;blob&&blob.size>4*1024*1024&&q>=.4;q-=.12)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',q));if(!blob||blob.size>5*1024*1024)throw Error('Could not compress image below 5 MB');const data='data:image/jpeg;base64,'+await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob)});$(previewId).innerHTML='<img class="image-preview" alt="Image preview" src="'+data+'"><p>Original: '+(file.size/1024/1024).toFixed(2)+' MB · '+source.width+' × '+source.height+' px</p><p>Compressed: '+(blob.size/1024/1024).toFixed(2)+' MB · '+canvas.width+' × '+canvas.height+' px</p>';return data}function fieldError(id,message){const el=$(id);if(!el)return;let n=$(id+'Error');if(!n){n=document.createElement('small');n.id=id+'Error';n.className='field-error';el.insertAdjacentElement('afterend',n)}n.textContent=message;el.classList.add('is-invalid');el.setAttribute('aria-invalid','true');el.focus()}
+  let pendingButton=null;function validateAction(e){const b=e.target.closest('button');if(!b||b.id==='create'||b.closest('[data-webhook-area]')||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;const root=b.closest('section')||b.closest('.card')||document;let first=null;root.querySelectorAll('input,select,textarea').forEach(el=>{if(!el.required)return;let error=el.parentElement.querySelector(':scope > .field-error');if(!el.checkValidity()){if(!error){error=document.createElement('span');error.className='field-error';el.insertAdjacentElement('afterend',error)}error.textContent=el.validationMessage||'This field is required';el.classList.add('is-invalid');if(!first)first=el}else if(error){error.remove();el.classList.remove('is-invalid')}});if(first){e.preventDefault();e.stopImmediatePropagation();first.focus()}}document.addEventListener('click',e=>{validateAction(e);if(e.defaultPrevented)return;const b=e.target.closest('button');if(!b||b.id==='create'||b.closest('[data-webhook-area]')||b.disabled||!/save|send|connect|reconnect|refresh|create|import|add|unlock|test/i.test(b.textContent||''))return;pendingButton=b;b.disabled=true;b.classList.add('is-loading')},true);document.addEventListener('input',e=>{const el=e.target;if(!el.matches('input,select,textarea'))return;const error=el.parentElement.querySelector(':scope > .field-error');if(error&&el.checkValidity()){error.remove();el.classList.remove('is-invalid')}},true);async function api(url,opts={}){try{const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const j=await r.json().catch(()=>({error:'Invalid response'}));if(!r.ok)throw Error(typeof j.error==='string'?j.error:'Request failed');return j}finally{if(pendingButton){pendingButton.disabled=false;pendingButton.classList.remove('is-loading');pendingButton=null}}}
+  function say(x){const el=$('msg');if(el)el.textContent=String(x??'')}async function compressImageFile(file,previewId){if(!file)return '';if(file.size>10*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPG, PNG or WEBP image up to 10 MB');const source=await createImageBitmap(file);const scale=Math.min(1,1800/Math.max(source.width,source.height));const canvas=document.createElement('canvas');canvas.width=Math.round(source.width*scale);canvas.height=Math.round(source.height*scale);canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));for(let q=.78;blob&&blob.size>4*1024*1024&&q>=.4;q-=.12)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',q));if(!blob||blob.size>5*1024*1024)throw Error('Could not compress image below 5 MB');const data='data:image/jpeg;base64,'+await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob)});$(previewId).innerHTML='<img class="image-preview" alt="Image preview" src="'+data+'"><p>Original: '+(file.size/1024/1024).toFixed(2)+' MB · '+source.width+' × '+source.height+' px</p><p>Compressed: '+(blob.size/1024/1024).toFixed(2)+' MB · '+canvas.width+' × '+canvas.height+' px</p>';return data}function fieldError(id,message){const el=$(id);if(!el)return;let n=$(id+'Error');if(!n){n=document.createElement('small');n.id=id+'Error';n.className='field-error';el.insertAdjacentElement('afterend',n)}n.textContent=message;el.classList.add('is-invalid');el.setAttribute('aria-invalid','true');el.focus()}
   function show(me){if(me?.client)clientInfo=me.client;if(clientInfo&&$('tenantTitle'))$('tenantTitle').textContent=clientInfo.username;if($('content'))cardObserver.observe($('content'),{childList:true,subtree:true});$('login').classList.toggle('hidden',!!token);$('app').classList.toggle('hidden',!token);if(token)render()}
   $('loginBtn').onclick=async()=>{try{const j=await api('/api/client/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value,clientCode:$('clientCode').value})});token=j.token;clientInfo=j.client;sessionStorage.setItem('wa_client_token',token);show()}catch(e){fieldError('password',e.message);$('loginError').textContent=e.message}};
   $('logout').onclick=async()=>{try{await api('/api/client/logout',{method:'POST'})}catch{}token='';sessionStorage.removeItem('wa_client_token');show()};
@@ -655,18 +728,74 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     }
     if(tab==='webhooks'){
       const [j,evolutionHooks]=await Promise.all([api('/api/client/webhooks'),api('/api/client/evolution-webhook')]);
-      const callbacks=evolutionHooks.callbacks.length?evolutionHooks.callbacks.map(h=>'<div class="row" style="justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E2E8F0"><div style="min-width:0"><strong>'+String(h.instance).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</strong><div class="muted" style="overflow-wrap:anywhere">'+String(h.url).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</div><div class="muted">Events: '+(h.events.join(', ')||'Not configured')+'</div><div class="muted">Last Delivery: '+(h.lastDelivery?new Date(h.lastDelivery).toLocaleString():'Never')+'</div>'+(h.error?'<div style="color:#b91c1c">'+String(h.error).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))+'</div>':'')+'<button type="button" data-retry-evolution-hook="'+esc(h.instance)+'">Retry webhook registration</button></div><strong style="color:'+(h.status==='Active'?'#15803d':'#b91c1c')+'">'+h.status+'</strong></div>').join(''):'<p class="muted">No WhatsApp instances are connected to this workspace.</p>';
-      document.querySelectorAll('[data-retry-evolution-hook]').forEach(button=>button.onclick=async()=>{const instance=button.dataset.retryEvolutionHook;button.disabled=true;button.textContent='Registering…';try{await api('/api/client/evolution-webhook/'+encodeURIComponent(instance)+'/retry',{method:'POST'});await render()}catch(error){say(error.message);button.disabled=false;button.textContent='Retry webhook registration'}});
-      const options=j.events.map(e=>'<label style="display:inline-flex;gap:6px;margin:6px 14px 6px 0"><input type="checkbox" name="webhookEvent" value="'+e+'"> '+e+'</label>').join('');
-      $('content').innerHTML='<section><h3>WhatsApp Delivery Callback</h3><p class="muted">Read-only Evolution callback configuration for your connected WhatsApp instances.</p><div>'+callbacks+'</div></section><section><div class="row" style="justify-content:space-between;align-items:center"><div><h3>Webhook endpoints</h3><p class="muted">Configure HTTPS endpoints and inspect delivery results for this workspace.</p></div><button class="primary" id="addWebhook">+ Add webhook</button></div><div id="webhookForm" hidden><label for="webhookUrl">Endpoint URL</label><input id="webhookUrl" type="url" placeholder="https://example.com/webhooks/slimsmart" required style="width:min(100%,680px)"><div><strong>Events</strong><div id="webhookEvents">'+options+'</div></div><div class="row"><button class="primary" id="saveWebhook">Save webhook</button><button id="cancelWebhook">Cancel</button></div></div><div class="tablewrap"><table><tr><th>URL</th><th>Events</th><th>Status</th><th>Last delivery</th><th>Actions</th></tr>'+j.webhooks.map(w=>'<tr><td>'+String(w.url).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td><td>'+w.events.join(', ')+'</td><td>'+(w.last_status==='failed'?'<span style="color:#b91c1c;font-weight:700">Failed</span>':w.enabled?'Enabled':'Disabled')+'</td><td>'+(w.last_delivery?new Date(w.last_delivery).toLocaleString():'Never')+'</td><td><button data-test-hook="'+w.id+'">Test Webhook</button> <button data-edit-hook="'+w.id+'">Configure</button> <button data-logs-hook="'+w.id+'">Delivery Logs</button></td></tr>').join('')+'</table></div><div id="webhookLogs"></div><p id="webhookResult" role="status"></p></section>';
+      const content=$('content');if(!content)return;
+      const safe=value=>esc(String(value??''));
+      const callbackRows=evolutionHooks.callbacks||[];
+      const callbacks=callbackRows.length?callbackRows.map(h=>'<div class="row" style="justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E2E8F0"><div style="min-width:0"><strong>'+safe(h.instance)+'</strong><div class="muted" style="overflow-wrap:anywhere">'+safe(h.url)+'</div><div class="muted">Events: '+safe((h.events||[]).join(', ')||'Not configured')+'</div><div class="muted">Last Delivery: '+(h.lastDelivery?safe(new Date(h.lastDelivery).toLocaleString()):'Never')+'</div>'+(h.error?'<div style="color:#b91c1c" role="alert">'+safe(h.error)+'</div>':'')+'<button type="button" data-retry-evolution-hook="'+safe(h.instance)+'">Retry webhook registration</button></div><strong style="color:'+(h.status==='Active'?'#15803d':'#b91c1c')+'">'+safe(h.status==='Active'?'Configured':h.status)+'</strong></div>').join(''):'<p class="muted">No WhatsApp instances are connected to this workspace.</p>';
+      const options=(j.events||[]).map(e=>'<label style="display:inline-flex;gap:6px;margin:6px 14px 6px 0"><input type="checkbox" name="webhookEvent" value="'+safe(e)+'"> '+safe(e)+'</label>').join('');
+      content.innerHTML='<div data-webhook-area><section><h3>WhatsApp Delivery Callback</h3><p class="muted">Read-only Evolution callback configuration for your connected WhatsApp instances.</p><div>'+callbacks+'</div><p id="evolutionHookResult" role="status"></p></section><section><div class="row" style="justify-content:space-between;align-items:center"><div><h3>Webhook endpoints</h3><p class="muted">Configure HTTPS endpoints and inspect delivery results for this workspace.</p></div><button class="primary" id="addWebhook" type="button">+ Add webhook</button></div><div id="webhookForm" hidden><label for="webhookUrl">Endpoint URL</label><input id="webhookUrl" type="url" placeholder="https://example.com/webhooks/slimsmart" required style="width:min(100%,680px)"><div><strong>Events</strong><div id="webhookEvents">'+options+'</div></div><label style="display:flex;align-items:center;gap:8px"><input id="webhookActive" type="checkbox" checked style="width:auto;margin:0"> Active</label><label for="webhookSecret">Secret (optional)</label><input id="webhookSecret" type="password" autocomplete="new-password" maxlength="500" placeholder="Optional signing secret; never shown again"><label id="webhookClearSecretLabel" style="display:none;align-items:center;gap:8px"><input id="webhookClearSecret" type="checkbox" style="width:auto;margin:0"> Remove existing secret</label><div class="row"><button class="primary" id="saveWebhook" type="button">Save webhook</button><button id="cancelWebhook" type="button">Cancel</button></div></div><div class="tablewrap"><table><tr><th>URL</th><th>Events</th><th>Status</th><th>Last delivery</th><th>Actions</th></tr>'+(j.webhooks||[]).map(w=>'<tr><td>'+safe(w.url)+'</td><td>'+safe((w.events||[]).join(', '))+'</td><td>'+(w.last_status==='failed'?'<span style="color:#b91c1c;font-weight:700">Failed</span>':w.enabled?'Enabled':'Disabled')+'</td><td>'+(w.last_delivery?safe(new Date(w.last_delivery).toLocaleString()):'Never')+'</td><td><button type="button" data-test-hook="'+safe(w.id)+'">Test</button> <button type="button" data-edit-hook="'+safe(w.id)+'">Edit</button> <button type="button" data-delete-hook="'+safe(w.id)+'">Delete</button> <button type="button" data-logs-hook="'+safe(w.id)+'">Logs</button></td></tr>').join('')+'</table></div><div id="webhookLogs"></div><p id="webhookResult" role="status"></p></section></div>';
       let editing=null;
-      const form=$('webhookForm');
-      $('addWebhook').onclick=()=>{editing=null;$('webhookUrl').value='';document.querySelectorAll('[name=webhookEvent]').forEach(x=>x.checked=false);form.hidden=false};
-      $('cancelWebhook').onclick=()=>{form.hidden=true};
-      $('saveWebhook').onclick=async()=>{const url=$('webhookUrl').value.trim(),events=[...document.querySelectorAll('[name=webhookEvent]:checked')].map(x=>x.value);try{if(!url||!events.length)throw Error('Enter an HTTPS URL and select at least one event');await api(editing?'/api/client/webhooks/'+editing:'/api/client/webhooks',{method:editing?'PATCH':'POST',body:JSON.stringify({url,events})});say('Webhook saved');render()}catch(e){$('webhookResult').textContent=e.message}};
-      document.querySelectorAll('[data-edit-hook]').forEach(b=>b.onclick=()=>{const w=j.webhooks.find(x=>String(x.id)===b.dataset.editHook);if(!w)return;editing=w.id;$('webhookUrl').value=w.url;document.querySelectorAll('[name=webhookEvent]').forEach(x=>x.checked=w.events.includes(x.value));form.hidden=false});
-      document.querySelectorAll('[data-test-hook]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/client/webhooks/'+b.dataset.testHook+'/test',{method:'POST',body:'{}'});$('webhookResult').textContent=r.success?'Test delivered successfully (HTTP '+r.responseStatus+')':'Test failed: '+(r.responseBody||r.responseStatus||'delivery error');}catch(e){$('webhookResult').textContent='Test failed: '+e.message}});
-      document.querySelectorAll('[data-logs-hook]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/client/webhooks/'+b.dataset.logsHook+'/deliveries');$('webhookLogs').innerHTML='<h4>Last 50 deliveries</h4><table><tr><th>Event</th><th>Status</th><th>Time</th><th>Response</th></tr>'+r.deliveries.map(d=>'<tr><td>'+d.event+'</td><td>'+(d.status==='failed'?'<strong style="color:#b91c1c">Failed</strong>':'Success')+'</td><td>'+new Date(d.created_at).toLocaleString()+'</td><td>'+String(d.response_status||'—')+' '+String(d.response_body||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</td></tr>').join('')+'</table>'}catch(e){$('webhookLogs').textContent=e.message}});
+      const getHook=id=>content.querySelector('#'+id);
+      const writeHook=(id,value)=>{const el=getHook(id);if(el)el.textContent=String(value??'')};
+      const showHookError=(id,error)=>{const el=getHook(id);if(el){el.textContent=String(error?.message||error||'Request failed');el.style.color='#b91c1c';el.setAttribute('role','alert')}};
+      const setBusy=(button,label)=>{if(!button)return;button.dataset.originalLabel=button.dataset.originalLabel||button.textContent;button.disabled=true;button.textContent=label||'Working…'};
+      const resetBusy=button=>{if(button&&button.isConnected){button.disabled=false;button.textContent=button.dataset.originalLabel||button.textContent}};
+      content.onclick=async event=>{
+        const button=event.target?.closest?.('button');if(!button||!content.contains(button))return;
+        if(button.id==='addWebhook'){
+          const form=getHook('webhookForm'),url=getHook('webhookUrl'),secret=getHook('webhookSecret'),active=getHook('webhookActive'),clearLabel=getHook('webhookClearSecretLabel'),clear=getHook('webhookClearSecret');
+          if(!form||!url||!secret||!active)return;
+          editing=null;url.value='';secret.value='';active.checked=true;if(clear)clear.checked=false;if(clearLabel)clearLabel.style.display='none';
+          content.querySelectorAll('[name=webhookEvent]').forEach(input=>{input.checked=false});
+          writeHook('webhookResult','');form.hidden=false;return;
+        }
+        if(button.id==='cancelWebhook'){const form=getHook('webhookForm');if(form)form.hidden=true;return}
+        if(button.matches('[data-retry-evolution-hook]')){
+          const instance=button.dataset.retryEvolutionHook;setBusy(button,'Registering…');
+          try{const result=await api('/api/webhooks/retry-evolution',{method:'POST',body:JSON.stringify({instance})});say('Evolution webhook configured. '+(result.events||[]).join(', ')+' · Provider: '+JSON.stringify(result.providerResponse||{}));await render()}
+          catch(error){showHookError('evolutionHookResult',error);resetBusy(button)}
+          return;
+        }
+        if(button.id==='saveWebhook'){
+          const urlInput=getHook('webhookUrl'),secretInput=getHook('webhookSecret'),activeInput=getHook('webhookActive'),clearInput=getHook('webhookClearSecret');
+          if(!urlInput||!secretInput||!activeInput){showHookError('webhookResult','Webhook form is unavailable. Reopen the page and try again.');return}
+          const url=String(urlInput.value||'').trim(),events=[...content.querySelectorAll('[name=webhookEvent]:checked')].map(input=>input.value),secret=String(secretInput.value||'');
+          try{
+            const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.username||parsed.password)throw Error('Webhook URL must be a valid HTTPS URL');
+            if(!events.length)throw Error('Select at least one webhook event');
+            if(secret.length>500)throw Error('Webhook secret must be 500 characters or fewer');
+            setBusy(button,'Saving…');
+            await api(editing?'/api/client/webhooks/'+encodeURIComponent(editing):'/api/client/webhooks',{method:editing?'PATCH':'POST',body:JSON.stringify({url,events,active:activeInput.checked,secret,clearSecret:!!(clearInput&&clearInput.checked)})});
+            say(editing?'Webhook updated':'Webhook added');await render();
+          }catch(error){showHookError('webhookResult',error);resetBusy(button)}
+          return;
+        }
+        if(button.matches('[data-edit-hook]')){
+          const item=j.webhooks.find(row=>String(row.id)===button.dataset.editHook),form=getHook('webhookForm'),url=getHook('webhookUrl'),secret=getHook('webhookSecret'),active=getHook('webhookActive'),clearLabel=getHook('webhookClearSecretLabel'),clear=getHook('webhookClearSecret');
+          if(!item||!form||!url||!secret||!active)return;
+          editing=item.id;url.value=item.url;secret.value='';active.checked=item.enabled!==false;if(clear)clear.checked=false;if(clearLabel)clearLabel.style.display='flex';
+          content.querySelectorAll('[name=webhookEvent]').forEach(input=>{input.checked=(item.events||[]).includes(input.value)});
+          form.hidden=false;return;
+        }
+        if(button.matches('[data-test-hook]')){
+          setBusy(button,'Testing…');
+          try{const result=await api('/api/client/webhooks/'+encodeURIComponent(button.dataset.testHook)+'/test',{method:'POST',body:'{}'});say(result.success?'Test delivered successfully (HTTP '+result.responseStatus+')':'Test failed: '+(result.responseBody||result.responseStatus||'delivery error'));await render()}
+          catch(error){showHookError('webhookResult',error);resetBusy(button)}
+          return;
+        }
+        if(button.matches('[data-delete-hook]')){
+          const id=button.dataset.deleteHook;if(!id||!window.confirm('Delete this webhook endpoint?'))return;setBusy(button,'Deleting…');
+          try{await api('/api/client/webhooks/'+encodeURIComponent(id),{method:'DELETE'});say('Webhook deleted');await render()}
+          catch(error){showHookError('webhookResult',error);resetBusy(button)}
+          return;
+        }
+        if(button.matches('[data-logs-hook]')){
+          setBusy(button,'Loading…');
+          try{const result=await api('/api/client/webhooks/'+encodeURIComponent(button.dataset.logsHook)+'/deliveries');const logs=getHook('webhookLogs');if(logs)logs.innerHTML='<h4>Last 50 deliveries</h4><table><tr><th>Event</th><th>Status</th><th>Time</th><th>Response</th></tr>'+result.deliveries.map(row=>'<tr><td>'+safe(row.event)+'</td><td>'+(row.status==='failed'?'<strong style="color:#b91c1c">Failed</strong>':'Success')+'</td><td>'+safe(new Date(row.created_at).toLocaleString())+'</td><td>'+safe(row.response_status||'—')+' '+safe(row.response_body||'')+'</td></tr>').join('')+'</table>'}
+          catch(error){showHookError('webhookLogs',error)}
+          finally{resetBusy(button)}
+        }
+      };
     }
     if(tab==='help'){$('content').innerHTML='<section><h3>Getting started</h3><ol><li>Create a WhatsApp instance.</li><li>Scan the QR code using WhatsApp → Linked devices.</li><li>Import contacts and record consent before messaging.</li><li>Create a campaign using opted-in contacts only.</li></ol></section><section><h3>Support</h3><p>Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></p></section>'}
     if(tab==='templates'){const j=await api('/api/client/templates');$('content').innerHTML='<section><div class="row" style="justify-content:space-between;align-items:center"><h3>Message templates</h3><button class="primary" id="newTemplate">+ New Template</button></div><div id="templateForm" hidden><label for="templateName">Template name</label><input id="templateName" maxlength="80" placeholder="Welcome message" required><label for="templateBody">Message / image caption</label><textarea id="templateBody" maxlength="4000" placeholder="Hello {{name}}, welcome to our updates."></textarea><label for="templateImageFile">Template image (JPG, PNG, WEBP · max 10 MB)</label><input id="templateImageFile" type="file" accept="image/jpeg,image/png,image/webp"><div id="templateImagePreview" class="image-preview-wrap">Preview, file size and dimensions appear here.</div><div class="row"><button class="primary" id="saveTemplate">Save template</button><button type="button" id="cancelTemplate">Cancel</button></div></div><div id="templateRows"></div></section>';let templateImage='',editingTemplateId=null;const resetForm=()=>{editingTemplateId=null;$('templateName').value='';$('templateBody').value='';$('templateImageFile').value='';templateImage='';$('templateImagePreview').textContent='Preview, file size and dimensions appear here.';$('saveTemplate').textContent='Save template';$('templateForm').hidden=true};const draw=()=>{$('templateRows').innerHTML=j.templates.length?j.templates.map(t=>'<article class="template-row">'+(t.media_url?'<img class="template-thumb" alt="Template image" src="'+esc(t.media_url)+'">':'')+'<strong>'+esc(t.name)+'</strong><p>'+esc(t.body)+'</p><div class="row"><button data-edit-template="'+t.id+'">Edit</button><button data-delete-template="'+t.id+'">Delete</button></div></article>').join(''):'<p class="muted">No saved templates yet. Select New Template to create one.</p>'};draw();$('newTemplate').onclick=()=>{resetForm();$('templateForm').hidden=false;$('templateName').focus()};$('cancelTemplate').onclick=resetForm;$('templateImageFile').onchange=async()=>{try{templateImage=await compressImageFile($('templateImageFile').files[0],'templateImagePreview')}catch(e){templateImage='';say(e.message)}};$('saveTemplate').onclick=async()=>{try{const x=await api(editingTemplateId?'/api/client/templates/'+editingTemplateId:'/api/client/templates',{method:editingTemplateId?'PATCH':'POST',body:JSON.stringify({name:$('templateName').value,body:$('templateBody').value,mediaData:templateImage})});j.templates=j.templates.filter(t=>String(t.id)!==String(x.template.id));j.templates.push(x.template);resetForm();draw();say('Template saved')}catch(e){fieldError('templateName',e.message)}};document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>{const t=j.templates.find(x=>String(x.id)===b.dataset.editTemplate);if(!t)return;editingTemplateId=t.id;$('templateForm').hidden=false;$('templateName').value=t.name;$('templateBody').value=t.body;$('templateImageFile').value='';templateImage=t.media_url||'';$('templateImagePreview').innerHTML=templateImage?'<img class="image-preview" alt="Template image" src="'+esc(templateImage)+'"><p>Existing template image.</p>':'No image selected.';$('saveTemplate').textContent='Update template';$('templateName').focus()});document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this template?'))return;try{await api('/api/client/templates/'+b.dataset.deleteTemplate,{method:'DELETE'});j.templates=j.templates.filter(t=>String(t.id)!==b.dataset.deleteTemplate);draw()}catch(e){say(e.message)}})}

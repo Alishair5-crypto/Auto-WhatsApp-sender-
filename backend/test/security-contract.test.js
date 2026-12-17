@@ -193,7 +193,7 @@ test('admin instance QR job uses bounded Evolution requests and safe QR display'
 test('client webhook management is authenticated, tenant-scoped, and bounded to 50 delivery logs', async () => {
   const client = await read('../src/client-dashboard.js');
   assert.match(client, /cr\.get\('\/api\/client\/webhooks'/);
-  assert.match(client, /insert into wa_client_webhooks\(client_id,url,events,enabled\)/);
+  assert.match(client, /insert into wa_client_webhooks\(client_id,url,events,enabled,secret_encrypted\)/);
   assert.match(client, /where w\.client_id=\$1/);
   assert.match(client, /where id=\$4 and client_id=\$5/);
   assert.match(client, /where webhook_id=\$1 and client_id=\$2 order by created_at desc limit 50/);
