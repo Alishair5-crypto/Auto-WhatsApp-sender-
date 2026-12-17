@@ -248,38 +248,6 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
-  // New pool-campaign API. It does not call or modify the legacy campaign sender.
-  cr.get('/api/client/pool-campaign-settings',async(req,res)=>{try{
-    const cap=await pool.query('select total_cap from wa_client_campaign_limits where client_id=$1',[req.client.id]);
-    const allocated=await pool.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
-    const totalCap=Number(cap.rows[0]?.total_cap||500),used=Number(allocated.rows[0]?.total||0);
-    res.json({success:true,totalCap,allocated:used,available:Math.max(0,totalCap-used),timezone:'Asia/Karachi',windowStart:'09:00',windowEnd:'18:00'});
-  }catch(e){console.error('Pool campaign settings failed',e);fail(res,500,'Could not load pool campaign settings')}});
-  cr.post('/api/client/pool-campaigns',async(req,res)=>{
-    const db=typeof pool.connect==='function'?await pool.connect():pool;let transaction=false;
-    try{
-      const name=String(req.body?.name||'Pool campaign').trim().slice(0,120);
-      const totalTarget=Number(req.body?.totalTarget),dailyTarget=Number(req.body?.dailyTarget);
-      if(!Number.isSafeInteger(totalTarget)||!Number.isSafeInteger(dailyTarget))return fail(res,400,'Total and daily targets must be whole numbers');
-      await db.query('begin');transaction=true;
-      await db.query('insert into wa_client_campaign_limits(client_id,total_cap) values($1,500) on conflict(client_id) do nothing',[req.client.id]);
-      const cap=await db.query('select total_cap from wa_client_campaign_limits where client_id=$1 for update',[req.client.id]);
-      const used=await db.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
-      const error=validatePoolTargets({totalTarget,dailyTarget,cap:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)});
-      if(error){await db.query('rollback');transaction=false;return fail(res,409,error)}
-      const window=poolWindowState(new Date());
-      const created=await db.query(`insert into wa_campaign_pools(client_id,name,total_target,daily_target,status,next_run_at)
-        values($1,$2,$3,$4,'queued',$5) returning id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at`,
-        [req.client.id,name,totalTarget,dailyTarget,window.nextRunAt]);
-      await db.query('commit');transaction=false;
-      res.status(201).json({success:true,campaign:created.rows[0],cap:{total:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)+totalTarget,remaining:Number(cap.rows[0].total_cap)-Number(used.rows[0].total)-totalTarget},queuedUntil:window.nextRunAt,windowOpen:window.inside});
-    }catch(e){if(transaction)await db.query('rollback').catch(()=>{});console.error('Pool campaign create failed',e);fail(res,500,'Could not create pool campaign')}finally{if(db!==pool)db.release()}
-  });
-  cr.get('/api/client/pool-campaigns',async(req,res)=>{try{
-    const q=await pool.query('select id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at from wa_campaign_pools where client_id=$1 order by created_at desc limit 100',[req.client.id]);
-    res.json({success:true,campaigns:q.rows});
-  }catch(e){console.error('Pool campaign list failed',e);fail(res,500,'Could not load pool campaigns')}});
-
   const adminRouter=express.Router();adminRouter.use('/api/admin',admin);
   adminRouter.get('/api/admin/clients',async(_req,res)=>{try{
     const q=await pool.query(`select c.id,c.client_code,c.username,c.enabled,c.created_at,
@@ -424,6 +392,39 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   app.post('/api/client/logout',clientAuth,async(req,res)=>{await pool.query('delete from wa_client_sessions where token_hash=$1',[hash(String(req.headers.authorization||'').replace(/^Bearer\s+/i,''))]);res.json({success:true})});
 
   const cr=express.Router();cr.use('/api/client',clientAuth);
+  // New pool-campaign API. It does not call or modify the legacy campaign sender.
+  cr.get('/api/client/pool-campaign-settings',async(req,res)=>{try{
+    const cap=await pool.query('select total_cap from wa_client_campaign_limits where client_id=$1',[req.client.id]);
+    const allocated=await pool.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
+    const totalCap=Number(cap.rows[0]?.total_cap||500),used=Number(allocated.rows[0]?.total||0);
+    res.json({success:true,totalCap,allocated:used,available:Math.max(0,totalCap-used),timezone:'Asia/Karachi',windowStart:'09:00',windowEnd:'18:00'});
+  }catch(e){console.error('Pool campaign settings failed',e);fail(res,500,'Could not load pool campaign settings')}});
+  cr.post('/api/client/pool-campaigns',async(req,res)=>{
+    const db=typeof pool.connect==='function'?await pool.connect():pool;let transaction=false;
+    try{
+      const name=String(req.body?.name||'Pool campaign').trim().slice(0,120);
+      const totalTarget=Number(req.body?.totalTarget),dailyTarget=Number(req.body?.dailyTarget);
+      if(!Number.isSafeInteger(totalTarget)||!Number.isSafeInteger(dailyTarget))return fail(res,400,'Total and daily targets must be whole numbers');
+      await db.query('begin');transaction=true;
+      await db.query('insert into wa_client_campaign_limits(client_id,total_cap) values($1,500) on conflict(client_id) do nothing',[req.client.id]);
+      const cap=await db.query('select total_cap from wa_client_campaign_limits where client_id=$1 for update',[req.client.id]);
+      const used=await db.query('select coalesce(sum(total_target),0)::int total from wa_campaign_pools where client_id=$1',[req.client.id]);
+      const error=validatePoolTargets({totalTarget,dailyTarget,cap:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)});
+      if(error){await db.query('rollback');transaction=false;return fail(res,409,error)}
+      const window=poolWindowState(new Date());
+      const created=await db.query(`insert into wa_campaign_pools(client_id,name,total_target,daily_target,status,next_run_at)
+        values($1,$2,$3,$4,'queued',$5) returning id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at`,
+        [req.client.id,name,totalTarget,dailyTarget,window.nextRunAt]);
+      await db.query('commit');transaction=false;
+      res.status(201).json({success:true,campaign:created.rows[0],cap:{total:Number(cap.rows[0].total_cap),allocated:Number(used.rows[0].total)+totalTarget,remaining:Number(cap.rows[0].total_cap)-Number(used.rows[0].total)-totalTarget},queuedUntil:window.nextRunAt,windowOpen:window.inside});
+    }catch(e){if(transaction)await db.query('rollback').catch(()=>{});console.error('Pool campaign create failed',e);fail(res,500,'Could not create pool campaign')}finally{if(db!==pool)db.release()}
+  });
+  cr.get('/api/client/pool-campaigns',async(req,res)=>{try{
+    const q=await pool.query('select id,name,total_target,daily_target,status,cursor_position,next_run_at,timezone,window_start,window_end,created_at from wa_campaign_pools where client_id=$1 order by created_at desc limit 100',[req.client.id]);
+    res.json({success:true,campaigns:q.rows});
+  }catch(e){console.error('Pool campaign list failed',e);fail(res,500,'Could not load pool campaigns')}});
+
+
   cr.use((req,res,next)=>{const started=process.hrtime.bigint();res.on('finish',()=>console.log('[PERF] '+req.method+' '+req.path+' '+(Number(process.hrtime.bigint()-started)/1e6).toFixed(1)+'ms status='+res.statusCode));next()});
   const dashboardStatsCache=new Map();
   cr.get('/api/client/dashboard-stats',async(req,res)=>{try{const key=String(req.client.id),hit=dashboardStatsCache.get(key);if(hit&&hit.until>Date.now())return res.json({...hit.data,cached:true});const [contacts,campaigns]=await Promise.all([pool.query('select count(*)::int total from wa_contacts where client_id=$1',[req.client.id]),pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id]),]);const recent=await pool.query('select id,name,status,created_at from wa_campaigns where client_id=$1 order by created_at desc limit 5',[req.client.id]);const data={success:true,totalContacts:contacts.rows[0].total,totalCampaigns:campaigns.rows[0].total,recentCampaigns:recent.rows};dashboardStatsCache.set(key,{data,until:Date.now()+10000});res.json({...data,cached:false})}catch(error){console.error('Dashboard stats failed',error);fail(res,500,'Could not load dashboard stats')}});
