@@ -54,7 +54,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     }
   }
   const evolutionWebhookHandler=async(req,res)=>{try{
-    const event=String(req.body?.event||'').toUpperCase().replace(/[.\\s-]+/g,'_'),data=req.body?.data||{};
+    const event=String(req.body?.event||'').toUpperCase().replace(/[.\s-]+/g,'_'),data=req.body?.data||{};
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
     const firstUpdate=Array.isArray(data)?data[0]:data;
     const firstReceipt=extractEvolutionMessageUpdate(firstUpdate,req.body);
@@ -77,7 +77,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
         if(key.fromMe)continue;
         const text=String(payload.conversation||payload.extendedTextMessage?.text||payload.imageMessage?.caption||'').trim().toLowerCase();
         if(!['stop','unsubscribe','cancel','end','quit'].includes(text))continue;
-        const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\\D/g,'');
+        const jid=String(key.remoteJid||'').split('@')[0].split(':')[0],phone=jid.replace(/\D/g,'');
         if(phone){const instanceName=String(req.body?.instance||req.body?.instanceName||'');const owner=instanceName?await pool.query('select client_id from wa_client_instances where instance_name=$1',[instanceName]):{rows:[{client_id:null}]};await pool.query("update wa_contacts set opted_in=false,opted_out_at=now() where regexp_replace(phone,'[^0-9]','','g')=$1 and client_id is not distinct from $2",[phone,owner.rows[0]?.client_id??null]);}
       }
     }
