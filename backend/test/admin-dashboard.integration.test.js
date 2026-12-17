@@ -99,9 +99,9 @@ test('Evolution v2.3.8 wrapped DELIVERY_ACK uses keyId, not internal messageId, 
   });
   assert.equal(response.status, 200);
   assert.deepEqual(h.pool.statusUpdates, [{ status: 'delivered', providerId, clientId: 1 }]);
-  assert.match(h.pool.statusUpdateSql[0], /provider_id=\\$3/);
-  assert.match(h.pool.statusUpdateSql[0], /delivered_at=case when \\$1 in \\('delivered','read'\\)/);
-  assert.match(h.pool.statusUpdateSql[0], /updated_at=now\\(\\)/);
+  assert.match(h.pool.statusUpdateSql[0], /provider_id=\$3/);
+  assert.match(h.pool.statusUpdateSql[0], /delivered_at=case when \$1 in \('delivered','read'\)/);
+  assert.match(h.pool.statusUpdateSql[0], /updated_at=now\(\)/);
   assert.ok(h.webhookLogs.some(row => row.level === 'info' && row.message.includes('keyId='+providerId) && row.message.includes('matchedRows=1') && row.message.includes('oldStatus=sent') && row.message.includes('newStatus=delivered')));
 });
 
