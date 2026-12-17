@@ -44,7 +44,7 @@ export function validateContactUpload(fileName,fileMime=''){
   return {valid:true,extension:ext};
 }
 
-export function parseContactWorkbook(buffer,{fileName='contacts.xlsx',fileMime='',groupDefault='',optedInDefault=false}={}){
+export function parseContactWorkbook(buffer,{fileName='contacts.xlsx',fileMime='',groupDefault='',optedInDefault=true}={}){
   const upload=validateContactUpload(fileName,fileMime);
   if(!upload.valid)throw new Error(upload.error);
   const workbook=XLSX.read(buffer,{type:'buffer',raw:true,cellText:false,cellNF:false});
@@ -119,7 +119,7 @@ export function prepareContactImportBatch(rows,offset=0){
     if(seen.has(phone)){inFileDuplicates++;continue}
     seen.add(phone);
     const email=String(row.email||'').trim().slice(0,254);
-    valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email,group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1'});
+    valid.push({name:String(row.name||phone).trim().slice(0,160)||phone,phone,email,group:String(row.group||'').slice(0,100),notes:String(row.notes||'').slice(0,1000),opted:row.opted_in===undefined?true:(row.opted_in===true||String(row.opted_in).toLowerCase()==='true'||String(row.opted_in)==='1')});
   }
   return {valid,invalid,inFileDuplicates};
 }
@@ -129,4 +129,9 @@ export function normalizeBulkContactUpdate(input={}){
   if(typeof input.opted_in==='boolean')update.opted_in=input.opted_in;
   if(typeof input.group==='string')update.group=input.group.trim().slice(0,100);
   return update;
+}
+
+export function summarizeContactImportWrite(returnedRows=[],inFileDuplicates=0){
+  const imported=returnedRows.filter(row=>row.was_inserted===true).length;
+  return {imported,duplicates:returnedRows.length-imported+Number(inFileDuplicates||0)};
 }

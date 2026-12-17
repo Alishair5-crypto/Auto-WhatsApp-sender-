@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import XLSX from 'xlsx';
-import {parseContactWorkbook,normalizeContactPhone,prepareContactImportBatch,validateContactUpload,normalizeBulkContactUpdate} from '../src/contact-import.js';
+import {parseContactWorkbook,normalizeContactPhone,prepareContactImportBatch,validateContactUpload,normalizeBulkContactUpdate,summarizeContactImportWrite} from '../src/contact-import.js';
 
 const workbookBuffer=(rows,bookType='xlsx',sheetName='Sheet1')=>{
   const workbook=XLSX.utils.book_new();
@@ -99,4 +99,19 @@ test('bulk contact updates accept only explicit consent booleans and bounded gro
   assert.deepEqual(normalizeBulkContactUpdate({opted_in:true,group:'  VIP  ',unexpected:'ignored'}),{opted_in:true,group:'VIP'});
   assert.deepEqual(normalizeBulkContactUpdate({opted_in:false,group:'x'.repeat(120)}),{opted_in:false,group:'x'.repeat(100)});
   assert.deepEqual(normalizeBulkContactUpdate({opted_in:'true',group:12,unexpected:true}),{});
+});
+
+
+test('imports default to opted-in unless a workbook explicitly marks a row opted-out',()=>{
+  const defaulted=parse(workbookBuffer([['Name','Phone'],['Ayesha','923001234567']]),'default-consent.xlsx');
+  assert.equal(defaulted.contacts[0].opted_in,true);
+  const explicitOptOut=parse(workbookBuffer([['Name','Phone','Opt In'],['Bilal','923009876543','No']]),'explicit-optout.xlsx');
+  assert.equal(explicitOptOut.contacts[0].opted_in,false);
+  assert.equal(prepareContactImportBatch([{phone:'923001234567'}]).valid[0].opted,true);
+  assert.equal(prepareContactImportBatch([{phone:'923001234567',opted_in:false}]).valid[0].opted,false);
+});
+
+test('database duplicate upserts are counted as skipped while preserving opt-in updates',()=>{
+  assert.deepEqual(summarizeContactImportWrite([{was_inserted:true},{was_inserted:false},{was_inserted:false}],1),{imported:1,duplicates:3});
+  assert.deepEqual(summarizeContactImportWrite([{was_inserted:true}],0),{imported:1,duplicates:0});
 });
