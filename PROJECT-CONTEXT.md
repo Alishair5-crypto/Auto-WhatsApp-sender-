@@ -476,3 +476,13 @@
 - New webhook-specific persistence table records registration state and last Evolution callback timestamp. Provider status response is redacted to prevent exposing the callback token.
 - Latest code commit: `03cc2e55310365b9253f2484c20a25bdc4523a2f`. Run #495 (prior test commit) and run #496 (screenshot/video evidence config) are pending/in progress. Build had passed on earlier iterations, but the latest browser suite, full unit suite and audit have not yet passed together.
 - Production release remains blocked. Do not merge, deploy or mark DONE until one latest-head CI run reports all 8 Playwright tests PASS, all existing backend tests PASS, build PASS and npm audit with 0 vulnerabilities. Live Evolution response/callback and real tenant isolation still require production-authorized verification.
+
+
+## Webhook QA milestone — CI #504 passed; final credential-priority verification pending — 2026-12-17
+- CI run #504 on commit `cb9b8221ecee894efde5e83291fe071ca1e76107`: Build PASS; Playwright 8/8 PASS; Node tests 72/72 PASS (0 failed); npm audit PASS with 0 vulnerabilities (0 critical/high/moderate/low).
+- Playwright evidence artifact for run #504 contains exactly 8 screenshots and 8 videos, one per test. Evidence artifact ID `17075036171`; npm audit artifact ID `17075156847`.
+- The 6 regression failures found in run #496 were fixed: Admin QR/reconnect test fixture now supplies a test callback origin, Help/Support was restored exactly, and the security contract assertion includes the encrypted-secret column.
+- Evolution credentials are now resolved environment-first (`EVOLUTION_API_URL` then legacy `EVOLUTION_URL`; `EVOLUTION_API_KEY` first), with encrypted settings fallback retained for backward compatibility. Railway production variable inventory confirms the legacy URL name and API key are already configured. No secret values were read.
+- Latest code commit after credential-priority changes: `4bf0704ab40d506676173d52d70bf23be3e8b8e5`; latest-head CI run #506 is IN PROGRESS and must pass before this branch is release-ready.
+- Current PR #33 remains draft/unmerged. No production deployment, production database mutation, live Evolution webhook registration, or actual WhatsApp delivery callback was executed.
+- Release status: NOT DONE until latest-head CI is green and owner-authorized live verification confirms Evolution `/webhook/find` reports the registered callback and an actual callback updates the stored delivery timestamp/message state. Keep production `main` untouched until then.
