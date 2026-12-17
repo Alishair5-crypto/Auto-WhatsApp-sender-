@@ -319,7 +319,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         return {instance:name,url:parsed?parsed.toString():'Not configured',events,status:active?'Active':'Inactive',lastDelivery:lastByInstance.get(name)||null,error:null};
       }catch(error){return {instance:name,url:'Unavailable',events:[],status:'Inactive',lastDelivery:lastByInstance.get(name)||null,error:String(error.message||'Could not inspect Evolution webhook').slice(0,240)}}
     }));
-    res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPDATE','MESSAGES_UPSERT','SEND_MESSAGE']});
+    res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE']});
   }catch(error){console.error('Client Evolution webhook status failed',error);fail(res,500,'Could not load Evolution webhook status')}});
   cr.get('/api/client/webhooks',async(req,res)=>{try{
     const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
