@@ -533,3 +533,14 @@
 - Production verification remains incomplete: no authenticated Incognito test by the owner, no real khalid599 contact creation, no real campaign creation, no live WhatsApp send/delivery callback, and no webhook Last Delivery or incoming-call test were performed. Wait for owner feedback; do not run another production action.
 - The WhatsApp audit identified separate gaps: no call event subscription/verified auto-reject behavior, and general inbound messages are not persisted (current callback processing covers STOP/opt-out and message status). These are NOT part of PR #34 and require a separately specified behavior change.
 - Do not claim the full icon/button inventory or every API endpoint has been exhaustively manually audited; PR #34 addressed the verified dispatch interception and bounded-request defect only.
+
+
+### Campaign Report targeted fix — 2026-12-17 (in progress)
+- Scope is limited to the three approved defects: Pakistan phone normalization/validation and Admin invalid-contact visibility; readable Evolution failure reasons with empty Failed Reason on Sent rows; Evolution delivery receipt correlation and Delivered status updates.
+- Branch: `fix/campaign-report-phone-delivery-reasons`, based on current `main`. Production is not modified; do not merge or deploy unless all release gates pass and the owner authorizes release.
+- Contact API now requires a normalized 12-digit Pakistani mobile number (`923xxxxxxxxx`); `03xxxxxxxxx` normalizes to `92xxxxxxxxxx`. Admin CSV import uses the same strict validation. Admin contacts response adds a cross-tenant invalid-number list for owner review; tenant data remains scoped on client-facing routes.
+- Campaign report now returns Failed Reason only for failed rows. Evolution error objects are normalized to a readable message before persistence. Successful sends without a provider message ID log that delivery correlation is unavailable.
+- Evolution webhook event names normalize dotted and underscored forms; `messages.update` status processing logs missing instance, missing provider ID, unsupported status and unmatched provider IDs. Matched provider receipts update only the owning tenant's campaign message.
+- Regression tests added for invalid/valid Pakistan numbers, structured provider error formatting, empty Sent-row failure reasons, and a dotted `messages.update` delivery receipt.
+- Current state: source and test changes committed on the feature branch. Local build/test/audit/browser checks are unavailable because this session's shell is at `/` with no checked-out Git repository. Require GitHub Actions CI (build, all tests, Playwright, npm audit) before claiming verification. No PR merge, Railway deploy, Evolution setting, instance action or live WhatsApp message is authorized by this task.
+- Progress: implementation in review; PR/CI and production delivery receipt verification pending.
