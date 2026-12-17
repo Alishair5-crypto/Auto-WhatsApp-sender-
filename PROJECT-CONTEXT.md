@@ -746,3 +746,11 @@
 - Current head includes parser module, client-dashboard integration and expanded test matrix. Backend QA run #593 (50028582417) is triggered and in progress at this context update. Vercel status failure is the separate preview build-rate-limit check, not Backend QA.
 - Not merged or deployed. Do not mark Bug 4 closed until Backend QA/build/audit pass, Railway deploy/healthcheck pass, and owner confirms both production imports: phone-only workbook first, then headered details workbook. For the phone-only 10-row acceptance, expected imported=10, skipped/duplicates=0, invalid=0, contacts total 5 to 15.
 - Bug 1, Bug 2 and Bug 3 are closed per owner instruction; do not reopen them.
+
+
+
+### Bug 4 QA correction — 2026-12-17
+- Initial universal-import QA run #593 (50028582417) proved npm install, build, Playwright and npm audit passed, but the existing 10k integration assertion failed because it still treated 33 phone-valid / email-empty contacts as invalid. This is expected to change under the expanded optional-email requirement.
+- Updated the 10k PostgreSQL fixture and acceptance counts: 9,533 imported, 400 duplicates, 67 invalid (34 empty phone + 33 malformed phone), 10,000 processed. Expected tenant contact total is 9,933 (400 seeded + 9,533 inserted).
+- Latest code head at this correction: b99675df61f0c41538262eb9604714765e87742e. Backend QA run #596 (50028919893) is in progress; npm install and build passed, Chromium setup still running. Run #596 is the required current full-suite/audit gate.
+- Final UI import summary labels are Imported / Skipped / Invalid. PR #45 remains open and unmerged; no Railway deploy or production contacts import has occurred.
