@@ -119,7 +119,7 @@ function createPool() {
         return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
       }
       if (q.startsWith('select ct.phone,ct.name contact_name,coalesce(m.status,\'pending\') status')) {
-        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.status === 'failed' ? (x.details?.error || x.details?.message || '') : '', created_at: x.created_at || new Date(0).toISOString() }));
+        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.status === 'failed' ? (x.failed_reason || x.details?.error?.message || x.details?.error?.error || x.details?.error || x.details?.message || '') : '', created_at: x.created_at || new Date(0).toISOString() }));
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason')) {
@@ -391,7 +391,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
   h.pool.campaigns.push({ id: 701, client_id: 1, name: 'Report fixture', instance_name: 'tenant1_main' });
   h.pool.campaignMessages.push(
-    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent', details: { conversation: 'Hello its test run' } },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent', failed_reason: 'stale raw JSON must be hidden', details: { imageMessage: { mimetype: 'false', mediaKey: { secret: true } } } },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'delivered' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'read' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'failed', details: { error: 'Provider rejected recipient' } },
