@@ -194,7 +194,7 @@ function createPool() {
   };
 }
 
-async function setup(t, providerResponse = new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 201, headers: { 'content-type': 'application/json' } })) {
+async function setup(t, providerResponse = new Response(JSON.stringify({ base64: 'data:image/png;base64,AAAA', key: { id: 'provider-message-1' }, instance: { state: 'close' } }), { status: 200, headers: { 'content-type': 'application/json' } })) {
   const pool = createPool(), app = express(), previousFetch = globalThis.fetch, nativeFetch = globalThis.fetch.bind(globalThis), providerCalls = [];
   app.use(express.json());
   globalThis.fetch = async (url, options = {}) => {
@@ -304,7 +304,8 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
 });
 
 test('image campaign requires HTTP 2xx and provider key.id before recording SENT', async t => {
-  const h = await setup(t);
+  const providerResponse = new Response(JSON.stringify({ key: { id: 'provider-message-1' } }), { status: 201, headers: { 'content-type': 'application/json' } });
+  const h = await setup(t, providerResponse);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
   const mediaData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   const created = await h.request('/api/client/campaigns', {
