@@ -108,7 +108,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     const configuredBase=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();
     if(!configuredBase)throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN is required for Evolution callbacks');
     let callbackOrigin;try{const parsed=new URL(configuredBase.includes('://')?configuredBase:'https://'+configuredBase);if(parsed.protocol!=='https:'||parsed.username||parsed.password)throw new Error('invalid origin');callbackOrigin=parsed.origin}catch{throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN must be a valid HTTPS origin')}
-    const callback=new URL('/api/webhooks/evolution',callbackOrigin);callback.searchParams.set('token',token);const callbackUrl=callback.toString();
+    const callback=new URL('/api/evolution/webhook',callbackOrigin);callback.searchParams.set('token',token);const callbackUrl=callback.toString();
     const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
     const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}});
     if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
@@ -315,7 +315,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(parsed&&parsed.searchParams.has('token'))parsed.searchParams.set('token','****');
         const events=Array.isArray(config?.events)?config.events.map(String):[];
         const expected=['MESSAGES_UPDATE','MESSAGES_UPSERT','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
-        const active=config?.enabled===true&&rawUrl.includes('/api/webhooks/evolution')&&expected.every(event=>events.includes(event));
+        const active=config?.enabled===true&&rawUrl.includes('/api/evolution/webhook')&&expected.every(event=>events.includes(event));
         return {instance:name,url:parsed?parsed.toString():'Not configured',events,status:active?'Active':'Inactive',lastDelivery:lastByInstance.get(name)||null,error:null};
       }catch(error){return {instance:name,url:'Unavailable',events:[],status:'Inactive',lastDelivery:lastByInstance.get(name)||null,error:String(error.message||'Could not inspect Evolution webhook').slice(0,240)}}
     }));
@@ -596,7 +596,29 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.patch('/api/client/templates/:id',async(req,res)=>{try{const name=String(req.body?.name||'').trim().slice(0,80),body=String(req.body?.body||'').trim(),media=String(req.body?.mediaData||'').trim();if(!name||(!body&&!media)||body.length>4000)return fail(res,400,'Template name and a message or image are required');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}const q=await pool.query('update wa_client_templates set name=$1,body=$2,media_url=$3,updated_at=now() where id=$4 and client_id=$5 returning id,name,body,media_url,created_at,updated_at',[name,body,media||null,req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Template not found');res.json({success:true,template:q.rows[0]})}catch(e){if(e.code==='23505')return fail(res,409,'A template with this name already exists');console.error(e);fail(res,500,'Could not update template')}});
   cr.delete('/api/client/templates/:id',async(req,res)=>{try{const q=await pool.query('delete from wa_client_templates where id=$1 and client_id=$2 returning id',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Template not found');res.json({success:true})}catch(e){fail(res,500,'Could not delete template')}});
   app.use(cr);
-
+  app.get('/api/webhooks/evolution-status',clientAuth,async(req,res)=>{try{
+    const name=String(req.query.instance||'').trim();
+    if(!name)return fail(res,400,'Instance is required');
+    const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
+    const provider=await evolution('/webhook/find/'+encodeURIComponent(name));
+    const config=provider?.webhook||provider?.data?.webhook||provider?.data||provider;
+    const url=String(config?.url||''),events=Array.isArray(config?.events)?config.events.map(String):[];
+    const expected=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
+    const configured=config?.enabled===true&&url.includes('/api/evolution/webhook')&&expected.every(event=>events.includes(event));
+    console.log('[WEBHOOK] Evolution status instance='+name+' clientId='+req.client.id+' configured='+configured);
+    res.json({success:true,instance:name,status:configured?'Configured':'Not configured',url:configured?url.replace(/([?&]token=)[^&]+/,'$1****'):'Not configured',events,providerResponse:provider});
+  }catch(error){console.error('[WEBHOOK] Evolution status failed clientId='+req.client?.id+' error='+String(error.message||error));fail(res,error.status||502,'Evolution status check failed: '+String(error.message||'Unknown provider error').slice(0,300))}});
+  app.post('/api/webhooks/retry-evolution',clientAuth,async(req,res)=>{try{
+    const name=String(req.body?.instance||'').trim();
+    if(!name)return fail(res,400,'Instance is required');
+    const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
+    if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
+    console.log('[WEBHOOK] Evolution retry requested instance='+name+' clientId='+req.client.id);
+    const result=await ensureClientEvolutionWebhook(name);
+    res.json({success:true,status:'Configured',events:result.events,providerResponse:result.providerResponse});
+  }catch(error){const message=String(error.message||'Unknown Evolution registration error').slice(0,300);console.error('[WEBHOOK] Evolution retry failed clientId='+req.client?.id+' instance='+String(req.body?.instance||'')+' error='+message);fail(res,error.status||502,'Evolution webhook registration failed: '+message)}});
+  
   async function runClientCampaign(id){
     const q=await pool.query("update wa_campaigns set status='sending',status_reason=null,started_at=now() where id=$1 and client_id is not null and status in ('queued','scheduled') and scheduled_at<=now() returning *",[id]);
     if(!q.rowCount)return;const c=q.rows[0];let paused=false,campaignSent=0;
@@ -704,7 +726,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(button.id==='cancelWebhook'){const form=getHook('webhookForm');if(form)form.hidden=true;return}
         if(button.matches('[data-retry-evolution-hook]')){
           const instance=button.dataset.retryEvolutionHook;setBusy(button,'Registering…');
-          try{const result=await api('/api/client/evolution-webhook/'+encodeURIComponent(instance)+'/retry',{method:'POST',body:'{}'});say('Evolution webhook configured. '+(result.events||[]).join(', '));await render()}
+          try{const result=await api('/api/webhooks/retry-evolution',{method:'POST',body:JSON.stringify({instance})});say('Evolution webhook configured. '+(result.events||[]).join(', ')+' · Provider: '+JSON.stringify(result.providerResponse||{}));await render()}
           catch(error){showHookError('evolutionHookResult',error);resetBusy(button)}
           return;
         }
