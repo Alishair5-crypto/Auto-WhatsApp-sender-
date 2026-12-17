@@ -150,15 +150,17 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     );
     create index if not exists wa_campaign_pools_client_created_idx on wa_campaign_pools(client_id,created_at desc);
     create index if not exists wa_campaign_pools_client_status_next_idx on wa_campaign_pools(client_id,status,next_run_at);
+    create unique index if not exists wa_contacts_id_client_uq on wa_contacts(id,client_id);
     create table if not exists wa_campaign_pool_items (
       id bigserial primary key, pool_id bigint not null, client_id bigint not null references wa_clients(id) on delete cascade,
-      contact_id bigint references wa_contacts(id) on delete set null, sequence_no bigint not null check(sequence_no>0),
+      contact_id bigint, sequence_no bigint not null check(sequence_no>0),
       phone text not null, normalized_phone text not null,
       status text not null default 'pending' check(status in ('pending','processing','sent','delivered','failed_retryable','failed_final','skipped')),
       attempt_count smallint not null default 0 check(attempt_count between 0 and 3), next_attempt_at timestamptz,
       last_error text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
       unique(pool_id,sequence_no), unique(pool_id,normalized_phone), unique(pool_id,id,client_id),
-      foreign key(pool_id,client_id) references wa_campaign_pools(id,client_id) on delete cascade
+      foreign key(pool_id,client_id) references wa_campaign_pools(id,client_id) on delete cascade,
+      foreign key(contact_id,client_id) references wa_contacts(id,client_id) on delete set null (contact_id)
     );
     create index if not exists wa_campaign_pool_items_pending_idx on wa_campaign_pool_items(pool_id,status,sequence_no);
     create index if not exists wa_campaign_pool_items_client_phone_idx on wa_campaign_pool_items(client_id,normalized_phone);
