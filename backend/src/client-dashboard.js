@@ -9,6 +9,17 @@ const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
 const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)};
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
+function readableEvolutionError(error){
+  const candidates=[error?.response?.data?.message,error?.response?.data?.error,error?.response?.data,error?.response?.message,error?.response,error?.data?.message,error?.data?.error,error?.message,error?.error,error];
+  for(const value of candidates){
+    if(typeof value==='string'&&value.trim())return value.trim().slice(0,500);
+    if(value&&typeof value==='object'){
+      for(const key of ['message','error','reason','response','details'])if(typeof value[key]==='string'&&value[key].trim())return value[key].trim().slice(0,500);
+      try{const json=JSON.stringify(value);if(json&&json!=='{}')return json.slice(0,500)}catch{}
+    }
+  }
+  return 'Message could not be sent';
+}
 
 export async function registerClientDashboard(app,{pool,admin,decryptSecret,encryptSecret,startContactImportWorker=true}) {
   await pool.query(`
@@ -449,7 +460,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.post('/api/client/contacts',async(req,res)=>{try{
     const x=req.body||{},name=String(x.name||'').trim().slice(0,160),phoneRaw=String(x.phone||'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
     const phone=/^03\d{9}$/.test(phoneRaw)?'92'+phoneRaw.slice(1):phoneRaw;
-    if(!/^923\d{9}$/.test(phone))return fail(res,400,'Please enter a valid Pakistani mobile number');
+    if(phone.length!==12||!/^923\d{9}$/.test(phone))return fail(res,400,'Invalid phone number, must be 11 digits starting with 03');
     const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
       values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
       [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true]);
@@ -604,7 +615,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2
         where c.id=$1 and c.client_id=$2 group by c.contact_ids`,[req.params.id,req.client.id]),
       pool.query(`select ct.phone,ct.name contact_name,coalesce(m.status,'pending') status,
-        coalesce(m.details->>'error',m.details->>'message','') failed_reason,coalesce(m.created_at,c.created_at) created_at
+        case when m.status='failed' then coalesce(nullif(m.details->'error'->>'message',''),nullif(m.details->'error'->>'error',''),nullif(m.details->>'error',''),nullif(m.details->>'message',''),'') else '' end failed_reason,coalesce(m.created_at,c.created_at) created_at
         from wa_campaigns c join wa_contacts ct on ct.client_id=$2
           and ((cardinality(c.contact_ids)>0 and ct.id=any(c.contact_ids)) or (cardinality(c.contact_ids)=0 and ct.opted_in=true))
         left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2 and m.contact_id=ct.id
@@ -670,13 +681,16 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
             console.log('Evolution image payload mimetype='+image.mimetype);
             d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image'});
           }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
+          const providerId=d?.key?.id||d?.data?.key?.id||null;
+          if(!providerId)console.warn('[CAMPAIGN DELIVERY] Evolution send succeeded without provider message ID; delivery receipt cannot be correlated campaignId='+c.id+' contactId='+t.id+' instance='+c.instance_name);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,providerId,d]);
           campaignSent++;
           await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}]);
-          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:String(e.message||'Delivery failed').slice(0,240)});
+          const reason=readableEvolutionError(e);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:reason}]);
+          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:reason.slice(0,240)});
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
