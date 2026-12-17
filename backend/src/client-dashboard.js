@@ -61,11 +61,11 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
       created_at timestamptz not null default now()
     );
     alter table wa_clients add column if not exists instance_limit integer not null default 1;
-    do $ begin
-      if not exists(select 1 from pg_constraint where conname='wa_clients_instance_limit_check' and conrelid='wa_clients'::regclass) then
+    do language plpgsql 'begin
+      if not exists(select 1 from pg_constraint where conname=''wa_clients_instance_limit_check'' and conrelid=''wa_clients''::regclass) then
         alter table wa_clients add constraint wa_clients_instance_limit_check check(instance_limit between 1 and 100);
       end if;
-    end $;
+    end';
     create table if not exists wa_client_sessions(
       token_hash text primary key, client_id bigint not null references wa_clients(id) on delete cascade,
       expires_at timestamptz not null, created_at timestamptz not null default now()
