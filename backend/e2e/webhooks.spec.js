@@ -7,6 +7,8 @@ async function installApiMocks(page, tenant='khalid599') {
     instances: [{id:'instance-1',instance_name:'cl_khalid599_ece96e',status:'Connected'}],
     clients: [],adminAuthenticated:false,
     nextId: 1,
+    createdContacts: [],
+    createdCampaigns: [],
     deliveries: [],
     callback: {
       instance: tenant === 'khalid599' ? 'cl_khalid599_ece96e' : 'cl_other_instance',
@@ -35,8 +37,10 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
     if(path.startsWith('/api/client/instances/')&&path.endsWith('/connect'))return json({success:true,data:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X1sAAAAASUVORK5CYII='}});
     if(path.startsWith('/api/client/instances/')&&path.endsWith('/status'))return json({success:true,data:{state:'connecting'}});
-    if (path === '/api/client/contacts') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
-    if (path === '/api/client/campaigns') return json({success:true,campaigns:[]});
+    if (path === '/api/client/contacts' && method === 'POST') { const contact={id:state.createdContacts.length+2,name:body.name,phone:body.phone};state.createdContacts.push(contact);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,inserted:1})}); }
+    if (path === '/api/client/contacts' && method === 'GET') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
+    if (path === '/api/client/campaigns' && method === 'POST') { const campaign={id:state.createdCampaigns.length+1,name:body.name,status:'queued'};state.createdCampaigns.push(campaign);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,campaign})}); }
+    if (path === '/api/client/campaigns' && method === 'GET') return json({success:true,campaigns:state.createdCampaigns,total:state.createdCampaigns.length,page:1,pages:1});
     if (path === '/api/client/templates') return json({success:true,templates:[]});
     if (path === '/api/client/webhooks' && method === 'GET') return json({success:true,webhooks:state.webhooks.filter(x=>x.tenant===state.tenant),events:['messages.upsert','messages.update','connection.update','presence.update']});
     if (path === '/api/client/webhooks' && method === 'POST') {
@@ -201,4 +205,36 @@ test('8. 375px mobile viewport renders webhook endpoints as labelled cards witho
   expect(layout.tdDisplay).toBe('flex');
   expect(layout.label).not.toBe('none');
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
+});
+
+test('9. Add Contact dispatches POST and always restores its loading state',async({page})=>{
+  const state=await loginClient(page);
+  await page.locator('[data-tab="contacts"]').click();
+  let postCount=0;
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/client/contacts'&&request.method()==='POST')postCount++});
+  await page.locator('#cName').fill('Muhammad QA');
+  await page.locator('#cPhone').fill('03036277656');
+  const button=page.locator('#add');
+  await button.click();
+  await expect(page.locator('#msg')).toContainText('Contact added successfully');
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveClass(/is-loading/);
+  expect(postCount).toBe(1);
+  expect(state.createdContacts).toHaveLength(1);
+});
+
+test('10. Create Campaign dispatches POST and always restores its loading state',async({page})=>{
+  const state=await loginClient(page);
+  await page.locator('[data-tab="campaigns"]').click();
+  await page.locator('#campContacts').selectOption('1');
+  await page.locator('#message').fill('Hello from the QA fixture');
+  let postCount=0;
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/client/campaigns'&&request.method()==='POST')postCount++});
+  const button=page.locator('#send');
+  await button.click();
+  await expect(page.locator('#msg')).toContainText('Campaign queued created successfully');
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveClass(/is-loading/);
+  expect(postCount).toBe(1);
+  expect(state.createdCampaigns).toHaveLength(1);
 });

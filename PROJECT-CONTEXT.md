@@ -496,3 +496,16 @@
 - Branch comparison: 56 commits ahead of main, 0 behind; 13 changed paths, limited to webhook implementation, webhook tests/fixtures, CI workflow and this context file. No unrelated customer data or production schema was modified.
 - Remaining release blockers: no owner-authorized authenticated live client session was used; no real Evolution `/webhook/find` response, callback receipt, PostgreSQL delivery timestamp update, or Sent/Delivered/Read production transition is evidenced. Playwright routes mock API responses and are not proof of live provider integration or real tenant DB isolation. Keep PR #33 draft/unmerged and production untouched until owner-authorized live verification is completed.
 - Current webhook work is CI-verified but NOT RELEASED. Overall project progress estimate remains 98%; webhook release progress is pending live integration verification.
+
+
+## Client/Admin action dispatch hotfix — 2026-12-17
+- One hotfix branch: `fix/client-action-dispatch-timeout`; intended single PR targeting `main`. Production is not modified by this branch.
+- Root cause confirmed in source: a document-level capture-phase click listener disabled action buttons before their target `onclick` handlers could execute. This affected Client Add Contact (`#add`), Create Campaign (`#send`), Admin Create Client (`#add` on the client-admin route), and generic matching action buttons in the Client/Admin dashboards.
+- Client dashboard: validation remains capture-phase; generic loading is deferred to bubble phase; Add Contact and Create Campaign own loading cleanup in `finally`; shared API fetch is bounded to 15 seconds and reports timeout/network errors. Campaign message is now required in the UI.
+- Client Administrator Create Client: required-field validation remains capture-phase; button loading is moved to bubble phase so the click handler can dispatch the API request.
+- Admin Dashboard: validation remains capture-phase; generic loading is deferred to bubble phase; Admin campaign send owns loading cleanup in `finally`. Existing Admin API timeout remains 15 seconds.
+- Added Playwright scenarios for Client Add Contact and Create Campaign, asserting one POST is dispatched, success feedback appears, and buttons return to enabled/non-loading state. Added source contract tests for client, client-admin and admin event lifecycle and timeout behavior.
+- Backend route review: tenant client `POST /api/client/contacts` and `POST /api/client/campaigns` already exist, validate inputs, use authenticated `req.client.id`, and return structured success/error JSON. Existing integration tests cover tenant isolation. No backend route or database schema change is included in this hotfix.
+- Evolution/webhook implementation is intentionally untouched. Do not disconnect `cl_khalid599_ece96e`, alter callback URL, or modify webhook registration/persistence.
+- Current state: source and tests committed on the hotfix branch; CI, full Playwright suite, Node tests, npm audit, PR creation/review, Railway deployment and post-deploy checks are pending. Do not merge/deploy or claim completion until CI and release gates are verified.
+- No production data was changed and no WhatsApp message was sent.
