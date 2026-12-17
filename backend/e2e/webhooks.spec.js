@@ -69,7 +69,7 @@ async function installApiMocks(page, tenant='khalid599') {
 }
 
 async function loginClient(page, tenant='khalid599') {
-  await installApiMocks(page,tenant);
+  const state=await installApiMocks(page,tenant);
   await page.goto('/client');
   await page.locator('#username').fill(tenant);
   await page.locator('#password').fill('test-password-not-real');
