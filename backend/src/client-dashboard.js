@@ -511,7 +511,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     if(phone.length!==12||!/^923\d{9}$/.test(phone))return fail(res,400,'Invalid phone number, must be 11 digits starting with 03');
     const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
       values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
-      [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in!==false]);
+      [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),(x.opted_in===undefined||x.opted_in===true)]);
     if(!q.rowCount)return fail(res,409,'This phone already exists for this client');
     res.status(201).json({success:true,inserted:1});
   }catch(e){console.error(e);fail(res,500,'Could not save contact')}});
@@ -555,7 +555,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       }
       const prepared=prepareContactImportBatch(batch,offset);
       const valid=prepared.valid,bad=prepared.invalid;
-      let inserted=0;
+      let inserted=0,duplicates=prepared.inFileDuplicates;
       if(valid.length){
         const vals=[job.client_id,valid.map(x=>x.name),valid.map(x=>x.phone),valid.map(x=>x.email),valid.map(x=>x.group),valid.map(x=>x.notes),valid.map(x=>x.opted)];
         const q=await pool.query(`insert into wa_contacts(client_id,name,phone,email,group_name,notes,opted_in)
@@ -563,9 +563,11 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
           from unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::boolean[])
           as v(name,phone,email,grp,notes,opted)
           on conflict(client_id,phone) where client_id is not null do update set opted_in=(wa_contacts.opted_in or excluded.opted_in) returning (xmax=0) as was_inserted`,vals);
-        inserted=summarizeContactImportWrite(q.rows,prepared.inFileDuplicates).imported;
+        const writeSummary=summarizeContactImportWrite(q.rows,prepared.inFileDuplicates);
+         inserted=writeSummary.imported;
+         duplicates=writeSummary.duplicates;
       }
-      const duplicates=prepared.inFileDuplicates+valid.length-inserted,failed=bad.length;
+      const failed=bad.length;
       await pool.query(`update wa_contact_import_jobs set imported=imported+$2,duplicates=duplicates+$3,failed=failed+$4,
         failed_rows=failed_rows || $5::jsonb,claimed_at=null,updated_at=now(),
         status=case when imported+duplicates+failed+$2+$3+$4 >= total then 'completed' else 'processing' end
