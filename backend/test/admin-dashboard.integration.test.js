@@ -15,7 +15,7 @@ function createPool() {
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
       if (q.startsWith("select config_value from app_settings where config_key='evolution_webhook_token'")) return { rows: [{ config_value: { token: webhookToken } }], rowCount: 1 };
       if (q.startsWith("insert into app_settings(config_key,config_value,updated_at) values('evolution_webhook_token'")) return { rows: [], rowCount: 1 };
-      if (q.startsWith('select client_id from wa_client_instances where instance_name=$1')) {
+      if (q === 'select client_id from wa_client_instances where instance_name=$1') {
         const rows = values[0] === 'cl_khalid599_ece96e' ? [{ client_id: 1 }] : [];
         return { rows, rowCount: rows.length };
       }
