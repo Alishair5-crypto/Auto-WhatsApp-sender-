@@ -815,3 +815,15 @@
 - No changes were made to campaign worker, daily scheduler, campaign counters, text/image sending, webhook delivery handling, or campaign target batching. Bug 1/2/3 remain CLOSED; Bug 4 Test A PASS; Bug 4 Test B pending owner acceptance.
 
 - Final auto-opt-in production verification update: Railway deployment `c13ebaa3-0c79-4fe4-bc5d-1ece07445811` SUCCESS on main context commit `1a998f553247dfa57328359792422d85a1fa6eac`; production backend 1/1 online, Postgres/Redis/Evolution each 1/1 online, zero warnings/criticals/recent failures. Railway verifier `production-auto-optin-consent` ID `e0b74713-1a02-42b4-9f2d-b3546124fa3b` VERIFIED; it checked checked-by-default manual/import consent controls plus bulk opt-in/out controls in the production dashboard script. PR #48 verifier `auto-optin-controls-ship` also VERIFIED after merge. PR #46 live dashboard verifier `contact-consent-dashboard-live` VERIFIED.
+
+
+## Per-client instance limit — PR #49 (implementation under CI)
+- Owner-approved targeted fix: new clients default to one WhatsApp instance; Admin may set a tenant-specific limit from 1 to 100.
+- Client creation route locks the authenticated tenant's `wa_clients` row with `FOR UPDATE`, counts existing tenant instances and rejects over-limit requests with HTTP 409 and the exact message: `Instance limit poori hai, admin se rabta karein`. The lock serializes concurrent creation attempts.
+- Client UI hides the create controls at capacity and displays current count/limit; Admin Client Administration exposes a per-client limit editor.
+- Lowering a limit does not delete or modify existing instances; it only blocks additional creation.
+- Scope: `backend/src/client-dashboard.js` and `backend/test/security-contract.test.js` only. Campaign send/delivery, webhook, counters, contact import and scheduler paths are unchanged.
+- PR #49: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/49. CI is pending; do not merge or deploy until build, tests, browser checks and npm audit pass.
+- Production status: not deployed; no production instance rows or Evolution instances modified.
+- Daily target audit: per-client daily usage is enforced but configurable as 100/500/1000, default 500 (not a universal hard cap); Day 2 auto-resume and campaign cursor/batching are not implemented; picker loads up to 500 contacts and does not paginate the full 10,000 pool.
+- Import Test B and picker 12/12 acceptance remain owner-confirmation pending.
