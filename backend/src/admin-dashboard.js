@@ -179,7 +179,11 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     res.json({success:true,stats:{instances:totalNames.size,connected:instances.filter(x=>(x.connectionStatus||x.instance?.state||x.instance?.status)==='open').length,contacts:Number(total.contacts||0),campaigns:Number(total.campaigns||0),messagesSent:Number(total.messages_sent||0)},breakdown});
   }catch(e){console.error(e);fail(res,e.status||500,e.message||'Dashboard unavailable')}});
   router.get('/api/admin/instances',async(_req,res)=>{try{
-    const data=await evolution('/instance/fetchInstances');const rows=Array.isArray(data)?data:(data.instances||[]);
+    // The database is the ownership/source-of-truth registry. Evolution is an
+    // optional live-status overlay: an outage must not hide persisted instances.
+    let rows=[],providerError=null;
+    try{const data=await evolution('/instance/fetchInstances');rows=Array.isArray(data)?data:(data.instances||[])}
+    catch(error){providerError=String(error.message||'Evolution provider unavailable').slice(0,300)}
     const [db,adminDb]=await Promise.all([
       pool.query('select i.id,i.instance_name,i.client_id,c.username client_username from wa_client_instances i left join wa_clients c on c.id=i.client_id order by i.created_at desc'),
       pool.query('select instance_name,status from wa_admin_instances order by created_at desc')
@@ -190,8 +194,8 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     const known=new Set(providerRows.map(x=>x.name));
     for(const row of db.rows){if(!known.has(row.instance_name)){const adminOwner=adminOwners.has(row.instance_name);providerRows.push({id:row.id,name:row.instance_name,status:'Unavailable',ownerType:adminOwner?'conflict':'client',ownerSource:adminOwner?'wa_client_instances + wa_admin_instances':'wa_client_instances',ownerClientId:row.client_id,ownerUsername:row.client_username});}}
     for(const row of adminDb.rows){if(!known.has(row.instance_name)&&!clientOwners.has(row.instance_name))providerRows.push({name:row.instance_name,status:row.status,ownerType:'admin',ownerSource:'wa_admin_instances',ownerClientId:null,ownerUsername:null});}
-    res.json({success:true,instances:providerRows});
-  }catch(e){fail(res,e.status||502,e.message)}});
+    res.json({success:true,providerAvailable:!providerError,providerError,instances:providerRows});
+  }catch(e){fail(res,e.status||500,e.message||'Could not load instances')}});
   router.post('/api/admin/evolution/sync-webhook',async(req,res)=>{try{
     const name=String(req.body?.instanceName||'').trim();
     const results=name?[await webhookSync.syncEvolutionWebhook(name)]:await webhookSync.syncAllEvolutionWebhooks();
