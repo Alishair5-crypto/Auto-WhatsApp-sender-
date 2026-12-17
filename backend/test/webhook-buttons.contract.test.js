@@ -28,7 +28,8 @@ test('Add webhook opens a guarded form without generic capture-phase validation 
 
 test('Retry registration handler runs after render and displays the provider error', () => {
   assert.match(source, /button\.matches\('\[data-retry-evolution-hook\]'\)/);
-  assert.match(source, /api\('\/api\/client\/evolution-webhook\/'\+encodeURIComponent\(instance\)\+'\/retry'/);
+  assert.ok(source.includes("api('/api/webhooks/retry-evolution'"));
+  assert.ok(source.includes('JSON.stringify({instance})'));
   assert.match(source, /showHookError\('evolutionHookResult',error\)/);
   assert.match(source, /providerResponse:result\.providerResponse/);
 });
