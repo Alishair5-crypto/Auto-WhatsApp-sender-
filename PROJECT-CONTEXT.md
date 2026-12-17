@@ -817,13 +817,16 @@
 - Final auto-opt-in production verification update: Railway deployment `c13ebaa3-0c79-4fe4-bc5d-1ece07445811` SUCCESS on main context commit `1a998f553247dfa57328359792422d85a1fa6eac`; production backend 1/1 online, Postgres/Redis/Evolution each 1/1 online, zero warnings/criticals/recent failures. Railway verifier `production-auto-optin-consent` ID `e0b74713-1a02-42b4-9f2d-b3546124fa3b` VERIFIED; it checked checked-by-default manual/import consent controls plus bulk opt-in/out controls in the production dashboard script. PR #48 verifier `auto-optin-controls-ship` also VERIFIED after merge. PR #46 live dashboard verifier `contact-consent-dashboard-live` VERIFIED.
 
 
-## Per-client instance limit — PR #49 (implementation under CI)
+## Per-client instance limit — PR #49 (merged and deployed)
 - Owner-approved targeted fix: new clients default to one WhatsApp instance; Admin may set a tenant-specific limit from 1 to 100.
 - Client creation route locks the authenticated tenant's `wa_clients` row with `FOR UPDATE`, counts existing tenant instances and rejects over-limit requests with HTTP 409 and the exact message: `Instance limit poori hai, admin se rabta karein`. The lock serializes concurrent creation attempts.
 - Client UI hides the create controls at capacity and displays current count/limit; Admin Client Administration exposes a per-client limit editor.
 - Lowering a limit does not delete or modify existing instances; it only blocks additional creation.
-- Scope: `backend/src/client-dashboard.js` and `backend/test/security-contract.test.js` only. Campaign send/delivery, webhook, counters, contact import and scheduler paths are unchanged.
-- PR #49: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/49. CI is pending; do not merge or deploy until build, tests, browser checks and npm audit pass.
-- Production status: not deployed; no production instance rows or Evolution instances modified.
-- Daily target audit: per-client daily usage is enforced but configurable as 100/500/1000, default 500 (not a universal hard cap); Day 2 auto-resume and campaign cursor/batching are not implemented; picker loads up to 500 contacts and does not paginate the full 10,000 pool.
-- Import Test B and picker 12/12 acceptance remain owner-confirmation pending.
+- PR #49: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/49; squash merge commit `e769dcd876cb2b06f16b69b3ea46e59226dabf6d`.
+- CI #618 (run 50071622001) SUCCESS: build passed, Playwright webhook E2E passed, 111 tests passed / 0 failed, npm audit found 0 vulnerabilities, high-severity audit gate passed.
+- Railway deployment `2dce5ea6-c2ee-4b07-934e-d282afcf7906` SUCCESS; backend 1/1 online, Postgres/Redis/Evolution 1/1 online, zero warnings/criticals/recent failures.
+- Railway verifier `instance-limit-live-assets-v2` ID `aa2cccec-632d-4fbc-a477-53a170ed686e` VERIFIED: live client dashboard includes limit UI/message and admin dashboard exposes per-client limit control. This asset verifier does not perform a signed-in second-create attempt; owner acceptance of the actual 409/message remains pending.
+- No existing production instances were deleted or modified. No campaign send/delivery, webhook, counters, contact import or scheduler paths were changed.
+- Daily target audit: `dailyLimit` is currently submitted by the client at campaign creation; API accepts only 100/500/1000, defaults to 500. There is no Admin-owned global hard-cap setting in the current UI/API. Thus 1000 can currently be selected by the client. Usage is enforced per client/Pakistan-local date against the campaign's daily_limit, but it is not a universal immutable 500 hard cap.
+- Day 2 auto-resume and campaign cursor/batching are not implemented; picker loads up to 500 contacts and does not paginate the full 10,000 pool.
+- Import Test B and picker 12/12 acceptance remain owner-confirmation pending. Per owner sequence, do not start the pool/cursor feature until the owner completes Test B and confirms 12/12 picker selection.
