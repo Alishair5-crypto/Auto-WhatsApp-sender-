@@ -39,6 +39,9 @@ test('Evolution callbacks use nested Evolution request body and resolve client o
   assert.ok(client.includes('process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN'));
   assert.ok(client.includes("app.get('/api/webhooks/evolution-status',clientAuth"));
   assert.ok(client.includes("app.post('/api/webhooks/retry-evolution',clientAuth"));
+  assert.ok(client.includes("app.use('/api/webhooks'"));
+  assert.ok(client.includes("req.url=req.originalUrl.replace(/^\\/api\\/webhooks(?=\\/|$)/,'/api/client/webhooks')"));
+  assert.ok(client.includes("req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false"));
   assert.ok(client.includes("new URL('/api/evolution/webhook',callbackOrigin)"));
   assert.ok(admin.includes("new URL('/api/evolution/webhook',parsed.origin)"));
   assert.ok(admin.includes("app.post('/api/evolution/webhook',evolutionWebhookHandler)"));
