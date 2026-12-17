@@ -34,7 +34,7 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/dashboard-stats') return json({success:true,totalContacts:4,totalCampaigns:5,recentCampaigns:[]});
     if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances});
     if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
-    const instanceAction=path.match(/^\\/api\\/client\\/instances\\/([^/]+)\\/(connect|status)$/);
+    const instanceAction=path.match(/^\/api\/client\/instances\/([^/]+)\/(connect|status)$/);
     if(instanceAction&&instanceAction[2]==='connect')return json({success:true,data:{}});
     if(instanceAction&&instanceAction[2]==='status')return json({success:true,data:{state:'connecting'}});
     if (path === '/api/client/contacts') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
