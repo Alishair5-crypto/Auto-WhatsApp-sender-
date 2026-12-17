@@ -12,7 +12,7 @@ const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
 function readableEvolutionError(error){
   const candidates=[error?.response?.data?.message,error?.response?.data?.error,error?.response?.data,error?.response?.message,error?.response,error?.data?.message,error?.data?.error,error?.message,error?.error,error];
   for(const value of candidates){
-    if(typeof value==='string'&&value.trim())return value.trim().slice(0,500);
+    if(typeof value==='string'&&value.trim()&&!/^\\[object (?:Object|Array)\\]$/.test(value.trim()))return value.trim().slice(0,500);
     if(value&&typeof value==='object'){
       for(const key of ['message','error','reason','response','details'])if(typeof value[key]==='string'&&value[key].trim())return value[key].trim().slice(0,500);
       try{const json=JSON.stringify(value);if(json&&json!=='{}')return json.slice(0,500)}catch{}
