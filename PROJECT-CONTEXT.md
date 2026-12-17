@@ -701,3 +701,13 @@
 - **Bug 1 remains CLOSED** on owner-provided production proof: campaign 17 at 14:07:46 PKT, recipient status delivered, Delivered=1.
 - **Bug 2 remains OPEN / NOT production-accepted:** filename/MIME inference fix is deployed, but no post-fix image+caption receipt has been captured. No post-fix WhatsApp message was sent by this session. Next acceptance requires an owner-authorized single image+caption campaign to the test recipient, Evolution message metadata showing a valid MIME (not false), and actual receiver receipt. Campaign Delivered status is supplementary and must not replace receiver proof.
 - Project progress remains 99%; source fix is deployed, live media-delivery acceptance and original JPEG FFD8/FFD9 byte validation remain pending.
+
+
+## Campaign History consistency — Bug 3 implementation, 2026-12-17
+- Owner correction: **Bug 1 CLOSED** (PR #41; campaign 17 delivered, Delivered=1 at 14:07:46 PKT). **Bug 2 CLOSED** (PR #42; owner-confirmed image+caption received at 14:27 PKT). These acceptance results supersede earlier pending notes.
+- Bug 3: client Campaign History list and Campaign Report now use one shared SQL lateral aggregation over tenant-owned recipient rows. Both calculate audience Total, Sent (sent/delivered/read), Delivered (delivered+read), Failed, and Pending (audience minus recipients with a terminal attempt).
+- Campaign status is derived on read so existing campaigns repair automatically without a production backfill: all terminal with zero failures => completed; some failures => partial; all failed => failed. In-progress sending remains sending; queued/scheduled campaigns remain queued/scheduled before execution.
+- Recipient delivery webhook UPDATE already sets wa_campaign_messages.updated_at=now() and delivered_at on delivered/read transitions in backend/src/admin-dashboard.js; no additional schema migration is required.
+- Regression coverage added in backend/test/campaign-summary.test.js: PostgreSQL temporary fixture with 3 delivered + 1 read + 1 failed asserts both list-style and report-style shared SQL return Total=5, Sent=4, Delivered=4, Failed=1, Pending=0 and derived status partial; additional tests cover queued/scheduled/sending, all-failed and all-success outcomes.
+- Source implementation commit on main: 74bb84b1ff031a4eef8e6aace8dc6e1bab7782d8. Regression/doc PR branch: fix/bug3-campaign-history-consistent-summary; CI, PR merge and Railway deployment proof pending. Do not mark Bug 3 closed until owner refreshes Campaign History and confirms production list matches report.
+- Next queued tasks remain: HTTP 400 human-readable reason, image normalization pipeline, log redaction, mobile report layout.
