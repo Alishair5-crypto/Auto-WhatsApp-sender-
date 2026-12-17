@@ -4,6 +4,7 @@ async function installApiMocks(page, tenant='khalid599') {
   const state = {
     tenant,
     webhooks: [],
+    foreignWebhooks: [{id:'foreign-1',url:'https://other.example.test/hook',events:['messages.upsert'],enabled:true}],
     nextId: 1,
     deliveries: [],
     callback: {
@@ -24,14 +25,14 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/login' && method === 'POST') return json({success:true,token:'playwright-session',client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/me') return json({success:true,client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/dashboard-stats') return json({success:true,totalContacts:4,totalCampaigns:5,recentCampaigns:[]});
-    if (path === '/api/client/instances') return json({success:true,instances:[{instanceName:state.callback.instance,status:'Connected'}]});
+    if (path === '/api/client/instances') return json({success:true,instances:[{id:'instance-1',instance_name:state.callback.instance,status:'Connected'}]});
     if (path === '/api/client/contacts') return json({success:true,contacts:[]});
     if (path === '/api/client/campaigns') return json({success:true,campaigns:[]});
     if (path === '/api/client/templates') return json({success:true,templates:[]});
-    if (path === '/api/client/webhooks' && method === 'GET') return json({success:true,webhooks:state.webhooks,events:['messages.upsert','messages.update','connection.update','presence.update']});
+    if (path === '/api/client/webhooks' && method === 'GET') return json({success:true,webhooks:state.webhooks.filter(x=>x.tenant===state.tenant),events:['messages.upsert','messages.update','connection.update','presence.update']});
     if (path === '/api/client/webhooks' && method === 'POST') {
       const webhook={id:String(state.nextId++),url:body.url,events:body.events,enabled:body.enabled!==false,last_status:null,last_delivery:null};
-      state.webhooks.push(webhook);
+      webhook.tenant=state.tenant;state.webhooks.push(webhook);
       return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,webhook})});
     }
     const item=path.match(/^\/api\/client\/webhooks\/([^/]+)$/);
@@ -70,6 +71,7 @@ async function loginClient(page, tenant='khalid599') {
   await page.locator('#clientCode').fill(tenant==='khalid599'?'KHALID01':'OTHER01');
   await page.locator('#loginBtn').click();
   await expect(page.locator('#app')).toBeVisible();
+  return state;
 }
 
 async function openWebhooks(page) {
@@ -133,7 +135,7 @@ test('5. Retry Evolution registration returns Configured state and real provider
   await openWebhooks(page);
   await page.getByRole('button',{name:'Retry webhook registration'}).click();
   await expect(page.locator('#msg')).toContainText('Evolution webhook configured');
-  await expect(page.locator('section').filter({hasText:'WhatsApp Delivery Callback'})).toContainText('Active');
+  await expect(page.locator('section').filter({hasText:'WhatsApp Delivery Callback'})).toContainText('Configured');
 });
 
 test('6. Client workspace only receives its own webhook list',async({page})=>{
