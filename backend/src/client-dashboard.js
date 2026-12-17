@@ -139,20 +139,15 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
   }
   async function ensureClientEvolutionWebhook(name,clientId){
     try{
-    const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
-    const token=String(setting.rows[0]?.config_value?.token||'');
-    if(!token)throw new Error('Evolution webhook token is not initialized');
-    const configuredBase=String(process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN||'').trim();
-    if(!configuredBase)throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN is required for Evolution callbacks');
-    let callbackOrigin;try{const parsed=new URL(configuredBase.includes('://')?configuredBase:'https://'+configuredBase);if(parsed.protocol!=='https:'||parsed.username||parsed.password)throw new Error('invalid origin');callbackOrigin=parsed.origin}catch{throw new Error('PUBLIC_BASE_URL or RAILWAY_PUBLIC_DOMAIN must be a valid HTTPS origin')}
-    const callback=new URL('/api/evolution/webhook',callbackOrigin);callback.searchParams.set('token',token);const callbackUrl=callback.toString();
-    const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
-    const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}});
-    if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
-    await saveClientEvolutionWebhookState(name,clientId,true,events,null);
-    console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
-    return {callbackUrl,events,providerResponse:{status:registration?.status??null,message:registration?.message??null}};
-    }catch(error){await saveClientEvolutionWebhookState(name,clientId,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));throw error}
+      if(typeof app.locals.syncEvolutionWebhook!=='function')throw new Error('Shared Evolution webhook sync service is unavailable');
+      const diagnostic=await app.locals.syncEvolutionWebhook(name);
+      if(!diagnostic.sha256Match)throw new Error('Evolution webhook token verification did not match PostgreSQL');
+      await saveClientEvolutionWebhookState(name,clientId,true,['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE'],null);
+      return diagnostic;
+    }catch(error){
+      await saveClientEvolutionWebhookState(name,clientId,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));
+      throw error;
+    }
   }
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
