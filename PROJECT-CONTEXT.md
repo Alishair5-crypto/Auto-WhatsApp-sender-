@@ -443,3 +443,15 @@
 - Startup logs confirm Evolution Check Online, `Migration wa_contact_import_jobs: ALREADY EXISTS`, `Migration checked: both indexes OK`, `API listening on 3000`, and Railway `/health` healthcheck succeeded. An initial connection-refused healthcheck occurred during VM boot and subsequent healthcheck passed. Runtime logs contain a non-fatal express-rate-limit default-export deprecation warning; no crash is recorded.
 - Direct external curl from the execution container was blocked by DNS resolution, and Railway HTTP request metrics showed no externally recorded requests in the inspected window. Therefore a separate external client HTTP 200 probe and authenticated browser interactions are NOT independently evidenced here; Railway's internal `/health` check did succeed.
 - No GaaS, Contacts, migration, campaign logic, KHALID01 data, tenant records or production data were modified by PR #31. No outbound WhatsApp message was sent. Owner live verification remains: test Retry registration, Add webhook dialog/save, and dashboard navigation/cache speed with an authorized client session.
+
+
+## Webhook registration repair — PR #33 draft, 2026-12-17
+- Work is isolated on branch `fix/webhook-registration`, based on production `main` commit `0207328ede577085444ab2b907d3c79c547ac3ad`. PR #33 is OPEN and DRAFT; production main and Railway have not been changed.
+- Targeted changes: client webhook page Add/Edit/Delete/Test controls, visible API errors, optional encrypted webhook secrets with HMAC signatures, mobile labelled-card layout, Evolution nested webhook registration payload, tenant-owned callback fanout, and provider status/retry feedback.
+- Additive database change only: `secret_encrypted` column on `wa_client_webhooks`; existing tenant ownership and client_id filtering remain in CRUD, delivery history and callback fanout. No unrelated tables or customer records were changed.
+- Fixed a malformed source-contract test expression and added assertions for authenticated routes, tenant filters, secret handling, callback contract and mobile layout.
+- Added Playwright configuration and eight browser scenarios. The browser tests mock API responses to verify UI behavior; they do NOT substitute for real database tenant-isolation tests or authenticated production verification.
+- GitHub Actions Backend QA run #475 (run ID `49960467438`) was queued on PR #33 at the time of this update. Build, complete unit suite, Playwright, npm audit and artifacts are NOT YET VERIFIED.
+- Live Evolution registration response, actual callback receipt, Sent/Delivered/Read transition, Railway logs, authenticated Khalid tenant behavior, and all unrelated regression workflows remain NOT DONE. No production data was accessed, and no outbound WhatsApp message was sent.
+- Release gate: keep PR #33 draft/unmerged and do not deploy until CI and browser results are reviewed; then require owner-authorized live tenant verification before declaring either bug fixed in production.
+- Project progress estimate: 98% overall; webhook task remains in QA, not released.
