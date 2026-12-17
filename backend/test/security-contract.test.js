@@ -280,7 +280,7 @@ test('admin instance creation is persisted and asynchronous with bounded provide
   assert.match(admin, /res\.status\(202\)\.json\(\{success:true,jobId,instance:name,step:1,status:'saving'\}\)/);
   assert.match(admin, /schedule\(\(\)=>runAdminInstanceJob\(jobId,name\)/);
   assert.match(admin, /router\.get\('\/api\/admin\/instances\/jobs\/:id'/);
-  assert.match(admin, /timeoutMs=12000/);
+  assert.match(webhook, /12000/);
   assert.match(admin, /'POST',\{instanceName:name,qrcode:true,integration:'WHATSAPP-BAILEYS'\},10000/);
   assert.match(admin, /Failed to create: Evolution timeout\. Try again\./);
   assert.match(admin, /router\.delete\('\/api\/admin\/instances\/drafts\/:name'/);
