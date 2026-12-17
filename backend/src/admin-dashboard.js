@@ -1,7 +1,7 @@
 import express from 'express';
 import XLSX from 'xlsx';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
-import { imageMediaPayload, normalizeEvolutionMessageStatus, extractEvolutionMessageUpdate } from './media.js';
+import { imageMediaPayload, extractEvolutionMessageUpdate } from './media.js';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {createEvolutionWebhookSync,createEvolutionWebhookAuthMiddleware,EVOLUTION_WEBHOOK_EVENTS} from './evolution-webhook.js';
 
