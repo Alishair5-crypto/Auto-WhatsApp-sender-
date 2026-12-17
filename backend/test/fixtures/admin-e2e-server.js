@@ -49,6 +49,19 @@ const admin=(req,res,next)=>{
   if(token!=='qa-admin-session')return res.status(401).json({success:false,error:'Admin login required'});
   next();
 };
+app.get('/api/admin/evolution-settings',admin,(_req,res)=>res.json({success:true,configured:true,url:'https://evolution.example.test',keyMasked:'••••••••qa01'}));
+app.get('/settings',(_req,res)=>res.type('html').send(`<!doctype html><html><title>Evolution API Settings</title><main><h1>Evolution API Settings</h1><input id="admin"><div id="status"></div></main><script>
+const $=id=>document.getElementById(id);
+$('admin').addEventListener('change',async()=>{
+  const login=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({adminKey:$('admin').value})});
+  const loginBody=await login.json();
+  if(!login.ok){$('status').textContent=loginBody.error||'Login failed';return}
+  $('admin').value='';
+  const response=await fetch('/api/admin/evolution-settings',{credentials:'include'});
+  const data=await response.json();
+  $('status').textContent=response.ok&&data.configured?'Saved key: '+data.keyMasked:data.error||'Could not load settings';
+});
+</script></main></html>`));
 const fetchImpl=async url=>{
   if(String(url).includes('/instance/fetchInstances')){
     return new Response(JSON.stringify([{instance:{instanceName:'shahzad'},connectionStatus:'open'}]),{status:200,headers:{'content-type':'application/json'}});
