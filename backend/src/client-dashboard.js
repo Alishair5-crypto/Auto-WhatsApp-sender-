@@ -9,7 +9,7 @@ const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
 const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)};
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
-function readableEvolutionError(error){
+export function readableEvolutionError(error){
   const candidates=[error?.response?.data?.message,error?.response?.data?.error,error?.response?.data,error?.response?.message,error?.response,error?.data?.message,error?.data?.error,error?.message,error?.error,error];
   for(const value of candidates){
     if(typeof value==='string'&&value.trim()&&!/^\[object (?:Object|Array)\]$/.test(value.trim()))return value.trim().slice(0,500);
