@@ -57,7 +57,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
   const evolutionWebhookHandler=async(req,res)=>{try{
     const supplied=String(req.query.token||''),expected=String(webhookToken||'');
     if(!supplied||supplied.length!==expected.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.sendStatus(401);
-    const event=String(req.body?.event||'').toUpperCase(),data=req.body?.data||{};
+    const event=String(req.body?.event||'').toUpperCase().replace(/[.\\s-]+/g,'_'),data=req.body?.data||{};
     const callbackInstance=String(req.body?.instance||req.body?.instanceName||'');
     console.log('[EVOLUTION WEBHOOK] received instance='+callbackInstance+' event='+event);
     const callbackOwner=callbackInstance?await pool.query('select client_id from wa_client_instances where instance_name=$1',[callbackInstance]):{rows:[{client_id:null}]};
