@@ -7,6 +7,8 @@ test('image upload payload preserves the correct supported MIME type and base64 
   assert.deepEqual(imageMediaPayload('data:image/png;base64,UE5H'),{mimetype:'image/png',media:'UE5H'});
   assert.deepEqual(imageMediaPayload('data:image/webp;base64,V0VCUA=='),{mimetype:'image/webp',media:'V0VCUA=='});
   assert.equal(imageMediaPayload('https://cdn.example.test/photo.jpg').mimetype,'image/jpeg');
+  assert.deepEqual(imageMediaPayload('data:image/jpeg;base64,/9j/4AAQSkZJRg=='),{mimetype:'image/jpeg',media:'/9j/4AAQSkZJRg=='});
+  assert.equal(imageMediaPayload('https://cdn.example.test/photo.jpg?download=1').mimetype,'image/jpeg');
 });
 
 test('Evolution message acknowledgements map to delivered/sent/read and ignore pending',()=>{

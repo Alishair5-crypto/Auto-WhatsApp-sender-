@@ -29,7 +29,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
     CREATE UNIQUE INDEX wa_contacts_client_phone_uq
       ON wa_contacts(client_id, phone) WHERE client_id IS NOT NULL;
     CREATE TABLE wa_campaigns (id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
-    CREATE TABLE wa_campaign_messages (id bigserial PRIMARY KEY, campaign_id bigint, client_id bigint);
+    CREATE TABLE wa_campaign_messages (id bigserial PRIMARY KEY, campaign_id bigint, client_id bigint, status text, details jsonb NOT NULL DEFAULT '{}'::jsonb);
   `);
 
   const { runContactImportWorker } = await registerClientDashboard(app, {

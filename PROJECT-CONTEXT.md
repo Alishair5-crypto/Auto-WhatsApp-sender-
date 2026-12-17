@@ -533,3 +533,49 @@
 - Production verification remains incomplete: no authenticated Incognito test by the owner, no real khalid599 contact creation, no real campaign creation, no live WhatsApp send/delivery callback, and no webhook Last Delivery or incoming-call test were performed. Wait for owner feedback; do not run another production action.
 - The WhatsApp audit identified separate gaps: no call event subscription/verified auto-reject behavior, and general inbound messages are not persisted (current callback processing covers STOP/opt-out and message status). These are NOT part of PR #34 and require a separately specified behavior change.
 - Do not claim the full icon/button inventory or every API endpoint has been exhaustively manually audited; PR #34 addressed the verified dispatch interception and bounded-request defect only.
+
+
+### Campaign Report targeted fix — 2026-12-17 (in progress)
+- Scope is limited to the three approved defects: Pakistan phone normalization/validation and Admin invalid-contact visibility; readable Evolution failure reasons with empty Failed Reason on Sent rows; Evolution delivery receipt correlation and Delivered status updates.
+- Branch: `fix/campaign-report-phone-delivery-reasons`, based on current `main`. Production is not modified; do not merge or deploy unless all release gates pass and the owner authorizes release.
+- Contact API now requires a normalized 12-digit Pakistani mobile number (`923xxxxxxxxx`); `03xxxxxxxxx` normalizes to `92xxxxxxxxxx`. Admin CSV import uses the same strict validation. Admin contacts response adds a cross-tenant invalid-number list for owner review; tenant data remains scoped on client-facing routes.
+- Campaign report now returns Failed Reason only for failed rows. Evolution error objects are normalized to a readable message before persistence. Successful sends without a provider message ID log that delivery correlation is unavailable.
+- Evolution webhook event names normalize dotted and underscored forms; `messages.update` status processing logs missing instance, missing provider ID, unsupported status and unmatched provider IDs. Matched provider receipts update only the owning tenant's campaign message.
+- Regression tests added for invalid/valid Pakistan numbers, structured provider error formatting, empty Sent-row failure reasons, and a dotted `messages.update` delivery receipt.
+- Current state: source and test changes committed on the feature branch. Local build/test/audit/browser checks are unavailable because this session's shell is at `/` with no checked-out Git repository. Require GitHub Actions CI (build, all tests, Playwright, npm audit) before claiming verification. No PR merge, Railway deploy, Evolution setting, instance action or live WhatsApp message is authorized by this task.
+- Progress: implementation in review; PR/CI and production delivery receipt verification pending.
+
+
+### Campaign Report PR #35 — CI verification (2026-12-17)
+- PR #35: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/35 — OPEN; not merged.
+- Latest tested commit: `de4668a4a1c2c3a06312b243305ae40db8c046b0`.
+- GitHub Actions Backend QA run #521 (`49979572185`): SUCCESS.
+- Build: PASS (`npm run build`).
+- Playwright webhook E2E: 10/10 PASS.
+- Node test suite: 79/79 PASS, 0 failures.
+- npm audit: 0 vulnerabilities; both audit capture and high-severity gate passed.
+- PR changed paths are limited to `PROJECT-CONTEXT.md`, `backend/src/admin-dashboard.js`, `backend/src/client-dashboard.js`, and their two integration test files.
+- No merge, Railway deployment, production database write, webhook registration, Evolution setting change, instance action, or real WhatsApp message was performed for PR #35.
+- Production acceptance still requires an owner-authorized live test: add invalid/valid contacts, send one real campaign, then confirm a real Evolution `messages.update` receipt moves that tenant campaign row to Delivered. Do not claim production delivery verification from mocked/integration tests.
+- Current status: implementation and CI gates PASS; PR awaits owner merge/release authorization; production delivery proof pending.
+
+
+### Campaign Report BUG 2 — raw Evolution payload and image MIME fix (2026-12-17)
+- Added a dedicated nullable `failed_reason` text column to `wa_campaign_messages` using an additive idempotent startup migration.
+- Successful sends write only the provider message ID to `provider_id`; `failed_reason` remains NULL and `details` stays at its non-sensitive empty-object default (`{}`). Historical successful rows in sent/delivered/read states are cleaned by clearing `failed_reason` and resetting `details` to `{}` during migration.
+- Failed sends persist a sanitized readable reason of at most 200 characters. Structured objects/arrays and JSON payloads are never serialized into the reason; unrecognized values fall back to a generic English message.
+- Campaign report API returns an empty failure reason for every non-failed status; the UI displays '-' for non-failed rows and truncates failed reasons to 200 characters.
+- Image media payload helper and regression tests assert `image/jpeg` for JPEG data URLs and URLs. Campaign worker passes the detected supported MIME type to Evolution `sendMedia`.
+- Implementation appended to PR #35 branch; CI/build/audit verification pending. No production database write, merge, or Railway deployment has been performed.
+
+## Campaign Report targeted fixes — 2026-12-17
+- Active PR: #35 — https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/35; branch `fix/campaign-report-phone-delivery-reasons`, based on `main`. PR remains OPEN; no merge or production deployment.
+- Scope: only the approved phone validation/import, failure-reason/report, and delivery-receipt defects. No campaign sending sequence, Evolution connection, webhook URL/registration, instance or button changes.
+- Contact creation rejects any number not normalizing to exactly 12 digits in Pakistan international format. `03036277656` is stored as `923036277656`; truncated 10-digit local and 11-digit incomplete international values return the requested validation error without saving. Existing client import worker applies the same strict rule. Admin CSV import now applies the same rule and Admin contacts page exposes malformed existing contacts with tenant owner and digit count.
+- Evolution failure handling uses structured extraction of message/error/reason/description/details/response and safely parses nested JSON; fallback is a clear English message, never `[object Object]`. Successful campaign rows have NULL/empty failed_reason; report API/UI suppresses failure reasons for all non-failed statuses.
+- Dotted and underscored `messages.update` event names are normalized. Delivery status is correlated using provider message ID plus the instance's owning client_id. Missing instance, unknown owner, missing ID, unsupported status and unmatched receipt are logged. Existing callback URLs are unchanged.
+- Regression coverage includes malformed and valid contact creation, provider error formatting, blank Sent-row reason, and dotted webhook delivery receipt. Existing import-worker strict validation was inspected; no new worker harness test was added.
+- Latest branch head: `c1b9ee3552e179962413334086390bf12d81818e`. GitHub Actions run #528 exposed a pre-existing mismatch in the disposable PostgreSQL import-test fixture: its minimal `wa_campaign_messages` table omitted `status` and `details`, which the startup migration correctly reads/cleans. Updated only that isolated test fixture to include those production columns. Run #529 was still in progress before this correction; a fresh latest-head CI run is required. Run #528 showed build PASS, Playwright PASS, npm audit 0 vulnerabilities, but Node tests 79 PASS / 1 FAIL due solely to that fixture mismatch.
+- No merge, Railway deployment, production DB write, webhook registration, Evolution setting change, instance action or live WhatsApp message has been performed.
+- Production acceptance still requires an authorized real campaign receipt test after a separately authorized deployment; mocked webhook tests do not prove production callback delivery.
+- Task progress: code changes committed; PR open; CI running; production proof pending.

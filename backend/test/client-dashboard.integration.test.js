@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { createHash, scryptSync } from 'node:crypto';
-import { registerClientDashboard } from '../src/client-dashboard.js';
+import { registerClientDashboard, readableEvolutionError } from '../src/client-dashboard.js';
 
 const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
 const salt = 'integration-test-salt';
@@ -119,7 +119,7 @@ function createPool() {
         return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
       }
       if (q.startsWith('select ct.phone,ct.name contact_name,coalesce(m.status,\'pending\') status')) {
-        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.details?.error || x.details?.message || '', created_at: x.created_at || new Date(0).toISOString() }));
+        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.status === 'failed' ? (x.failed_reason || x.details?.error?.message || x.details?.error?.error || x.details?.error || x.details?.message || '') : '', created_at: x.created_at || new Date(0).toISOString() }));
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason')) {
@@ -213,6 +213,14 @@ async function setup(t) {
   return { pool, providerCalls, runClientCampaign, request, login };
 }
 
+test('Evolution error formatter extracts structured messages without object coercion', () => {
+  assert.equal(readableEvolutionError({ response: { data: { message: 'Invalid number' } } }), 'Invalid number');
+  assert.equal(readableEvolutionError({ response: { data: { error: 'Instance not connected' } } }), 'Instance not connected');
+  assert.notEqual(readableEvolutionError({ message: '[object Object]', response: { data: { details: { code: 400 } } } }), '[object Object]');
+  assert.equal(readableEvolutionError({ response: { data: { message: '{"imageMessage":{"mediaKey":{"secret":"x"}}}' } } }), 'Message could not be sent');
+  assert.equal(readableEvolutionError({ message: 'E'.repeat(260) }).length, 200);
+});
+
 test('client login accepts valid credentials and locks after five invalid attempts', async t => {
   const h = await setup(t);
   const valid = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
@@ -295,6 +303,30 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(sent.values[3], '923001111111');
 });
 
+test('image campaign sends a valid image/jpeg Evolution payload and stores only the provider message ID on success', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const mediaData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const created = await h.request('/api/client/campaigns', {
+    method: 'POST', token: a.data.token,
+    body: JSON.stringify({ instanceId: 11, message: 'Hello Its Test Messaging Service', mediaData, contactIds: [101] })
+  });
+  assert.equal(created.status, 201);
+  const campaign = await created.json();
+  await h.runClientCampaign(campaign.campaign.id);
+  assert.equal(h.providerCalls.length, 1);
+  assert.ok(h.providerCalls[0].url.includes('/message/sendMedia/tenant1_main'));
+  const payload = JSON.parse(h.providerCalls[0].body);
+  assert.equal(payload.mimetype, 'image/jpeg');
+  assert.equal(payload.mediatype, 'image');
+  assert.equal(payload.media, '/9j/4AAQSkZJRg==');
+  assert.equal(payload.caption, 'Hello Its Test Messaging Service');
+  const stored = h.pool.sentMessages[0];
+  assert.equal(stored.query.includes('provider_id,failed_reason'), true);
+  assert.equal(stored.values[4], 'provider-message-1');
+  assert.equal(stored.values.length, 5, 'successful response body must not be persisted');
+});
+
 test('campaign delay is enforced and campaign limit 50 pauses before the 51st send', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
@@ -364,13 +396,28 @@ test('same phone is allowed across clients but duplicate within one client retur
   assert.equal(h.pool.contacts.filter(x => x.client_id === 2 && x.phone === phone).length, 1);
 });
 
+test('manual contact creation rejects truncated Pakistani numbers and normalizes valid 03 numbers', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const invalidTenDigits = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Bad ten-digit number', phone: '0303627765' }) });
+  assert.equal(invalidTenDigits.status, 400);
+  assert.equal((await invalidTenDigits.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
+  const invalidTruncated = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Truncated number', phone: '92323953310' }) });
+  assert.equal(invalidTruncated.status, 400);
+  assert.equal((await invalidTruncated.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
+  assert.equal(h.pool.contacts.some(x => x.client_id === 1 && ['0303627765','92323953310'].includes(x.phone)), false);
+  const valid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Valid Pakistan number', phone: '03036277656' }) });
+  assert.equal(valid.status, 201);
+  assert.equal(h.pool.contacts.find(x => x.name === 'Valid Pakistan number').phone, '923036277656');
+});
+
 test('campaign report modal API returns delivery summary and tenant-scoped per-contact failure reasons', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
   const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
   h.pool.campaigns.push({ id: 701, client_id: 1, name: 'Report fixture', instance_name: 'tenant1_main' });
   h.pool.campaignMessages.push(
-    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent' },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent', failed_reason: 'stale raw JSON must be hidden', details: { imageMessage: { mimetype: 'false', mediaKey: { secret: true } } } },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'delivered' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'read' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'failed', details: { error: 'Provider rejected recipient' } },
@@ -383,6 +430,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   assert.deepEqual(report.summary, { total: 5, sent: 3, delivered: 2, read: 1, failed: 1, pending: 1 });
   assert.equal(report.messages.length, 5);
   assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
+  assert.equal(report.messages.find(x => x.status === 'sent').failed_reason, '');
   const foreign = await h.request('/api/client/campaigns/701/report', { token: b.data.token });
   assert.equal(foreign.status, 404);
 });

@@ -9,6 +9,25 @@ const passHash=(p,s)=>scryptSync(String(p),s,64).toString('hex');
 const safeEq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)};
 const fail=(s,r,n)=>s.status(r).json({success:false,error:n});
 const validName=x=>/^[A-Za-z0-9_-]{1,64}$/.test(String(x||''));
+export function readableEvolutionError(error){
+  const keys=['message','error','reason','description','details','response'];
+  const extract=(value,depth=0)=>{
+    if(depth>4||value==null)return '';
+    if(typeof value==='string'){
+      const text=value.trim().replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ');
+      if(!text||/^\[object (?:Object|Array)\]$/i.test(text))return '';
+      if((text.startsWith('{')&&text.endsWith('}'))||(text.startsWith('[')&&text.endsWith(']'))){try{return extract(JSON.parse(text),depth+1)}catch{return ''}}
+      return text;
+    }
+    if(Array.isArray(value)){for(const item of value){const found=extract(item,depth+1);if(found)return found}return ''}
+    if(typeof value==='object'){for(const key of keys){const found=extract(value[key],depth+1);if(found)return found}}
+    return '';
+  };
+  for(const candidate of [error?.response?.data,error?.response,error?.data,error?.error,error?.message,error]){
+    const reason=extract(candidate);if(reason)return reason.slice(0,200);
+  }
+  return 'Message could not be sent';
+}
 
 export async function registerClientDashboard(app,{pool,admin,decryptSecret,encryptSecret,startContactImportWorker=true}) {
   await pool.query(`
@@ -31,6 +50,8 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     create index if not exists wa_contacts_client_email_idx on wa_contacts(client_id,email);
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
+    alter table wa_campaign_messages add column if not exists failed_reason text;
+    update wa_campaign_messages set failed_reason=null,details='{}'::jsonb where status in ('sent','delivered','read') and (failed_reason is not null or details is not null);
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     -- Contact uniqueness migration is intentionally manual and must run only after a verified production backup.
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
@@ -449,7 +470,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.post('/api/client/contacts',async(req,res)=>{try{
     const x=req.body||{},name=String(x.name||'').trim().slice(0,160),phoneRaw=String(x.phone||'').replace(/[\s+()\-.]/g,'').replace(/\D/g,'');
     const phone=/^03\d{9}$/.test(phoneRaw)?'92'+phoneRaw.slice(1):phoneRaw;
-    if(!/^923\d{9}$/.test(phone))return fail(res,400,'Please enter a valid Pakistani mobile number');
+    if(phone.length!==12||!/^923\d{9}$/.test(phone))return fail(res,400,'Invalid phone number, must be 11 digits starting with 03');
     const q=await pool.query(`insert into wa_contacts(client_id,name,phone,group_name,notes,opted_in)
       values($1,$2,$3,$4,$5,$6) on conflict(client_id,phone) where client_id is not null do nothing returning id`,
       [req.client.id,name||phone,phone,String(x.group||'').slice(0,100),String(x.notes||'').slice(0,1000),x.opted_in===true]);
@@ -604,7 +625,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         from wa_campaigns c left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2
         where c.id=$1 and c.client_id=$2 group by c.contact_ids`,[req.params.id,req.client.id]),
       pool.query(`select ct.phone,ct.name contact_name,coalesce(m.status,'pending') status,
-        coalesce(m.details->>'error',m.details->>'message','') failed_reason,coalesce(m.created_at,c.created_at) created_at
+        case when m.status='failed' then coalesce(nullif(m.failed_reason,''),nullif(m.details->'error'->>'message',''),nullif(m.details->'error'->>'error',''),nullif(m.details->>'error',''),nullif(m.details->>'message',''),'') else '' end failed_reason,coalesce(m.created_at,c.created_at) created_at
         from wa_campaigns c join wa_contacts ct on ct.client_id=$2
           and ((cardinality(c.contact_ids)>0 and ct.id=any(c.contact_ids)) or (cardinality(c.contact_ids)=0 and ct.opted_in=true))
         left join wa_campaign_messages m on m.campaign_id=c.id and m.client_id=$2 and m.contact_id=ct.id
@@ -612,7 +633,8 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         order by coalesce(m.created_at,c.created_at) desc limit 500`,[req.params.id,req.client.id])
     ]);
     const counts=summary.rows[0];
-    res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:messages.rows});
+    const safeMessages=messages.rows.map(row=>({...row,failed_reason:row.status==='failed'?readableEvolutionError(row.failed_reason):''}));
+    res.json({success:true,campaign:own.rows[0],summary:{...counts,delivered:Number(counts.delivered)+Number(counts.read)},messages:safeMessages});
   }catch(e){console.error('Campaign report failed',e);fail(res,500,'Could not load report')}});
   cr.get('/api/client/templates',async(req,res)=>{try{const q=await pool.query('select id,name,body,media_url,created_at,updated_at from wa_client_templates where client_id=$1 order by name',[req.client.id]);res.json({success:true,templates:q.rows})}catch(e){console.error(e);fail(res,500,'Could not load templates')}});
   cr.post('/api/client/templates',async(req,res)=>{try{const name=String(req.body?.name||'').trim().slice(0,80),body=String(req.body?.body||'').trim(),media=String(req.body?.mediaData||'').trim();if(!name||(!body&&!media)||body.length>4000)return fail(res,400,'Template name and a message or image are required');if(media){const m=media.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return fail(res,400,'Image must be JPG, PNG or WEBP');if(m[2].length>7*1024*1024)return fail(res,413,'Compressed image must be smaller than 5 MB')}const q=await pool.query(`insert into wa_client_templates(client_id,name,body,media_url) values($1,$2,$3,$4) on conflict(client_id,name) do update set body=excluded.body,media_url=excluded.media_url,updated_at=now() returning id,name,body,media_url,created_at,updated_at`,[req.client.id,name,body,media||null]);res.status(201).json({success:true,template:q.rows[0]})}catch(e){console.error(e);fail(res,500,'Could not save template')}});
@@ -670,13 +692,16 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
             console.log('Evolution image payload mimetype='+image.mimetype);
             d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image'});
           }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,details) values($1,$2,$3,$4,'sent',$5,$6)",[c.client_id,c.id,t.id,t.phone,d.key?.id||null,d]);
+          const providerId=d?.key?.id||d?.data?.key?.id||null;
+          if(!providerId)console.warn('[CAMPAIGN DELIVERY] Evolution send succeeded without provider message ID; delivery receipt cannot be correlated campaignId='+c.id+' contactId='+t.id+' instance='+c.instance_name);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,failed_reason) values($1,$2,$3,$4,'sent',$5,null)",[c.client_id,c.id,t.id,t.phone,providerId]);
           campaignSent++;
           await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,details) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,{error:e.message}]);
-          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:String(e.message||'Delivery failed').slice(0,240)});
+          const reason=readableEvolutionError(e);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,failed_reason) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,reason]);
+          await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:reason.slice(0,240)});
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}
         }
@@ -818,7 +843,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         const x=report.summary||{},messages=report.messages||[];
         const dialog=document.createElement('dialog');dialog.setAttribute('aria-label','Campaign delivery report');
         dialog.style.cssText='width:min(96vw,980px);max-height:88vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:20px;color:#0f172a;background:#fff;box-shadow:0 20px 60px #0f172a33';
-        dialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h2 style="margin:0">Campaign Report</h2><p style="margin:4px 0;color:#64748b">'+esc(report.campaign?.name||'Campaign')+'</p></div><button type="button" data-close-report aria-label="Close report">Close</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:16px 0">'+[['Total',x.total],['Sent',x.sent],['Delivered',x.delivered],['Failed',x.failed],['Pending',x.pending]].map(v=>'<section style="margin:0;padding:10px;border:1px solid #e2e8f0;border-radius:8px"><small style="color:#64748b">'+v[0]+'</small><div style="font-size:22px;font-weight:700">'+Number(v[1]||0)+'</div></section>').join('')+'</div><div class="scroll"><table><thead><tr><th>Contact</th><th>Phone</th><th>Status</th><th>Failed reason</th><th>Updated</th></tr></thead><tbody>'+messages.map(m=>'<tr><td>'+esc(m.contact_name||'')+'</td><td>'+esc(m.phone||'')+'</td><td>'+esc(m.status||'')+'</td><td>'+esc(m.failed_reason||'—')+'</td><td>'+esc(m.created_at?new Date(m.created_at).toLocaleString():'—')+'</td></tr>').join('')+'</tbody></table></div><p style="color:#64748b">Showing up to 500 recipient records.</p>'+(Number(x.failed)>0?'<button type="button" class="primary" data-report-retry="'+id+'">Retry failed recipients</button>':'');
+        dialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h2 style="margin:0">Campaign Report</h2><p style="margin:4px 0;color:#64748b">'+esc(report.campaign?.name||'Campaign')+'</p></div><button type="button" data-close-report aria-label="Close report">Close</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:16px 0">'+[['Total',x.total],['Sent',x.sent],['Delivered',x.delivered],['Failed',x.failed],['Pending',x.pending]].map(v=>'<section style="margin:0;padding:10px;border:1px solid #e2e8f0;border-radius:8px"><small style="color:#64748b">'+v[0]+'</small><div style="font-size:22px;font-weight:700">'+Number(v[1]||0)+'</div></section>').join('')+'</div><div class="scroll"><table><thead><tr><th>Contact</th><th>Phone</th><th>Status</th><th>Failed reason</th><th>Updated</th></tr></thead><tbody>'+messages.map(m=>'<tr><td>'+esc(m.contact_name||'')+'</td><td>'+esc(m.phone||'')+'</td><td>'+esc(m.status||'')+'</td><td>'+esc(m.status==='failed'?String(m.failed_reason||'Unknown error').slice(0,200):'-')+'</td><td>'+esc(m.created_at?new Date(m.created_at).toLocaleString():'—')+'</td></tr>').join('')+'</tbody></table></div><p style="color:#64748b">Showing up to 500 recipient records.</p>'+(Number(x.failed)>0?'<button type="button" class="primary" data-report-retry="'+id+'">Retry failed recipients</button>':'');
         document.body.appendChild(dialog);dialog.addEventListener('click',async ev=>{
           if(ev.target.closest('[data-close-report]')){dialog.close();dialog.remove();return}
           const retry=ev.target.closest('[data-report-retry]');
