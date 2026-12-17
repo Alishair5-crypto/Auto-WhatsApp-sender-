@@ -6,6 +6,7 @@ test('authenticated Admin pages capture console and page errors and expose read-
   const unauthorizedResponses=[];
   const sessionResponses=[];
   const adminDashboardRequestsBeforeLogin=[];
+  let loginSubmitted=false;
   page.on('console',message=>{
     const entry={route:new URL(page.url()).pathname,type:message.type(),text:message.text()};
     consoleEntries.push(entry);
@@ -16,7 +17,7 @@ test('authenticated Admin pages capture console and page errors and expose read-
     if(response.url().includes('/api/admin/session'))sessionResponses.push({status:response.status(),url:response.url()});
   });
   page.on('request',request=>{
-    if(request.url().includes('/api/admin/dashboard')&&!page.locator('#app').isVisible())adminDashboardRequestsBeforeLogin.push(request.url());
+    if(request.url().includes('/api/admin/dashboard')&&!loginSubmitted)adminDashboardRequestsBeforeLogin.push(request.url());
   });
   page.on('pageerror',error=>{
     runtimeErrors.push({route:new URL(page.url()).pathname,type:'pageerror',message:error.message,stack:error.stack||''});
@@ -31,6 +32,7 @@ test('authenticated Admin pages capture console and page errors and expose read-
     expect(adminDashboardRequestsBeforeLogin,JSON.stringify(adminDashboardRequestsBeforeLogin,null,2)).toEqual([]);
     expect(unauthorizedResponses,JSON.stringify(unauthorizedResponses,null,2)).toEqual([]);
     await page.locator('#adminKey').fill('qa-only-admin-key');
+    loginSubmitted=true;
     await page.locator('#unlock').click();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
     await expect(page.locator('#content')).toContainText('tenant-alpha');
