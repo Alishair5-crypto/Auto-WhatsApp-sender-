@@ -791,3 +791,25 @@
 - Bug 1, Bug 2, Bug 3 remain CLOSED per owner. Bug 4 importer Test A PASS; Bug 4 Test B and this opt-in UX fix remain OPEN.
 
 - QA correction: Backend QA run #602 (50036721215) passed install, build, Playwright and reported `found 0 vulnerabilities`, but Node tests had 1 failure / 105 passes: the pre-existing security-contract test expected a fixed 50-row contacts limit. The API now deliberately supports a bounded caller-selected limit (default 50, maximum 500) for the campaign picker. Updated that contract test to assert the 50 default and 500 maximum; new full CI run is required before merge.
+
+
+## Contact opt-in management release — 2026-12-17
+- PR #46 merged to main: `8492cb442969e7e895affb78943e7768e79f8655`. Backend QA run #604 (50036993745) completed successfully: npm install, build, Playwright webhook E2E, regression suite and npm audit gate. The CI job completed SUCCESS.
+- Railway deployment `9bc38a52-f5e0-4570-89b4-9fb759efe452` deployed PR #46 merge commit SUCCESS. Production environment status: backend, Postgres, Redis and Evolution API all online; zero warnings, zero critical issues, zero recent failures. A live verifier was attached to `/client-dashboard.js` for the bulk consent controls; the verifier card is the final UI proof surface.
+- PR #46 adds tenant-scoped bulk opt-in/out and group assignment, select-page, consent badges/counts, and shows non-opted-in contacts disabled with a reason in the picker. Import result counters are displayed distinctly. No production contact records were modified.
+- Owner Bug 4 Test A acceptance: 7 imported, 3 existing duplicates skipped, 0 invalid, total 5→12. Test B headered file remains pending.
+
+## Owner-approved auto-opt-in implementation — 2026-12-17
+- Owner decision: import checkbox defaults checked; contacts default opted-in on import; existing DB duplicates are also updated to opted-in when incoming import consent is true; manual-add defaults checked; bulk opt-in/out remains; backend campaign consent checks remain unchanged.
+- PR #48 merged: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/48. Merge commit `75316788d09b16542a901d695a90f31aaed6f941`.
+- Backend QA run #608 (50039406007) SUCCESS: build passed, Playwright webhook E2E passed, Node tests 110 passed / 0 failed, npm audit reported `found 0 vulnerabilities`, high-severity audit gate passed.
+- Code behavior: `parseContactWorkbook` default `optedInDefault=true`; explicit false consent column remains false. `prepareContactImportBatch` defaults missing opted_in to true. Import worker uses tenant-scoped `ON CONFLICT(client_id,phone)` upsert and sets existing `opted_in = existing OR incoming`; incoming true opts duplicates in, incoming false never revokes prior consent. PostgreSQL `xmax=0` return flag preserves inserted-vs-duplicate counters. Manual-add checkbox defaults checked; API defaults true only when opted_in is omitted and respects explicit false. Campaign creation and send-time consent checks were not modified.
+- A Railway PR verifier `auto-optin-controls-ship` is attached to PR #48 to check both checkboxes in the deployed dashboard script after merge/deploy.
+- Current deployment of PR #46 is confirmed SUCCESS. Auto-opt-in merge commit deployment is still to be triggered/verified.
+- Daily target audit (read-only; no campaign scheduler changes):
+  - YES: backend enforces a per-client, Pakistan-local-date daily cap through `wa_client_daily_usage` reservation and pauses at the configured limit; campaign worker skips contacts already messaged.
+  - YES: a campaign stops when daily usage reaches 500; it is marked `paused` with `Limit Reached`.
+  - NO: automatic Day 2 continuation is not implemented. Scheduler only claims `scheduled` / `queued`, and `runClientCampaign` starts only those statuses; paused campaigns are not auto-resumed.
+  - NO: campaign target 300 does not automatically progress to another daily range. `campaign_limit` is a per-campaign ceiling; when reached, campaign pauses. The UI/API daily limit options are 100/500/1000, not 300.
+  - PARTIAL: contact picker requests `limit=500` and contacts API clamps max to 500. A 10,000-contact pool is not selectable in one picker view; the explicit picker displays at most the newest 500. Worker can process all opted-in contacts if contact_ids is empty, but the UI currently does not explicitly guard against an empty selection; backend treats empty contact_ids as all opted-in contacts. This is a high-risk behavior to address separately before relying on empty selection as "none".
+- No changes were made to campaign worker, daily scheduler, campaign counters, text/image sending, webhook delivery handling, or campaign target batching. Bug 1/2/3 remain CLOSED; Bug 4 Test A PASS; Bug 4 Test B pending owner acceptance.
