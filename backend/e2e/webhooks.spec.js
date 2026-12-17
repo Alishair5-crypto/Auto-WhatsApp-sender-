@@ -33,9 +33,8 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/dashboard-stats') return json({success:true,totalContacts:4,totalCampaigns:5,recentCampaigns:[]});
     if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances});
     if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
-    const instanceAction=path.match(/^\/api\/client\/instances\/([^/]+)\/(connect|status)$/);
-    if(instanceAction&&instanceAction[2]==='connect')return json({success:true,data:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X1sAAAAASUVORK5CYII='}});
-    if(instanceAction&&instanceAction[2]==='status')return json({success:true,data:{state:'connecting'}});
+    if(path.startsWith('/api/client/instances/')&&path.endsWith('/connect'))return json({success:true,data:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X1sAAAAASUVORK5CYII='}});
+    if(path.startsWith('/api/client/instances/')&&path.endsWith('/status'))return json({success:true,data:{state:'connecting'}});
     if (path === '/api/client/contacts') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
     if (path === '/api/client/campaigns') return json({success:true,campaigns:[]});
     if (path === '/api/client/templates') return json({success:true,templates:[]});
@@ -177,8 +176,8 @@ test('7. Regression: client navigation, Create Instance and admin Create Client 
   await page.locator('[data-tab="instances"]').click();
   await page.locator('#newName').fill('e2e-instance');
   await page.locator('#create').click();
-  await expect(page.locator('#instanceQrModal')).toBeVisible();
-  await expect(page.locator('#instanceQrModal img.qr')).toBeVisible();
+  await expect(page.locator('#qr .qr-panel')).toBeVisible();
+  await expect(page.locator('#qr img.qr')).toBeVisible();
   await installAdminMocks(page,state);
   await page.goto('/admin/clients');
   await page.locator('#key').fill('e2e-admin-key');
@@ -193,10 +192,10 @@ test('7. Regression: client navigation, Create Instance and admin Create Client 
 });
 
 test('8. 375px mobile viewport renders webhook endpoints as labelled cards without horizontal overflow',async({page})=>{
-  await page.setViewportSize({width:375,height:812});
   const state=await loginClient(page);
   state.webhooks.push({id:'mobile-1',tenant:'khalid599',url:'https://mobile.example.test/hook',events:['messages.upsert'],enabled:true,last_status:'success'});
   await openWebhooks(page);
+  await page.setViewportSize({width:375,height:812});
   const layout=await page.locator('.tablewrap tr').last().evaluate(el=>({display:getComputedStyle(el).display,tdDisplay:getComputedStyle(el.querySelector('td')).display,label:getComputedStyle(el.querySelector('td'),'::before').content,scrollWidth:document.documentElement.scrollWidth,innerWidth:window.innerWidth}));
   expect(layout.display).toBe('block');
   expect(layout.tdDisplay).toBe('flex');
