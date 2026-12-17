@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import express from 'express';
 import { registerAdminDashboard } from '../src/admin-dashboard.js';
+import { createEvolutionWebhook401AuditMiddleware } from '../src/evolution-webhook.js';
 
 function createPool() {
   const tenantInstances = new Set(['tenant-owned','cl_khalid599_ece96e']);
-  const providerCalls = [], statusUpdates = [];
+  const providerCalls = [], statusUpdates = [], statusUpdateSql = [];
   const webhookToken = 'test-evolution-webhook-token';
   return {
-    tenantInstances, providerCalls, statusUpdates, webhookToken,
+    tenantInstances, providerCalls, statusUpdates, statusUpdateSql, webhookToken,
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
@@ -22,6 +23,7 @@ function createPool() {
       if (q.startsWith('insert into wa_evolution_webhook_deliveries')) return { rows: [], rowCount: 1 };
       if (q.startsWith('update wa_campaign_messages set status=$1')) {
         statusUpdates.push({ status: values[0], providerId: values[2], clientId: values[3] });
+        statusUpdateSql.push(sql);
         return { rows: [{ id: 9001 }], rowCount: 1 };
       }
       if (q.startsWith('select id,instance_name,client_id from wa_client_instances')) return { rows: [{ id: 77, instance_name: 'missing-instance', client_id: 5 }], rowCount: 1 };
@@ -43,15 +45,19 @@ function createPool() {
   };
 }
 
-async function setup(t, fetchImpl = null, dependencies = {}) {
+async function setup(t, fetchImpl = null, dependencies = {}, beforeRoutes = () => {}) {
   const pool = createPool(), app = express(), nativeFetch = globalThis.fetch.bind(globalThis);
+  const webhookLogs = [];
+  const webhookLogger = { error(line) { webhookLogs.push(JSON.parse(line)); } };
+  app.use(createEvolutionWebhook401AuditMiddleware({ pool, logger: webhookLogger }));
   app.use(express.json());
+  beforeRoutes(app);
   const providerFetch = async (url, options = {}) => {
     pool.providerCalls.push({ url: String(url), method: options.method || 'GET', signal: options.signal });
     if (fetchImpl) return fetchImpl(url, options);
     return new Response(String(url).endsWith('/instance/fetchInstances') ? '[]' : JSON.stringify({ status: 'loggedOut' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
-  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', fetchImpl: providerFetch, publicBaseUrl: 'https://backend.example.test', ...dependencies });
+  await registerAdminDashboard(app, { pool, admin: (_req, _res, next) => next(), decryptSecret: () => 'test-api-key', fetchImpl: providerFetch, publicBaseUrl: 'https://backend.example.test', webhookLogger, ...dependencies });
   const server = await new Promise(resolve => { const s = app.listen(0, () => resolve(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
   const request = (path, options = {}) => nativeFetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
@@ -60,21 +66,70 @@ async function setup(t, fetchImpl = null, dependencies = {}) {
     server.closeAllConnections?.();
     await closed;
   });
-  return { pool, request };
+  return { pool, request, webhookLogs };
 }
 
-test('Evolution messages.update receipt marks the matching tenant campaign message delivered', async t => {
+test('live-shaped DELIVERY_ACK callback authenticates and persists delivered_at for the matching tenant message', async t => {
   const h = await setup(t);
-  const response = await h.request('/api/evolution/webhook?token=' + h.pool.webhookToken, {
+  const providerId = '3EB00A1F2CF892B3B8E17A';
+  const callbackUrl = new URL('https://backend.example.test/api/evolution/webhook');
+  callbackUrl.searchParams.set('token', h.pool.webhookToken);
+  const response = await h.request(callbackUrl.pathname + callbackUrl.search, {
     method: 'POST',
     body: JSON.stringify({
       event: 'messages.update',
-      instance: 'cl_khalid599_ece96e',
-      data: [{ key: { id: 'provider-message-123' }, update: { status: 3 } }]
+      instance: 'cl1_khalid599_ece96e',
+      data: [{ key: { id: providerId, fromMe: true, remoteJid: '923046093592@s.whatsapp.net' }, update: { status: 'DELIVERY_ACK' } }]
     })
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(h.pool.statusUpdates, [{ status: 'delivered', providerId: 'provider-message-123', clientId: 1 }]);
+  assert.deepEqual(h.pool.statusUpdates, [{ status: 'delivered', providerId, clientId: 1 }]);
+  assert.match(h.pool.statusUpdateSql[0], /delivered_at=case when \$1 in \('delivered','read'\)/);
+  assert.match(h.pool.statusUpdateSql[0], /updated_at=now\(\)/);
+  assert.equal(h.webhookLogs.length, 0);
+});
+
+test('webhook token rejection logs stage and both safe token fingerprints', async t => {
+  const h = await setup(t);
+  const response = await h.request('/api/evolution/webhook?token=wrong-token', {
+    method: 'POST',
+    body: JSON.stringify({
+      event: 'messages.update',
+      instance: 'cl1_khalid599_ece96e',
+      data: [{ key: { id: '3EB00A1F2CF892B3B8E17A' }, update: { status: 'DELIVERY_ACK' } }]
+    })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(h.webhookLogs.length, 1);
+  assert.deepEqual({
+    rejectionStage: h.webhookLogs[0].rejectionStage,
+    instanceRaw: h.webhookLogs[0].instanceRaw,
+    suppliedTokenLast4: h.webhookLogs[0].suppliedTokenLast4,
+    expectedTokenLast4: h.webhookLogs[0].expectedTokenLast4,
+    tokenSource: h.webhookLogs[0].tokenSource,
+    sha256Match: h.webhookLogs[0].sha256Match
+  }, {
+    rejectionStage: 'webhook_token_auth',
+    instanceRaw: 'cl1_khalid599_ece96e',
+    suppliedTokenLast4: 'oken',
+    expectedTokenLast4: 'oken',
+    tokenSource: 'url.query.token',
+    sha256Match: false
+  });
+});
+
+test('pre-route 401 is traced separately from webhook token authentication', async t => {
+  const h = await setup(t, null, {}, app => {
+    app.post('/api/evolution/webhook', (_req, res) => res.sendStatus(401));
+  });
+  const response = await h.request('/api/evolution/webhook?token=' + h.pool.webhookToken, {
+    method: 'POST',
+    body: JSON.stringify({ event: 'messages.update', instance: 'cl1_khalid599_ece96e', data: [] })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(h.webhookLogs.length, 1);
+  assert.equal(h.webhookLogs[0].rejectionStage, 'before_webhook_token_auth');
+  assert.equal(h.webhookLogs[0].expectedTokenLast4, 'oken');
 });
 
 test('admin disconnect calls Evolution logout and reports Disconnected for shahzad instances', async t => {
