@@ -119,7 +119,7 @@ function createPool() {
         return { rows: [{ total: rows.length, sent: rows.filter(x => ['sent','delivered','read'].includes(x.status)).length, delivered: count('delivered'), read: count('read'), failed: count('failed'), pending: rows.filter(x => ['pending','queued','sending'].includes(x.status)).length }], rowCount: 1 };
       }
       if (q.startsWith('select ct.phone,ct.name contact_name,coalesce(m.status,\'pending\') status')) {
-        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.details?.error || x.details?.message || '', created_at: x.created_at || new Date(0).toISOString() }));
+        const rows = campaignMessages.filter(x => x.campaign_id === Number(values[0]) && x.client_id === values[1]).map(x => ({ phone: x.phone || contacts.find(c => c.id === x.contact_id)?.phone || '', contact_name: contacts.find(c => c.id === x.contact_id && c.client_id === values[1])?.name || x.phone || '', status: x.status, failed_reason: x.status === 'failed' ? (x.details?.error || x.details?.message || '') : '', created_at: x.created_at || new Date(0).toISOString() }));
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('select c.id,c.name,c.instance_name,c.message,c.status,c.status_reason')) {
@@ -364,13 +364,25 @@ test('same phone is allowed across clients but duplicate within one client retur
   assert.equal(h.pool.contacts.filter(x => x.client_id === 2 && x.phone === phone).length, 1);
 });
 
+test('manual contact creation rejects truncated Pakistani numbers and normalizes valid 03 numbers', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const invalid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Bad number', phone: '92323953310' }) });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, 'Invalid phone number, must be 11 digits starting with 03');
+  assert.equal(h.pool.contacts.some(x => x.client_id === 1 && x.phone === '92323953310'), false);
+  const valid = await h.request('/api/client/contacts', { method: 'POST', token: a.data.token, body: JSON.stringify({ name: 'Valid Pakistan number', phone: '03036277656' }) });
+  assert.equal(valid.status, 201);
+  assert.equal(h.pool.contacts.find(x => x.name === 'Valid Pakistan number').phone, '923036277656');
+});
+
 test('campaign report modal API returns delivery summary and tenant-scoped per-contact failure reasons', async t => {
   const h = await setup(t);
   const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
   const b = await h.login('tenanttwo', 'CorrectPass456!', 'TENANT-02');
   h.pool.campaigns.push({ id: 701, client_id: 1, name: 'Report fixture', instance_name: 'tenant1_main' });
   h.pool.campaignMessages.push(
-    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent' },
+    { campaign_id: 701, client_id: 1, contact_id: 101, status: 'sent', details: { conversation: 'Hello its test run' } },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'delivered' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'read' },
     { campaign_id: 701, client_id: 1, contact_id: 101, status: 'failed', details: { error: 'Provider rejected recipient' } },
@@ -383,6 +395,7 @@ test('campaign report modal API returns delivery summary and tenant-scoped per-c
   assert.deepEqual(report.summary, { total: 5, sent: 3, delivered: 2, read: 1, failed: 1, pending: 1 });
   assert.equal(report.messages.length, 5);
   assert.equal(report.messages.find(x => x.status === 'failed').failed_reason, 'Provider rejected recipient');
+  assert.equal(report.messages.find(x => x.status === 'sent').failed_reason, '');
   const foreign = await h.request('/api/client/campaigns/701/report', { token: b.data.token });
   assert.equal(foreign.status, 404);
 });
