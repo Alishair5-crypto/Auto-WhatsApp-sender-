@@ -153,6 +153,7 @@ test('admin key is not persisted in browser storage or sent as a custom header',
   const clientAdminBrowser = client.slice(clientAdminStart, clientAdminEnd);
   assert.doesNotMatch(adminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
   assert.doesNotMatch(clientAdminBrowser, /sessionStorage|localStorage|X-Admin-Key/i);
+  assert.ok(server.includes("app.get('/api/admin/session'"));
   assert.ok(server.includes("app.post('/api/admin/login'"));
   assert.ok(server.includes('httpOnly:true'));
   assert.ok(server.includes('insert into wa_admin_sessions(token_hash,expires_at)'));

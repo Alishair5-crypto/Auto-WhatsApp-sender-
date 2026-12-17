@@ -28,7 +28,7 @@ function createPool() {
         const rows = state.matchDelivery ? [{ id: 9001, old_status: 'sent', new_status: values[0] }] : [];
         return { rows, rowCount: rows.length };
       }
-      if (q.startsWith('select id,instance_name,client_id from wa_client_instances')) return { rows: [{ id: 77, instance_name: 'missing-instance', client_id: 5 }], rowCount: 1 };
+      if (q.startsWith('select i.id,i.instance_name,i.client_id,c.username client_username from wa_client_instances')) return { rows: [{ id: 77, instance_name: 'missing-instance', client_id: 5, client_username: 'tenant-five' }], rowCount: 1 };
       if (q.startsWith('select id from wa_client_instances where instance_name=$1')) return { rows: [], rowCount: 0 };
       if (q.startsWith('insert into wa_admin_instances')) return { rows: [{ instance_name: values[0] }], rowCount: 1 };
       if (q.startsWith('insert into wa_admin_instance_jobs')) return { rows: [{ id: 91 }], rowCount: 1 };
@@ -188,7 +188,11 @@ test('admin instances surfaces DB instances missing from Evolution as Unavailabl
   const data = await response.json();
   assert.equal(data.instances[0].name, 'missing-instance');
   assert.equal(data.instances[0].status, 'Unavailable');
-  assert.equal(data.instances[0].source, 'database');
+  assert.equal(data.instances[0].ownerType, 'client');
+  assert.equal(data.instances[0].ownerSource, 'wa_client_instances');
+  assert.equal(data.instances[0].ownerClientId, 5);
+  assert.equal(data.instances[0].ownerUsername, 'tenant-five');
+  assert.equal(data.providerAvailable, true);
 });
 
 test('Evolution QR connect timeout returns HTTP 504 without contacting a real provider', async t => {
