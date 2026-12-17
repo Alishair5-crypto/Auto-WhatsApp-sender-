@@ -467,3 +467,12 @@
 - Latest source commit at this update: `7840715fadd72b48a3e896a2d411bc886a37ad19`. Build has passed in earlier CI attempts; the latest full Playwright, node test suite and npm audit results are PENDING. Do not treat the earlier failed runs as passing.
 - Playwright browser API calls are mocked to test the user interface. Actual PostgreSQL tenant isolation is guarded by source/SQL contract tests, but a true authenticated production tenant test and live Evolution provider registration/callback remain NOT DONE.
 - No outbound WhatsApp message, production data mutation, merge, or Railway deployment was performed.
+
+
+## Webhook E2E iteration 4 — 2026-12-17
+- Run #492 failed only in test 7 and test 8: test 7 assumed a QR modal although the actual client UI renders the QR panel inline; test 8 attempted to open the hidden mobile Webhooks item while the menu was still collapsed. The test was corrected to assert the actual inline QR panel/image and open Webhooks at desktop before resizing to 375px for the card-layout assertion.
+- The Playwright mock now returns a QR image response for the instance-connect endpoint. The regression scenario also covers creating an instance, opening the QR panel, authenticating Admin and creating a client.
+- Playwright config now records a screenshot and video for every test, not only failures; the CI artifact uploads both plus the HTML report.
+- New webhook-specific persistence table records registration state and last Evolution callback timestamp. Provider status response is redacted to prevent exposing the callback token.
+- Latest code commit: `03cc2e55310365b9253f2484c20a25bdc4523a2f`. Run #495 (prior test commit) and run #496 (screenshot/video evidence config) are pending/in progress. Build had passed on earlier iterations, but the latest browser suite, full unit suite and audit have not yet passed together.
+- Production release remains blocked. Do not merge, deploy or mark DONE until one latest-head CI run reports all 8 Playwright tests PASS, all existing backend tests PASS, build PASS and npm audit with 0 vulnerabilities. Live Evolution response/callback and real tenant isolation still require production-authorized verification.
