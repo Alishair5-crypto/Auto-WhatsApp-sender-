@@ -1,0 +1,67 @@
+name: Backend QA
+on:
+  push:
+    branches: [main, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions, fix/pr14-mobile-login-help, fix/pr15-hide-login-help-card, fix/pr16-restore-branding-remove-floating-help, fix/shared-original-whatsapp-logo, fix/csv-import-10k-p0]
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-qa.yml"
+jobs:
+  test-and-audit:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: autowhatsapp_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d autowhatsapp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/autowhatsapp_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: npm run build
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Run Playwright webhook E2E suite
+        run: npm run test:e2e
+      - name: Upload Playwright screenshots, videos and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webhook-playwright-evidence
+          path: |
+            backend/test-results/
+            backend/playwright-report/
+          if-no-files-found: warn
+      - name: Run tests (10s per test, 3m total)
+        if: always()
+        run: timeout --signal=TERM --kill-after=5s 180s npm test
+      - name: Capture npm audit report
+        if: always()
+        run: npm audit --json > npm-audit-report.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-report
+          path: backend/npm-audit-report.json
+          if-no-files-found: warn
+      - name: Enforce npm audit high-severity gate
+        if: always()
+        run: npm audit --audit-level=high
+
