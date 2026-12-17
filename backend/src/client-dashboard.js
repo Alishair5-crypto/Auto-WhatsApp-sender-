@@ -16,7 +16,7 @@ export function deriveCampaignStatus(storedStatus, summary) {
   if(storedStatus==='sending'&&pending>0)return 'sending';
   return storedStatus;
 }
-function campaignSummaryLateral(clientParam) {
+export function campaignSummaryLateral(clientParam) {
   return `left join lateral (
     select
       (case when cardinality(c.contact_ids)>0 then cardinality(c.contact_ids)
