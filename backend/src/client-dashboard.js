@@ -108,15 +108,15 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     if (releaseMigrationClient) migrationClient.release();
   }
 
-  async function saveClientEvolutionWebhookState(name,configured,events=[],error=null){
-    const owner=await pool.query('select client_id from wa_client_instances where instance_name=$1',[name]);
+  async function saveClientEvolutionWebhookState(name,clientId,configured,events=[],error=null){
+    const owner=await pool.query('select client_id from wa_client_instances where instance_name=$1 and client_id=$2',[name,clientId]);
     if(!owner.rowCount)return;
     await pool.query(`insert into wa_client_instance_webhooks(client_id,instance_name,webhook_configured,webhook_events,last_error,updated_at)
       values($1,$2,$3,$4,$5,now()) on conflict(client_id,instance_name) do update set
       webhook_configured=excluded.webhook_configured,webhook_events=excluded.webhook_events,last_error=excluded.last_error,updated_at=now()`,
       [owner.rows[0].client_id,name,configured,events,error?String(error).slice(0,500):null]);
   }
-  async function ensureClientEvolutionWebhook(name){
+  async function ensureClientEvolutionWebhook(name,clientId){
     try{
     const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
     const token=String(setting.rows[0]?.config_value?.token||'');
@@ -128,10 +128,10 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
     const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}});
     if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
-    await saveClientEvolutionWebhookState(name,true,events,null);
+    await saveClientEvolutionWebhookState(name,clientId,true,events,null);
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
     return {callbackUrl,events,providerResponse:{status:registration?.status??null,message:registration?.message??null}};
-    }catch(error){await saveClientEvolutionWebhookState(name,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));throw error}
+    }catch(error){await saveClientEvolutionWebhookState(name,clientId,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));throw error}
   }
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
@@ -311,7 +311,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const name=String(req.params.instance||'');
     const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
     if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
-    const result=await ensureClientEvolutionWebhook(name);
+    const result=await ensureClientEvolutionWebhook(name,req.client.id);
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+result.events.join(','));
     res.json({success:true,status:'Active',events:result.events,providerResponse:result.providerResponse});
   }catch(error){
@@ -417,7 +417,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const d=await evolution('/instance/create','POST',{instanceName:instance,qrcode:true,integration:'WHATSAPP-BAILEYS'});
     await pool.query('insert into wa_client_instances(client_id,instance_name) values($1,$2)',[req.client.id,instance]);
     let webhookStatus='Active',webhookError=null;
-    try{await ensureClientEvolutionWebhook(instance)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
+    try{await ensureClientEvolutionWebhook(instance,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+instance+' error='+webhookError)}
     res.status(201).json({success:true,instance:instance,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not create instance')}});
   cr.get('/api/client/instances/:id/connect',async(req,res)=>{try{
@@ -425,10 +425,10 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     if(!q.rowCount)return fail(res,404,'Instance not found');
     const name=q.rows[0].instance_name,d=await evolution('/instance/connect/'+encodeURIComponent(name));
     let webhookStatus='Active',webhookError=null;
-    try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
+    try{await ensureClientEvolutionWebhook(name,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}
     res.json({success:true,data:d,webhookStatus,webhookError});
   }catch(e){console.error(e);fail(res,e.status||502,e.message||'Could not get QR')}});
-  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
+  cr.post('/api/client/instances/:id/reconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const name=q.rows[0].instance_name;const data=await evolution('/instance/restart/'+encodeURIComponent(name),'PUT',{});let webhookStatus='Active',webhookError=null;try{await ensureClientEvolutionWebhook(name,req.client.id)}catch(error){webhookStatus='Inactive';webhookError=String(error.message||'Webhook registration failed');console.error('Evolution webhook registration FAILED instance='+name+' error='+webhookError)}res.json({success:true,data,webhookStatus,webhookError})}catch(e){fail(res,e.status||502,e.message||'Could not reconnect instance')}});
   cr.post('/api/client/instances/:id/disconnect',async(req,res)=>{try{const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);if(!q.rowCount)return fail(res,404,'Instance not found');const data=await evolution('/instance/logout/'+encodeURIComponent(q.rows[0].instance_name),'DELETE');res.json({success:true,data})}catch(error){console.error('WhatsApp disconnect failed',error);fail(res,error.status||502,error.message||'Could not disconnect instance')}});
   cr.get('/api/client/instances/:id/status',async(req,res)=>{try{
     const q=await pool.query('select instance_name from wa_client_instances where id=$1 and client_id=$2',[req.params.id,req.client.id]);
@@ -640,7 +640,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const own=await pool.query('select instance_name from wa_client_instances where instance_name=$1 and client_id=$2',[name,req.client.id]);
     if(!own.rowCount)return fail(res,404,'WhatsApp instance not found');
     console.log('[WEBHOOK] Evolution retry requested instance='+name+' clientId='+req.client.id);
-    const result=await ensureClientEvolutionWebhook(name);
+    const result=await ensureClientEvolutionWebhook(name,req.client.id);
     res.json({success:true,status:'Configured',events:result.events,providerResponse:result.providerResponse});
   }catch(error){const message=String(error.message||'Unknown Evolution registration error').slice(0,300);console.error('[WEBHOOK] Evolution retry failed clientId='+req.client?.id+' instance='+String(req.body?.instance||'')+' error='+message);fail(res,error.status||502,'Evolution webhook registration failed: '+message)}});
   app.use('/api/webhooks',(req,res,next)=>{if(req.path==='/evolution-status'||req.path==='/retry-evolution')return next();req.url=req.originalUrl.replace(/^\/api\/webhooks(?=\/|$)/,'/api/client/webhooks');next()},cr);
