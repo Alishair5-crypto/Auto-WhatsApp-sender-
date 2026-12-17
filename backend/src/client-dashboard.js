@@ -1,4 +1,5 @@
 import express from 'express';
+import { readFile } from 'node:fs/promises';
 import {randomBytes,createHash,createHmac,scryptSync,timingSafeEqual} from 'node:crypto';
 import {parseContactWorkbook,validateContactUpload,prepareContactImportBatch,normalizeBulkContactUpdate,summarizeContactImportWrite} from './contact-import.js';
 import { whatsappLogoMarkup } from './whatsapp-logo.js';
@@ -129,42 +130,9 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     );
   `);
 
-  // Additive pool campaign foundation. Kept separate from legacy campaign tables and sender.
-  await pool.query(`
-    create table if not exists wa_client_campaign_limits (
-      client_id bigint primary key references wa_clients(id) on delete cascade,
-      total_cap integer not null default 500 check(total_cap between 1 and 1000000),
-      updated_at timestamptz not null default now()
-    );
-    insert into wa_client_campaign_limits(client_id,total_cap)
-      select id,500 from wa_clients on conflict(client_id) do nothing;
-    create table if not exists wa_campaign_pools (
-      id bigserial primary key, client_id bigint not null references wa_clients(id) on delete cascade,
-      name text not null, total_target integer not null check(total_target between 1 and 1000000),
-      daily_target integer not null check(daily_target between 1 and 1000000),
-      status text not null default 'queued' check(status in ('queued','running','paused','completed','failed')),
-      cursor_position bigint not null default 0 check(cursor_position>=0), next_run_at timestamptz not null,
-      timezone text not null default 'Asia/Karachi', window_start time not null default time '09:00',
-      window_end time not null default time '18:00', created_at timestamptz not null default now(),
-      updated_at timestamptz not null default now(), check(daily_target<=total_target), unique(id,client_id)
-    );
-    create index if not exists wa_campaign_pools_client_created_idx on wa_campaign_pools(client_id,created_at desc);
-    create index if not exists wa_campaign_pools_client_status_next_idx on wa_campaign_pools(client_id,status,next_run_at);
-    create unique index if not exists wa_contacts_id_client_uq on wa_contacts(id,client_id);
-    create table if not exists wa_campaign_pool_items (
-      id bigserial primary key, pool_id bigint not null, client_id bigint not null references wa_clients(id) on delete cascade,
-      contact_id bigint, sequence_no bigint not null check(sequence_no>0),
-      phone text not null, normalized_phone text not null,
-      status text not null default 'pending' check(status in ('pending','processing','sent','delivered','failed_retryable','failed_final','skipped')),
-      attempt_count smallint not null default 0 check(attempt_count between 0 and 3), next_attempt_at timestamptz,
-      last_error text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
-      unique(pool_id,sequence_no), unique(pool_id,normalized_phone), unique(pool_id,id,client_id),
-      foreign key(pool_id,client_id) references wa_campaign_pools(id,client_id) on delete cascade,
-      foreign key(contact_id,client_id) references wa_contacts(id,client_id) on delete set null (contact_id)
-    );
-    create index if not exists wa_campaign_pool_items_pending_idx on wa_campaign_pool_items(pool_id,status,sequence_no);
-    create index if not exists wa_campaign_pool_items_client_phone_idx on wa_campaign_pool_items(client_id,normalized_phone);
-  `);
+  // Pool campaign schema has one authoritative source: the repeat-safe SQL migration.
+  const poolCampaignMigration = await readFile(new URL('../migrations/20261217_pool_campaign_phase1.sql', import.meta.url), 'utf8');
+  await pool.query(poolCampaignMigration);
 
   // Use a dedicated connection when available; query-only test doubles use the pool directly.
   const migrationClient = typeof pool.connect === 'function' ? await pool.connect() : pool;
