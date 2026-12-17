@@ -520,3 +520,16 @@
 - No authenticated real-client manual test, real WhatsApp send/delivery, webhook callback after this deployment, or incoming-call test was performed. Owner will perform the Incognito UI test after deployment.
 - WhatsApp audit gaps identified but deliberately not changed in this hotfix: Evolution registration currently subscribes to message/status/connection/presence/send events but not a call event; incoming-message webhook handling currently processes STOP/unsubscribe opt-out and message-status updates, not general inbound-message persistence. No auto-reject behavior is implemented or verified. These require a separate behavior decision and must not be silently changed in this action-dispatch hotfix.
 - Do not run another production action after the Railway deployment succeeds; wait for the owner’s Incognito test.
+
+
+### Final PR #34 verification — 2026-12-17
+- PR #34 is merged into `main`: merge commit `674c25e3e5cb4c54c4647f3296f1171c2f774a29`.
+- First CI run #513 failed: Build and Playwright passed, npm audit found 0 vulnerabilities, but the Node test suite had 1 failure (75 passed / 1 failed). This was not accepted as final verification.
+- The Admin dashboard campaign-handler syntax/embedded-script defect was corrected in commit `56e18c15ace4fbc2c618f3433df7dd187b7fedda`.
+- Latest-head CI #514 on that corrected commit: SUCCESS. Build PASS; Playwright 10/10 PASS; Node tests 76/76 PASS; npm audit 0 vulnerabilities. Workflow job `154038692312`.
+- Railway production deployment is SUCCESS and the Auto WhatsApp Backend is Online with 1/1 replicas running, 0 crashed. Active deployment `3737c474-cce5-4c6a-9a5c-c3f909ec7c76`, deployed from main commit `8d52d98884600c9357af73492132fcf49d23d0ef` (which includes PR #34). PostgreSQL, Redis and Evolution API remain Online; no other service was restarted.
+- Vercel status on the main commit is SUCCESS.
+- Automated test proof: `# tests 76 / # pass 76 / # fail 0`; Playwright `10 passed`; audit output `found 0 vulnerabilities`.
+- Production verification remains incomplete: no authenticated Incognito test by the owner, no real khalid599 contact creation, no real campaign creation, no live WhatsApp send/delivery callback, and no webhook Last Delivery or incoming-call test were performed. Wait for owner feedback; do not run another production action.
+- The WhatsApp audit identified separate gaps: no call event subscription/verified auto-reject behavior, and general inbound messages are not persisted (current callback processing covers STOP/opt-out and message status). These are NOT part of PR #34 and require a separately specified behavior change.
+- Do not claim the full icon/button inventory or every API endpoint has been exhaustively manually audited; PR #34 addressed the verified dispatch interception and bounded-request defect only.
