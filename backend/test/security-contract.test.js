@@ -204,13 +204,16 @@ test('client webhook management is authenticated, tenant-scoped, and bounded to 
   assert.match(client, /Last 50 deliveries/);
   assert.match(client, /Failed/);
 });
-test('Evolution webhook authentication reads the current database token per callback and rejects invalid tokens with HTTP 401', () => {
-  assert.ok(webhook.includes("const supplied = String(req.query?.token || '')"));
+test('Evolution webhook authentication reads the canonical query token and emits staged 401 diagnostics', () => {
+  assert.ok(webhook.includes('function tokenFromRequest(req)'));
+  assert.ok(webhook.includes("searchParams.get('token')"));
   assert.ok(webhook.includes("select config_value from app_settings where config_key='evolution_webhook_token'"));
-  assert.ok(webhook.includes("const expected = String(tokenResult.rows[0]?.config_value?.token || '')"));
+  assert.ok(webhook.includes("expected = String(tokenResult.rows[0]?.config_value?.token || '')"));
   assert.ok(webhook.includes('timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))'));
+  assert.ok(webhook.includes("rejectionStage: 'webhook_token_auth'"));
+  assert.ok(webhook.includes("rejectionStage: 'before_webhook_token_auth'"));
   assert.ok(webhook.includes('return res.sendStatus(401)'));
-  assert.ok(admin.includes('createEvolutionWebhookAuthMiddleware({pool})'));
+  assert.ok(admin.includes('createEvolutionWebhookAuthMiddleware({pool,logger:webhookLogger})'));
 });
 
 test('client campaign form contains exactly one schedule input ID', () => {
