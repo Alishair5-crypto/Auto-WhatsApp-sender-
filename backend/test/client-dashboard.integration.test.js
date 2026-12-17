@@ -315,7 +315,7 @@ test('image campaign sends a valid image/jpeg Evolution payload and stores only 
   const campaign = await created.json();
   await h.runClientCampaign(campaign.campaign.id);
   assert.equal(h.providerCalls.length, 1);
-  assert.match(h.providerCalls[0].url, /message\\/sendMedia\\/tenant1_main/);
+  assert.ok(h.providerCalls[0].url.includes('/message/sendMedia/tenant1_main'));
   const payload = JSON.parse(h.providerCalls[0].body);
   assert.equal(payload.mimetype, 'image/jpeg');
   assert.equal(payload.mediatype, 'image');
