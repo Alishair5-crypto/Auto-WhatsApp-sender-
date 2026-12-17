@@ -567,3 +567,15 @@
 - Campaign report API returns an empty failure reason for every non-failed status; the UI displays '-' for non-failed rows and truncates failed reasons to 200 characters.
 - Image media payload helper and regression tests assert `image/jpeg` for JPEG data URLs and URLs. Campaign worker passes the detected supported MIME type to Evolution `sendMedia`.
 - Implementation appended to PR #35 branch; CI/build/audit verification pending. No production database write, merge, or Railway deployment has been performed.
+
+## Campaign Report targeted fixes — 2026-12-17
+- Active PR: #35 — https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/35; branch `fix/campaign-report-phone-delivery-reasons`, based on `main`. PR remains OPEN; no merge or production deployment.
+- Scope: only the approved phone validation/import, failure-reason/report, and delivery-receipt defects. No campaign sending sequence, Evolution connection, webhook URL/registration, instance or button changes.
+- Contact creation rejects any number not normalizing to exactly 12 digits in Pakistan international format. `03036277656` is stored as `923036277656`; truncated 10-digit local and 11-digit incomplete international values return the requested validation error without saving. Existing client import worker applies the same strict rule. Admin CSV import now applies the same rule and Admin contacts page exposes malformed existing contacts with tenant owner and digit count.
+- Evolution failure handling uses structured extraction of message/error/reason/description/details/response and safely parses nested JSON; fallback is a clear English message, never `[object Object]`. Successful campaign rows have NULL/empty failed_reason; report API/UI suppresses failure reasons for all non-failed statuses.
+- Dotted and underscored `messages.update` event names are normalized. Delivery status is correlated using provider message ID plus the instance's owning client_id. Missing instance, unknown owner, missing ID, unsupported status and unmatched receipt are logged. Existing callback URLs are unchanged.
+- Regression coverage includes malformed and valid contact creation, provider error formatting, blank Sent-row reason, and dotted webhook delivery receipt. Existing import-worker strict validation was inspected; no new worker harness test was added.
+- Latest branch head at this context update: `17afe7084667624cb17dc864921332b6f43f4e65`. GitHub Actions Backend QA run #528 (`49990002970`) is in progress; build, Playwright, Node tests and npm audit are NOT YET VERIFIED for this head.
+- No merge, Railway deployment, production DB write, webhook registration, Evolution setting change, instance action or live WhatsApp message has been performed.
+- Production acceptance still requires an authorized real campaign receipt test after a separately authorized deployment; mocked webhook tests do not prove production callback delivery.
+- Task progress: code changes committed; PR open; CI running; production proof pending.
