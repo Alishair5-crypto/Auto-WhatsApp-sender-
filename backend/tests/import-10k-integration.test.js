@@ -95,7 +95,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
   for (let i = 0; i < 400; i++) {
     rows.push({ _row: rows.length + 2, name: 'Duplicate ' + i, phone: duplicatePhones[i], email: 'duplicate@example.test' });
   }
-  // 100 invalid rows: 34 empty phones, 33 malformed phones, 33 valid phones with empty email.
+  // 67 invalid rows: 34 empty phones and 33 malformed phones. Email is optional, so the remaining 33 phone rows are valid.
   for (let i = 0; i < 34; i++) rows.push({ _row: rows.length + 2, name: 'Empty phone ' + i, phone: '', email: 'invalid@example.test' });
   for (let i = 0; i < 33; i++) rows.push({ _row: rows.length + 2, name: 'Wrong phone ' + i, phone: '12345-not-a-mobile-' + i, email: 'invalid@example.test' });
   for (let i = 0; i < 33; i++) rows.push({ _row: rows.length + 2, name: 'Empty email ' + i, phone: '923' + String(700000000 + i), email: '' });
@@ -163,9 +163,9 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
   const counts = job.rows[0];
   assert.equal(counts.status, 'completed');
   assert.equal(Number(counts.total), 10000);
-  assert.equal(Number(counts.imported), 9500);
+  assert.equal(Number(counts.imported), 9533);
   assert.equal(Number(counts.duplicates), 400);
-  assert.equal(Number(counts.failed), 100);
+  assert.equal(Number(counts.failed), 67);
   assert.equal(Number(counts.processed), 10000);
   console.log('FINAL COUNTS:', JSON.stringify({ Imported: Number(counts.imported), Duplicate: Number(counts.duplicates), Failed: Number(counts.failed), Total: Number(counts.processed) }));
 
@@ -183,7 +183,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
 
   const persisted = await pool.query('SELECT status,imported,duplicates,failed FROM wa_contact_import_jobs WHERE id=$1', [jobId]);
   assert.equal(persisted.rows[0].status, 'completed');
-  assert.equal(Number(persisted.rows[0].imported), 9500);
+  assert.equal(Number(persisted.rows[0].imported), 9533);
   console.log('RESUME PROOF: persisted job completed from batch 4 onward; final counts match and prior 3,000 rows were not reinserted');
 
   // Exercise the real authenticated Contacts API after the worker has completed.
@@ -192,7 +192,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
   const page = await pageResponse.json();
   assert.equal(page.limit, 50);
   assert.equal(page.contacts.length, 50);
-  assert.equal(page.total, 9900, '400 pre-existing + 9,500 imported contacts');
+  assert.equal(page.total, 9933, '400 pre-existing + 9,533 imported contacts');
   console.log('PAGINATION PROOF: API returned ' + page.contacts.length + ' rows with limit=' + page.limit + ', total=' + page.total);
 
   for (const [term, expected] of [
@@ -209,7 +209,7 @@ test('real PostgreSQL 10,000-row import: counts, normalization, batch logs, resu
     console.log('SERVER-SIDE ILIKE SEARCH PASS:', term, '->', result.total, 'match(es)');
   }
 
-  console.log('TEST 1 PASS: final counts 9500 / 400 / 100');
+  console.log('TEST 1 PASS: final counts 9533 / 400 / 67; empty email remains optional');
   console.log('TEST 2 PASS: normalized phone values verified directly in PostgreSQL');
   console.log('TEST 3 PASS: all ten 1,000-row batch logs present');
   console.log('TEST 4 PASS: persisted job resumed after browser polling stopped at batch 3');

@@ -723,3 +723,34 @@
 - **Production:** Railway deployment 6fa2cfe9-326b-4d7a-ac83-8dc172f6a1c7 SUCCESS for application fix. Health verifier VERIFIED. Startup logs: Migration checked, both indexes OK; webhook startup sync instances=2 matched=1; target instance cl1_khalid599_ece96e registered HTTP 201 with sha256Match=true and token fingerprints matched. PR #44 merge deployment b4501fe38ce90cfa15cf03549c12404fb26b024f is deploying test files; production service remained online and healthy during release.
 - Bug 3 stays **OPEN for final owner-visible acceptance only** until owner refreshes Campaign History and confirms the existing campaign shows Total=5, Sent=4 (or 4/50), Delivered=4, Failed=1, Pending=0, status=partial. No new campaign is required.
 - Next queued tasks remain: HTTP 400 human-readable reason, image normalization pipeline, log redaction, mobile report layout.
+
+
+
+## Contact import — Bug 4 implementation in review, 2026-12-17
+- Owner inspected `Test Contacts - Sheet1 (1).xlsx`: valid XLSX, worksheet `Sheet1`, 10 rows, one column, no header row; cells contain phone numbers in `923xxxxxxxxx` format.
+- Root cause: the old parser used the first phone as an object header and then required Name and Phone headers; the import worker also rejected records with no email.
+- PR #45 (`https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/45`) adds row-array parsing for headerless phone-only sheets while retaining headered files, assigns blank names to the phone number, makes email optional, and adds group/opt-in defaults to the import form. Opt-in defaults to false unless explicitly checked by the owner.
+- Regression fixture generates the exact structure in code: `Sheet1`, one column, ten phone-only rows, no header; asserts all 10 values survive parsing and form defaults are applied. A second fixture protects headered Name/Phone imports with no email.
+- Current status: PR #45 open; CI/build/tests/npm audit not yet verified; not merged or deployed. Owner production acceptance remains pending: starting total 5, import summary imported=10, duplicates/skipped=0, failed/invalid=0, final total=15.
+- Do not mark Bug 4 closed until the owner confirms those exact production counts. No production contacts were imported by this task.
+
+
+
+## Bug 4 — Universal smart contact importer, expanded scope, 2026-12-17
+- Owner's expanded requirement supersedes the initial phone-only parser scope. PR #45 is the active implementation branch and remains open pending QA.
+- Added backend/src/contact-import.js: supports CSV, legacy XLS and XLSX; headered/headerless sheets; arbitrary column order; header aliases Phone/Mobile/Number/WhatsApp/Contact, Name/Full Name/Customer, Email/Mail, Group/Tag; ignores unknown columns; skips blank rows; infers headerless phone/email/name columns; reports detected mapping for owner confirmation.
+- Phone normalization accepts Pakistani 923..., +92 3..., 03..., bare 3... national digits, whitespace, dashes, brackets and numeric/scientific-notation Excel cells. Parser reads raw cell values to avoid Excel display/scientific formatting corruption.
+- Email is optional. Existing worker counts database conflicts as duplicates; new preparation helper also counts duplicates within a file, records invalid phone rows, and continues valid rows. Group and opt-in defaults remain configurable; opt-in defaults false.
+- Browser file picker and server parser both validate extension/MIME combinations, while accepting common empty/generic browser MIME values.
+- Regression suite covers the owner 10-row headerless XLSX fixture, XLSX detail and reversed-order headers, headerless CSV, CSV aliases, legacy XLS, mixed phone formats and numeric Excel values, unknown columns/blank rows/invalid/in-file duplicate accounting, legacy import compatibility, headerless multi-column inference, and MIME mismatch validation.
+- Current head includes parser module, client-dashboard integration and expanded test matrix. Backend QA run #593 (50028582417) is triggered and in progress at this context update. Vercel status failure is the separate preview build-rate-limit check, not Backend QA.
+- Not merged or deployed. Do not mark Bug 4 closed until Backend QA/build/audit pass, Railway deploy/healthcheck pass, and owner confirms both production imports: phone-only workbook first, then headered details workbook. For the phone-only 10-row acceptance, expected imported=10, skipped/duplicates=0, invalid=0, contacts total 5 to 15.
+- Bug 1, Bug 2 and Bug 3 are closed per owner instruction; do not reopen them.
+
+
+
+### Bug 4 QA correction — 2026-12-17
+- Initial universal-import QA run #593 (50028582417) proved npm install, build, Playwright and npm audit passed, but the existing 10k integration assertion failed because it still treated 33 phone-valid / email-empty contacts as invalid. This is expected to change under the expanded optional-email requirement.
+- Updated the 10k PostgreSQL fixture and acceptance counts: 9,533 imported, 400 duplicates, 67 invalid (34 empty phone + 33 malformed phone), 10,000 processed. Expected tenant contact total is 9,933 (400 seeded + 9,533 inserted).
+- Latest code head at this correction: b99675df61f0c41538262eb9604714765e87742e. Backend QA run #596 (50028919893) is in progress; npm install and build passed, Chromium setup still running. Run #596 is the required current full-suite/audit gate.
+- Final UI import summary labels are Imported / Skipped / Invalid. PR #45 remains open and unmerged; no Railway deploy or production contacts import has occurred.
