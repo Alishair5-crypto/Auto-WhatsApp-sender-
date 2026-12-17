@@ -5,6 +5,8 @@ async function installApiMocks(page, tenant='khalid599') {
     tenant,
     webhooks: [],
     foreignWebhooks: [{id:'foreign-1',url:'https://other.example.test/hook',events:['messages.upsert'],enabled:true}],
+    instances: [{id:'instance-1',instance_name:'cl_khalid599_ece96e',status:'Connected'}],
+    clients: [],adminAuthenticated:false,
     nextId: 1,
     deliveries: [],
     callback: {
@@ -30,8 +32,12 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/login' && method === 'POST') return json({success:true,token:'playwright-session',client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/me') return json({success:true,client:{username:tenant,clientCode:tenant==='khalid599'?'KHALID01':'OTHER01'}});
     if (path === '/api/client/dashboard-stats') return json({success:true,totalContacts:4,totalCampaigns:5,recentCampaigns:[]});
-    if (path === '/api/client/instances') return json({success:true,instances:[{id:'instance-1',instance_name:state.callback.instance,status:'Connected'}]});
-    if (path === '/api/client/contacts') return json({success:true,contacts:[]});
+    if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances});
+    if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
+    const instanceAction=path.match(/^\\/api\\/client\\/instances\\/([^/]+)\\/(connect|status)$/);
+    if(instanceAction&&instanceAction[2]==='connect')return json({success:true,data:{}});
+    if(instanceAction&&instanceAction[2]==='status')return json({success:true,data:{state:'connecting'}});
+    if (path === '/api/client/contacts') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
     if (path === '/api/client/campaigns') return json({success:true,campaigns:[]});
     if (path === '/api/client/templates') return json({success:true,templates:[]});
     if (path === '/api/client/webhooks' && method === 'GET') return json({success:true,webhooks:state.webhooks.filter(x=>x.tenant===state.tenant),events:['messages.upsert','messages.update','connection.update','presence.update']});
@@ -66,6 +72,18 @@ async function installApiMocks(page, tenant='khalid599') {
     return json({success:true});
   });
   return state;
+}
+
+async function installAdminMocks(page,state) {
+  await page.route('**/api/admin/**',async route=>{
+    const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method(),body=request.postDataJSON?.()||{};
+    const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
+    if(path==='/api/admin/login'&&method==='POST'){state.adminAuthenticated=true;return json({success:true})}
+    if(path==='/api/admin/clients'&&method==='GET'){if(!state.adminAuthenticated)return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({success:false,error:'Admin login required'})});return json({success:true,clients:state.clients})}
+    if(path==='/api/admin/clients'&&method==='POST'){const client={id:String(state.clients.length+1),username:body.username,client_code:body.clientCode,enabled:true,instances:0,contacts:0,campaigns:0};state.clients.push(client);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,client})})}
+    if(path==='/api/admin/dashboard')return json({success:true,instances:[],contacts:0,campaigns:0,messages:0});
+    return json({success:true});
+  });
 }
 
 async function loginClient(page, tenant='khalid599') {
@@ -145,25 +163,39 @@ test('5. Retry Evolution registration returns Configured state and real provider
 
 test('6. Client workspace only receives its own webhook list',async({page})=>{
   const state=await loginClient(page,'khalid599');
-  state.webhooks.push({id:'own-1',url:'https://own.example.test/hook',events:['messages.upsert'],enabled:true});
+  state.webhooks.push({id:'own-1',tenant:'khalid599',url:'https://own.example.test/hook',events:['messages.upsert'],enabled:true});
   await openWebhooks(page);
   await expect(page.locator('.tablewrap')).toContainText('own.example.test');
   await expect(page.locator('.tablewrap')).not.toContainText('other.example.test');
 });
 
-test('7. Regression navigation: dashboard, instances, contacts, campaigns and templates render',async({page})=>{
-  await loginClient(page);
-  for(const [tab,heading] of [['dashboard','Quick actions'],['instances','WhatsApp Instances'],['contacts','Contacts'],['campaigns','Campaigns'],['templates','Templates']]){
+test('7. Regression: client navigation, Create Instance and admin Create Client work',async({page})=>{
+  const state=await loginClient(page);
+  for(const [tab,heading] of [['dashboard','Quick actions'],['instances','Connect WhatsApp'],['contacts','Add contacts manually'],['campaigns','Create campaign'],['templates','Message templates']]){
     await page.locator('[data-tab="'+tab+'"]').click();
-    await expect(page.locator('#content')).not.toContainText('Loading workspace');
+    await expect(page.locator('#content')).toContainText(heading);
   }
+  await page.locator('[data-tab="instances"]').click();
+  await page.locator('#newName').fill('e2e-instance');
+  await page.locator('#create').click();
+  await expect(page.locator('#instanceQrModal')).toBeVisible();
+  await installAdminMocks(page,state);
+  await page.goto('/admin/clients');
+  await page.locator('#key').fill('e2e-admin-key');
+  await page.locator('#unlock').click();
+  await expect(page.locator('#create')).toBeVisible();
+  await page.locator('#username').fill('e2e-client');
+  await page.locator('#password').fill('safe-test-password-123');
+  await page.locator('#code').fill('E2E-CLIENT');
+  await page.locator('#add').click();
+  await expect(page.locator('#created')).toContainText('e2e-client');
   await expect(page.locator('.dev-credit')).toContainText('Developed by Muhammad Shahzad');
 });
 
 test('8. 375px mobile viewport renders webhook endpoints as labelled cards without horizontal overflow',async({page})=>{
   await page.setViewportSize({width:375,height:812});
   const state=await loginClient(page);
-  state.webhooks.push({id:'mobile-1',url:'https://mobile.example.test/hook',events:['messages.upsert'],enabled:true,last_status:'success'});
+  state.webhooks.push({id:'mobile-1',tenant:'khalid599',url:'https://mobile.example.test/hook',events:['messages.upsert'],enabled:true,last_status:'success'});
   await openWebhooks(page);
   const layout=await page.locator('.tablewrap tr').last().evaluate(el=>({display:getComputedStyle(el).display,tdDisplay:getComputedStyle(el.querySelector('td')).display,label:getComputedStyle(el.querySelector('td'),'::before').content,scrollWidth:document.documentElement.scrollWidth,innerWidth:window.innerWidth}));
   expect(layout.display).toBe('block');
