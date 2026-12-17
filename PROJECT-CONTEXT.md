@@ -599,3 +599,12 @@
 - The same PR adds idempotent `delivered_at` and `updated_at` columns and persists `delivered_at` on delivered/read acknowledgements. Integration coverage uses the live-shaped `messages.update` / `DELIVERY_ACK` payload, provider ID and tenant instance; it also tests token rejection and a simulated pre-route 401.
 - PR #38 CI, merge, Railway deployment and startup sync verification are pending. No production token rotation, manual webhook re-registration, test WhatsApp send or production data mutation has been performed. Do not request the next live test until the diagnostic build is deployed and startup sync is verified.
 - Production acceptance remains NOT DONE until a single owner-authorized callback produces HTTP 200, provider_id match, non-null delivered_at and Delivered=1. Project progress remains 98% pending CI, deployment and live acceptance.
+
+
+## Evolution webhook 401 trace — PR #38 merged and deployed, 2026-12-17
+- PR #38 merged by squash as main commit `d32763ab27935af1b4d2a81c4159226d98e88c48`.
+- GitHub Actions Backend QA run #552 (`50000888161`) SUCCESS on PR head `35b8dcc56849ad6eb3d05bd25aad83b9b2ed9607`: `npm install --ignore-scripts` PASS, `npm run build` PASS, Playwright webhook E2E PASS, `npm test` PASS (85/85), and `npm audit --audit-level=high` PASS (0 vulnerabilities).
+- Railway production deployment `a5f1f250-4407-4337-98ff-2f9292939057` SUCCESS for merge commit `d32763ab27935af1b4d2a81c4159226d98e88c48`. Runtime logs confirm `API listening on 3000`, Railway healthcheck succeeded, and migration check passed.
+- Startup webhook sync evidence for `cl1_khalid599_ece96e`: Evolution registration HTTP 201, URL token last-four `49e4`, DB token last-four `49e4`, `sha256Match=true`. Startup sync summary: 2 instances checked, 1 matched. An unrelated stale admin instance `shahzad` returned provider 404; the target tenant instance registration succeeded.
+- Live callback verification after this deployment is NOT DONE. Do not claim production delivery fixed until the owner performs one controlled live test and logs prove callback HTTP 200, provider_id match, non-null delivered_at, and Delivered=1. Next owner action: `Ab test karo` once; do not rotate the token or manually re-register the webhook before that test.
+- Project progress estimate: 99%; production live acceptance remains pending.
