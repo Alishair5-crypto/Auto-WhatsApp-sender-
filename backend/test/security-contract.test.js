@@ -302,3 +302,7 @@ test('admin create UX reports progress, isolates list loading, retries and alway
 test('contact importer duplicate upsert only adds consent and keeps tenant conflict scope',()=>{
   assert.match(client,/on conflict\(client_id,phone\) where client_id is not null do update set opted_in=\(wa_contacts\.opted_in or excluded\.opted_in\) returning \(xmax=0\) as was_inserted/i);
 });
+
+test('manual contact add defaults opt-in only when consent field is omitted and respects explicit false',()=>{
+  assert.match(client,/x\.opted_in===undefined\|\|x\.opted_in===true/);
+});
