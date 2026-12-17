@@ -36,7 +36,7 @@ test('client sessions enforce expiry and logout invalidates token hash', () => {
 test('client contacts, campaigns, reports, instances and templates are tenant-scoped', () => {
   assert.match(client, /client_id=\$1 and \(\$2='' or name ilike/i);
   assert.match(client, /coalesce\(email,''\) ilike/i);
-  assert.match(client, /limit=50,offset=\(page-1\)\*limit/i);
+  assert.match(client, /limit=Math\.max\(1,Math\.min\(500,Number\.parseInt\(req\.query\.limit\|\|'50',10\)\|\|50\)\),offset=\(page-1\)\*limit/i);
   assert.match(client, /limit \$\{limit\} offset \$\{offset\}/i);
   assert.match(client, /where id=\$1 and client_id=\$2/i);
   assert.match(client, /left join wa_campaign_messages m on m\.campaign_id=c\.id and m\.client_id=\$2/i);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import XLSX from 'xlsx';
-import {parseContactWorkbook,normalizeContactPhone,prepareContactImportBatch,validateContactUpload} from '../src/contact-import.js';
+import {parseContactWorkbook,normalizeContactPhone,prepareContactImportBatch,validateContactUpload,normalizeBulkContactUpdate} from '../src/contact-import.js';
 
 const workbookBuffer=(rows,bookType='xlsx',sheetName='Sheet1')=>{
   const workbook=XLSX.utils.book_new();
@@ -93,4 +93,10 @@ test('MIME/extension validation accepts browser variants and rejects mismatches'
   assert.equal(validateContactUpload('x.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').valid,true);
   assert.equal(validateContactUpload('x.xlsx','text/csv').valid,false);
   assert.equal(validateContactUpload('x.exe','application/octet-stream').valid,false);
+});
+
+test('bulk contact updates accept only explicit consent booleans and bounded group strings',()=>{
+  assert.deepEqual(normalizeBulkContactUpdate({opted_in:true,group:'  VIP  ',unexpected:'ignored'}),{opted_in:true,group:'VIP'});
+  assert.deepEqual(normalizeBulkContactUpdate({opted_in:false,group:'x'.repeat(120)}),{opted_in:false,group:'x'.repeat(100)});
+  assert.deepEqual(normalizeBulkContactUpdate({opted_in:'true',group:12,unexpected:true}),{});
 });
