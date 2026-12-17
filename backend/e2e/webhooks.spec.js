@@ -59,7 +59,6 @@ async function installApiMocks(page, tenant='khalid599') {
     if(retry&&method==='POST')return json({success:true,status:'Active',events:state.callback.events,providerResponse:{status:200,message:'Webhook set successfully'}});
     return json({success:true});
   });
-  await page.addInitScript(() => { sessionStorage.setItem('wa_client_token','playwright-session'); });
   return state;
 }
 
