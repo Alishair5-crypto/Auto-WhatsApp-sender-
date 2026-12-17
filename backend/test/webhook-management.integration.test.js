@@ -36,7 +36,7 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
   assert.ok(client.includes('webhook_configured boolean not null default false'));
   assert.ok(client.includes('webhook_events text[] not null default'));
   assert.ok(client.includes('last_delivery_at timestamptz'));
-  assert.ok(client.includes('saveClientEvolutionWebhookState(name,clientId,true,events,null)'));
+  assert.ok(client.includes("saveClientEvolutionWebhookState(name,clientId,true,['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','SEND_MESSAGE'],null)"));
   assert.ok(client.includes('lastDelivery:delivery.rows[0]?.last_delivery_at||null'));
   assert.ok(admin.includes('last_delivery_at=now(),updated_at=now()'));
   assert.ok(client.includes('safeProviderResponse'));
