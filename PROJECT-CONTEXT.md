@@ -509,3 +509,14 @@
 - Evolution/webhook implementation is intentionally untouched. Do not disconnect `cl_khalid599_ece96e`, alter callback URL, or modify webhook registration/persistence.
 - Current state: source and tests committed on the hotfix branch; CI, full Playwright suite, Node tests, npm audit, PR creation/review, Railway deployment and post-deploy checks are pending. Do not merge/deploy or claim completion until CI and release gates are verified.
 - No production data was changed and no WhatsApp message was sent.
+
+
+### Release update — PR #34 merged and CI verified (2026-12-17)
+- PR #34 merged by squash into `main`; merge commit: `674c25e3e5cb4c54c4647f3296f1171c2f774a29`.
+- Latest-head GitHub Actions Backend QA run #514 on commit `56e18c15ace4fbc2c618f3433df7dd187b7fedda`: SUCCESS. Build PASS; Playwright E2E PASS (10 test cases in the spec); Node test suite PASS; npm audit PASS with exactly 0 vulnerabilities (0 info, low, moderate, high, critical).
+- Earlier run #513 failed because the embedded Admin browser script had an extra stale catch block after the campaign handler edit. This was corrected in commit `56e18c15ace4fbc2c618f3433df7dd187b7fedda`; the embedded Admin script was syntax-parsed and latest-head CI #514 passed.
+- Railway production deployment for merge commit `674c25e3e5cb4c54c4647f3296f1171c2f774a29` started as deployment `c92bd0e0-ae22-4578-94ee-ecee15d59c5b`. At the time of this update it was BUILDING; do not mark production release complete until Railway reports SUCCESS and the backend replica is Online.
+- Production deployment scope: backend service only, configured Railway root directory `/backend`. PostgreSQL, Redis and Evolution API are not to be restarted or modified.
+- No authenticated real-client manual test, real WhatsApp send/delivery, webhook callback after this deployment, or incoming-call test was performed. Owner will perform the Incognito UI test after deployment.
+- WhatsApp audit gaps identified but deliberately not changed in this hotfix: Evolution registration currently subscribes to message/status/connection/presence/send events but not a call event; incoming-message webhook handling currently processes STOP/unsubscribe opt-out and message-status updates, not general inbound-message persistence. No auto-reject behavior is implemented or verified. These require a separate behavior decision and must not be silently changed in this action-dispatch hotfix.
+- Do not run another production action after the Railway deployment succeeds; wait for the owner’s Incognito test.
