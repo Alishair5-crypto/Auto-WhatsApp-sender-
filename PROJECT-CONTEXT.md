@@ -768,3 +768,12 @@
 - Railway verifier `universal-contact-import-live-ui` (f0424a8f-b03c-4fed-8a41-eff58247be8f) verified: GET /client returns HTTP 200 and contains Contacts. This verifies the deployed client dashboard entry point, not an authenticated end-to-end import session.
 - Owner production acceptance is still NOT DONE: owner must import the phone-only 10-row XLSX first and verify imported=10, skipped=0, invalid=0, contacts total 5→15; then import a headered details file and confirm mapping/columns/valid records. No production contact import was executed by this release.
 - Bug 4 implementation and deployment are complete; Bug 4 remains open pending the two owner-run production import checks. Do not claim the final 5→15 acceptance passed.
+
+
+
+### Bug 4 final release verification — 2026-12-17 15:44 PKT
+- Main-branch Backend QA run #598: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/actions/runs/50033851989 — SUCCESS. Job `test-and-audit` completed every step: npm install, build, Chromium setup, Playwright webhook E2E, artifact upload, Node suite (105 passed, 0 failed), npm audit capture, and high-severity audit gate. Logs explicitly show `found 0 vulnerabilities`.
+- Latest active Railway production deployment is `d29eb034-6566-47d5-9892-2a65780e97f4`, source commit `2cac6e69825a804e8eab352cf591f38e62a17a50` (a documentation-only commit after merge commit `40dd5dfa97d5edde2eb6a594f012f13340659a50`; it includes the merged universal importer). Deployment SUCCESS.
+- Production environment checked: Auto WhatsApp Backend 1/1 online, Postgres 1/1 online, Redis 1/1 online, Evolution API 1/1 online; zero warnings, zero critical issues, zero recent failures.
+- Latest deployment verifier `universal-contact-import-production-ui` ID `1eda7044-3139-47df-8a8e-be72226d0c2b` is VERIFIED: production GET /client returns HTTP 200 and contains Contacts.
+- Release state: merged, QA green, deployed, dashboard smoke verified. Owner data acceptance is still pending and is the only remaining Bug 4 gate: import the 10-row phone-only XLSX and verify imported=10/skipped=0/invalid=0 and contact count 5→15; then import one headered details file and confirm detected mapping and accurate row counters. No production contacts have been inserted by this engineering session.
