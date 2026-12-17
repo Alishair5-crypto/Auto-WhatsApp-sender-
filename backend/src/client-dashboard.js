@@ -68,6 +68,13 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
       response_body text not null default '',created_at timestamptz not null default now()
     );
     create index if not exists wa_client_webhook_deliveries_owner_idx on wa_client_webhook_deliveries(client_id,webhook_id,created_at desc);
+    create table if not exists wa_client_instance_webhooks(
+      client_id bigint not null references wa_clients(id) on delete cascade,
+      instance_name text not null references wa_client_instances(instance_name) on delete cascade,
+      webhook_configured boolean not null default false,webhook_events text[] not null default '{}',
+      last_delivery_at timestamptz,last_error text,updated_at timestamptz not null default now(),
+      primary key(client_id,instance_name)
+    );
   `);
 
   // Use a dedicated connection when available; query-only test doubles use the pool directly.
@@ -101,7 +108,16 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     if (releaseMigrationClient) migrationClient.release();
   }
 
+  async function saveClientEvolutionWebhookState(name,configured,events=[],error=null){
+    const owner=await pool.query('select client_id from wa_client_instances where instance_name=$1',[name]);
+    if(!owner.rowCount)return;
+    await pool.query(`insert into wa_client_instance_webhooks(client_id,instance_name,webhook_configured,webhook_events,last_error,updated_at)
+      values($1,$2,$3,$4,$5,now()) on conflict(client_id,instance_name) do update set
+      webhook_configured=excluded.webhook_configured,webhook_events=excluded.webhook_events,last_error=excluded.last_error,updated_at=now()`,
+      [owner.rows[0].client_id,name,configured,events,error?String(error).slice(0,500):null]);
+  }
   async function ensureClientEvolutionWebhook(name){
+    try{
     const setting=await pool.query("select config_value from app_settings where config_key='evolution_webhook_token'");
     const token=String(setting.rows[0]?.config_value?.token||'');
     if(!token)throw new Error('Evolution webhook token is not initialized');
@@ -112,8 +128,10 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     const events=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
     const registration=await evolution('/webhook/set/'+encodeURIComponent(name),'POST',{webhook:{enabled:true,url:callbackUrl,events,webhook_by_events:false,webhook_base64:false}});
     if(registration?.error===true)throw new Error(registration.message||'Evolution rejected webhook registration');
+    await saveClientEvolutionWebhookState(name,true,events,null);
     console.log('Evolution webhook registration SUCCESS instance='+name+' events='+events.join(','));
     return {callbackUrl,events,providerResponse:{status:registration?.status??null,message:registration?.message??null}};
+    }catch(error){await saveClientEvolutionWebhookState(name,false,[],error.message).catch(saveError=>console.error('[WEBHOOK] Could not persist registration failure instance='+name,saveError));throw error}
   }
   async function evolution(path,method='GET',body) {
     const q=await pool.query("select config_value from app_settings where config_key='evolution'");
@@ -303,7 +321,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   }});
   cr.get('/api/client/evolution-webhook',async(req,res)=>{try{
     const instances=await pool.query('select instance_name from wa_client_instances where client_id=$1 order by created_at desc',[req.client.id]);
-    const last=await pool.query('select instance_name,max(received_at) last_delivery from wa_evolution_webhook_deliveries where client_id=$1 group by instance_name',[req.client.id]);
+    const last=await pool.query('select instance_name,last_delivery_at last_delivery from wa_client_instance_webhooks where client_id=$1',[req.client.id]);
     const lastByInstance=new Map(last.rows.map(row=>[row.instance_name,row.last_delivery]));
     const callbacks=await Promise.all(instances.rows.map(async row=>{
       const name=row.instance_name;
@@ -606,8 +624,10 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     const url=String(config?.url||''),events=Array.isArray(config?.events)?config.events.map(String):[];
     const expected=['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE'];
     const configured=config?.enabled===true&&url.includes('/api/evolution/webhook')&&expected.every(event=>events.includes(event));
+    const delivery=await pool.query('select last_delivery_at from wa_client_instance_webhooks where client_id=$1 and instance_name=$2',[req.client.id,name]);
+    const safeProviderResponse={enabled:config?.enabled===true,url:url.replace(/([?&]token=)[^&]+/,'$1****'),events,webhook_by_events:config?.webhook_by_events??config?.webhookByEvents??null,webhook_base64:config?.webhook_base64??config?.webhookBase64??null};
     console.log('[WEBHOOK] Evolution status instance='+name+' clientId='+req.client.id+' configured='+configured);
-    res.json({success:true,instance:name,status:configured?'Configured':'Not configured',url:configured?url.replace(/([?&]token=)[^&]+/,'$1****'):'Not configured',events,providerResponse:provider});
+    res.json({success:true,instance:name,status:configured?'Configured':'Not configured',url:configured?url.replace(/([?&]token=)[^&]+/,'$1****'):'Not configured',events,lastDelivery:delivery.rows[0]?.last_delivery_at||null,providerResponse:safeProviderResponse});
   }catch(error){console.error('[WEBHOOK] Evolution status failed clientId='+req.client?.id+' error='+String(error.message||error));fail(res,error.status||502,'Evolution status check failed: '+String(error.message||'Unknown provider error').slice(0,300))}});
   app.post('/api/webhooks/retry-evolution',clientAuth,async(req,res)=>{try{
     const name=String(req.body?.instance||'').trim();
