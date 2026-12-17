@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS wa_campaign_pools_client_status_next_idx
 
 CREATE TABLE IF NOT EXISTS wa_campaign_pool_items (
   id BIGSERIAL PRIMARY KEY,
-  pool_id BIGINT NOT NULL REFERENCES wa_campaign_pools(id) ON DELETE CASCADE,
+  pool_id BIGINT NOT NULL,
   client_id BIGINT NOT NULL REFERENCES wa_clients(id) ON DELETE CASCADE,
   contact_id BIGINT REFERENCES wa_contacts(id) ON DELETE SET NULL,
   sequence_no BIGINT NOT NULL CHECK (sequence_no > 0),
@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS wa_campaign_pool_items (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (pool_id, sequence_no),
   UNIQUE (pool_id, normalized_phone),
-  UNIQUE (pool_id, id, client_id)
+  UNIQUE (pool_id, id, client_id),
+  FOREIGN KEY (pool_id, client_id) REFERENCES wa_campaign_pools(id, client_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS wa_campaign_pool_items_pending_idx
   ON wa_campaign_pool_items (pool_id, status, sequence_no);
