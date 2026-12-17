@@ -7,7 +7,7 @@ import rateLimit from 'express-rate-limit';
 import pg from 'pg';
 import {registerAdminDashboard} from './admin-dashboard.js';
 import {registerClientDashboard} from './client-dashboard.js';
-import {createEvolutionWebhook401AuditMiddleware} from './evolution-webhook.js';
+import {createEvolutionWebhook401AuditMiddleware,createEvolutionActionRouteAuth} from './evolution-webhook.js';
 import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
 
 const {Pool}=pg;
@@ -53,7 +53,7 @@ app.post('/api/sent',auth,async(r,s)=>{const dest=String(r.body?.destination||''
 app.post('/api/admin/licenses',admin,async(r,s)=>{try{const {licenseKey,clientName,numbers=[],expiry}=r.body||{};if(!licenseKey||!clientName||!Array.isArray(numbers)||!/^\d{4}-\d{2}-\d{2}$/.test(String(expiry)))return fail(s,400,'licenseKey, clientName, numbers and YYYY-MM-DD expiry required');await pool.query('insert into licenses(license_hash,client_name,numbers,expiry) values($1,$2,$3,$4)',[hash(licenseKey),String(clientName).slice(0,120),[...new Set(numbers.map(String))],expiry]);s.status(201).json({success:true,licenseKey,clientName,expiry})}catch(e){console.error(e);fail(s,409,'Could not create license; key may already exist')}});
 app.post('/api/admin/renew',admin,async(r,s)=>{const k=String(r.body?.licenseKey||''),x=String(r.body?.expiry||'');if(!k||!/^\d{4}-\d{2}-\d{2}$/.test(x))return fail(s,400,'licenseKey and YYYY-MM-DD expiry required');const q=await pool.query('update licenses set expiry=$1,active=true,updated_at=now() where license_hash=$2 returning client_name,expiry',[x,hash(k)]);if(!q.rowCount)return fail(s,404,'License not found');s.json({success:true,...q.rows[0]})});
 app.get('/api/admin/licenses',admin,async(_r,s)=>{try{const q=await pool.query('select client_name,numbers,expiry,device_id,sent_today,last_sent_date,active,created_at from licenses order by created_at desc limit 500');s.json({success:true,licenses:q.rows})}catch(e){console.error(e);fail(s,500,'Could not list licenses')}});
-app.post('/api/evolution/:action',auth,async(r,s)=>{let reserved=false,dest='';try{
+app.post('/api/evolution/:action',createEvolutionActionRouteAuth(auth),async(r,s)=>{let reserved=false,dest='';try{
  const actions={'instance-create':{method:'POST',path:'/instance/create'},'instance-connect':{method:'GET',path:'/instance/connect'},'instance-status':{method:'GET',path:'/instance/connectionState'},'send-text':{method:'POST',path:'/message/sendText'},'send-media':{method:'POST',path:'/message/sendMedia'}};
  const a=actions[r.params.action];if(!a)return fail(s,404,'Unknown action');
  const payload=r.body?.payload&&typeof r.body.payload==='object'&&!Array.isArray(r.body.payload)?{...r.body.payload}:{};

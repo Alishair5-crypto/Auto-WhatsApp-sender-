@@ -1,6 +1,7 @@
 import test from 'node:test';
+import express from 'express';
 import assert from 'node:assert/strict';
-import { createEvolutionWebhookSync, createEvolutionWebhookAuthMiddleware, EVOLUTION_WEBHOOK_EVENTS } from '../src/evolution-webhook.js';
+import { createEvolutionWebhookSync, createEvolutionWebhookAuthMiddleware, createEvolutionActionRouteAuth, EVOLUTION_WEBHOOK_EVENTS } from '../src/evolution-webhook.js';
 
 function mockPool(initialToken) {
   const state = { token: initialToken, inserts: 0 };
@@ -103,4 +104,31 @@ test('valid callback token proceeds to handler and invalid token returns HTTP 40
     jsonBody: null,
     proceeded: false
   });
+});
+
+
+test('webhook route bypasses generic license auth while send actions remain license-protected', async (t) => {
+  const pool = mockPool('valid-webhook-token');
+  const app = express();
+  app.use(express.json());
+  const licenseAuth = (req, res, next) => {
+    if (!req.headers['x-license-key'] || !req.headers['x-device-id']) return res.status(401).json({ error: 'License key and device ID are required' });
+    return next();
+  };
+  const webhookAuth = createEvolutionWebhookAuthMiddleware({ pool });
+  app.post('/api/evolution/:action', createEvolutionActionRouteAuth(licenseAuth), (_req, res) => res.status(202).json({ route: 'generic-action' }));
+  app.post('/api/evolution/webhook', webhookAuth, (_req, res) => res.status(200).json({ route: 'webhook-handler' }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve) => server.once('listening', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const payload = { event: 'messages.update', instance: 'cl1_test', data: { key: { id: 'provider-test-id' } } };
+  const validWebhook = await fetch(base + '/api/evolution/webhook?token=valid-webhook-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  assert.equal(validWebhook.status, 200);
+  assert.deepEqual(await validWebhook.json(), { route: 'webhook-handler' });
+  const sendWithoutLicense = await fetch(base + '/api/evolution/send-text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  assert.equal(sendWithoutLicense.status, 401);
+  assert.deepEqual(await sendWithoutLicense.json(), { error: 'License key and device ID are required' });
+  const invalidWebhook = await fetch(base + '/api/evolution/webhook?token=wrong-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  assert.equal(invalidWebhook.status, 401);
 });
