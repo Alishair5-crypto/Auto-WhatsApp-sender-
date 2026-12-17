@@ -127,6 +127,7 @@ test('pre-route 401 is traced separately from webhook token authentication', asy
     body: JSON.stringify({ event: 'messages.update', instance: 'cl1_khalid599_ece96e', data: [] })
   });
   assert.equal(response.status, 401);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.webhookLogs.length, 1);
   assert.equal(h.webhookLogs[0].rejectionStage, 'before_webhook_token_auth');
   assert.equal(h.webhookLogs[0].expectedTokenLast4, 'oken');
