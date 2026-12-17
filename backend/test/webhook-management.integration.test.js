@@ -27,6 +27,15 @@ test('webhook URL validation, secret encryption and HMAC signing are implemented
   assert.ok(client.includes("u.protocol==='https:'"));
   assert.ok(client.includes('secret_encrypted text'));
   assert.ok(client.includes('alter table wa_client_webhooks add column if not exists secret_encrypted text'));
+  assert.ok(client.includes('create table if not exists wa_client_instance_webhooks'));
+  assert.ok(client.includes('webhook_configured boolean not null default false'));
+  assert.ok(client.includes('webhook_events text[] not null default'));
+  assert.ok(client.includes('last_delivery_at timestamptz'));
+  assert.ok(client.includes('saveClientEvolutionWebhookState(name,true,events,null)'));
+  assert.ok(client.includes('lastDelivery:delivery.rows[0]?.last_delivery_at||null'));
+  assert.ok(admin.includes('last_delivery_at=now(),updated_at=now()'));
+  assert.ok(client.includes('safeProviderResponse'));
+  assert.ok(client.includes("url.replace(/([?&]token=)[^&]+/,'$1****')"));
   assert.ok(client.includes("createHmac('sha256',secret)"));
   assert.ok(client.includes("'X-Webhook-Signature'"));
   assert.ok(client.includes('response_status integer'));
