@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test --test-timeout=10000 test/*.test.js tests/*.test.js",
-    "build": "node --check src/server.js && node --check src/admin-dashboard.js && node --check src/client-dashboard.js && node --check src/media.js"
+    "build": "node --check src/server.js && node --check src/admin-dashboard.js && node --check src/client-dashboard.js && node --check src/media.js",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
@@ -21,5 +22,8 @@
     "pg": "^8.16.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "compression": "^1.8.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1"
   }
 }
