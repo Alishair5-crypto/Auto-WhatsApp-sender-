@@ -19,6 +19,7 @@ const pool={
       return {rows:[],rowCount:0};
     }
     if(q.startsWith('select instance_name,status from wa_admin_instances')){
+      // Seeded database owner record; no live Evolution instance is required.
       return {rows:[{instance_name:'shahzad',status:'Connected'}],rowCount:1};
     }
     if(q.startsWith('select id,username from wa_clients order by username')){
@@ -64,7 +65,7 @@ $('admin').addEventListener('change',async()=>{
 </script></main></html>`));
 const fetchImpl=async url=>{
   if(String(url).includes('/instance/fetchInstances')){
-    return new Response(JSON.stringify([{instance:{instanceName:'shahzad'},connectionStatus:'open'}]),{status:200,headers:{'content-type':'application/json'}});
+    return new Response('[]',{status:200,headers:{'content-type':'application/json'}});
   }
   return new Response('{}',{status:200,headers:{'content-type':'application/json'}});
 };
