@@ -899,3 +899,10 @@
 - Pool migration fixture ownership verified: positive contact 101 belongs to client 1 and is inserted into client 1's pool; contact 202 belongs to client 2 and remains the intentional cross-tenant negative insert against client 1, expected to fail with PostgreSQL 23503. No negative isolation assertion was weakened or changed.
 - Functional campaign sender, webhooks, contact import, opt-in, instance-limit behavior and Phase 3 were not modified.
 - Current targeted diff is pending CI verification. PR #50 remains unmerged and production remains unchanged until full CI is green.
+
+### PR #50 CI follow-up correction — 2026-12-17
+- First CI after the startup fix: build PASS, Playwright E2E PASS, npm audit gate PASS; Node tests 115/116. The single failure was the pre-existing security contract forbidding localStorage/sessionStorage in the Admin browser script. The earlier session-hint implementation was removed.
+- Corrected design: server adds GET /api/admin/session, which reads the existing HttpOnly wa_admin_session cookie and validates its hash/expiry against wa_admin_sessions. It returns only {authenticated:boolean}; no token or credential is exposed. Dashboard startup calls this status endpoint first, renders login when false, and only calls /api/admin/dashboard when true. No browser storage is used.
+- Playwright asserts the logged-out session status endpoint returns HTTP 200, no dashboard request is made before login, all 401 response URLs are captured, and the existing strict runtime-console assertion remains unchanged.
+- Contact fixture positive/negative tenant ownership checks remain as approved; no campaign or sending feature changes.
+- Current CI run failed solely on the browser-storage security contract and is superseded by this correction. PR remains unmerged; no production deployment.
