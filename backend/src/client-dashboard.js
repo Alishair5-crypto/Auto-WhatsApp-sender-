@@ -340,12 +340,14 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,callbacks,requiredEvents:['MESSAGES_UPSERT','MESSAGES_UPDATE','CONNECTION_UPDATE','PRESENCE_UPDATE','SEND_MESSAGE']});
   }catch(error){console.error('Client Evolution webhook status failed',error);fail(res,500,'Could not load Evolution webhook status')}});
   cr.get('/api/client/webhooks',async(req,res)=>{try{
+    console.log('[WEBHOOK] list requested clientId='+req.client.id);
     const q=await pool.query(`select w.id,w.url,w.events,w.enabled,w.created_at,w.updated_at,
       (select d.status from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_status,
       (select d.created_at from wa_client_webhook_deliveries d where d.webhook_id=w.id and d.client_id=$1 order by d.created_at desc limit 1) last_delivery
       from wa_client_webhooks w where w.client_id=$1 order by w.created_at desc`,[req.client.id]);
+    console.log('[WEBHOOK] list returned clientId='+req.client.id+' count='+q.rows.length);
     res.json({success:true,webhooks:q.rows,events:webhookEvents});
-  }catch(e){console.error(e);fail(res,500,'Could not load webhooks')}});
+  }catch(e){console.error('[WEBHOOK] list failed clientId='+req.client?.id,e);fail(res,500,'Could not load webhooks')}});
   cr.post('/api/client/webhooks',async(req,res)=>{try{
     const url=String(req.body?.url||'').trim(),events=Array.isArray(req.body?.events)?[...new Set(req.body.events.map(String))]:[],enabled=(req.body?.active!==undefined?req.body.active!==false:req.body?.enabled!==false),secret=String(req.body?.secret||'');
     console.log('[WEBHOOK] create requested clientId='+req.client.id);
@@ -384,6 +386,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     res.json({success:true,deliveries:q.rows});
   }catch(e){console.error(e);fail(res,500,'Could not load delivery logs')}});
   cr.post('/api/client/webhooks/:id/test',async(req,res)=>{let status='failed',responseStatus=null,responseBody='';try{
+    console.log('[WEBHOOK] test requested id='+req.params.id+' clientId='+req.client.id);
     const own=await pool.query('select id,url,events,secret_encrypted from wa_client_webhooks where id=$1 and client_id=$2 and enabled=true',[req.params.id,req.client.id]);
     if(!own.rowCount)return fail(res,404,'Webhook not found or disabled');
     const hook=own.rows[0],payload={id:'test_'+randomBytes(8).toString('hex'),event:'webhook.test',tenantId:req.client.id,createdAt:new Date().toISOString(),data:{message:'This is a test webhook delivery.'}};
@@ -394,10 +397,12 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
       responseStatus=upstream.status;responseBody=(await upstream.text()).slice(0,1000);status=upstream.ok?'success':'failed';
     }finally{clearTimeout(timeout)}
     await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) values($1,$2,$3,$4,$5,$6)',[hook.id,req.client.id,'webhook.test',status,responseStatus,responseBody]);
+    console.log('[WEBHOOK] test completed id='+hook.id+' clientId='+req.client.id+' status='+status+' http='+String(responseStatus||'none'));
     res.json({success:status==='success',status,responseStatus,responseBody});
   }catch(e){
     responseBody=String(e.name==='AbortError'?'Request timed out':e.message||'Delivery failed').slice(0,1000);
     try{await pool.query('insert into wa_client_webhook_deliveries(webhook_id,client_id,event,status,response_status,response_body) select id,$2,$3,$4,$5,$6 from wa_client_webhooks where id=$1 and client_id=$2',[req.params.id,req.client.id,'webhook.test','failed',responseStatus,responseBody])}catch{}
+    console.error('[WEBHOOK] test failed id='+req.params.id+' clientId='+req.client?.id+' reason='+responseBody);
     res.json({success:false,status:'failed',responseStatus,responseBody});
   }});
 
