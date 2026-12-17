@@ -217,6 +217,8 @@ test('Evolution error formatter extracts structured messages without object coer
   assert.equal(readableEvolutionError({ response: { data: { message: 'Invalid number' } } }), 'Invalid number');
   assert.equal(readableEvolutionError({ response: { data: { error: 'Instance not connected' } } }), 'Instance not connected');
   assert.notEqual(readableEvolutionError({ message: '[object Object]', response: { data: { details: { code: 400 } } } }), '[object Object]');
+  assert.equal(readableEvolutionError({ response: { data: { message: '{"imageMessage":{"mediaKey":{"secret":"x"}}}' } } }), 'Message could not be sent');
+  assert.equal(readableEvolutionError({ message: 'E'.repeat(260) }).length, 200);
 });
 
 test('client login accepts valid credentials and locks after five invalid attempts', async t => {
@@ -299,6 +301,30 @@ test('templates and campaigns remain tenant-scoped; campaign worker sends only t
   assert.equal(sent.values[0], 1);
   assert.equal(sent.values[2], 101);
   assert.equal(sent.values[3], '923001111111');
+});
+
+test('image campaign sends a valid image/jpeg Evolution payload and stores only the provider message ID on success', async t => {
+  const h = await setup(t);
+  const a = await h.login('tenantone', 'CorrectPass123!', 'TENANT-01');
+  const mediaData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const created = await h.request('/api/client/campaigns', {
+    method: 'POST', token: a.data.token,
+    body: JSON.stringify({ instanceId: 11, message: 'Hello Its Test Messaging Service', mediaData, contactIds: [101] })
+  });
+  assert.equal(created.status, 201);
+  const campaign = await created.json();
+  await h.runClientCampaign(campaign.campaign.id);
+  assert.equal(h.providerCalls.length, 1);
+  assert.match(h.providerCalls[0].url, /message\\/sendMedia\\/tenant1_main/);
+  const payload = JSON.parse(h.providerCalls[0].body);
+  assert.equal(payload.mimetype, 'image/jpeg');
+  assert.equal(payload.mediatype, 'image');
+  assert.equal(payload.media, '/9j/4AAQSkZJRg==');
+  assert.equal(payload.caption, 'Hello Its Test Messaging Service');
+  const stored = h.pool.sentMessages[0];
+  assert.equal(stored.query.includes('failed_reason,details'), true);
+  assert.equal(stored.values[4], 'provider-message-1');
+  assert.equal(stored.values.length, 5, 'successful response body must not be persisted');
 });
 
 test('campaign delay is enforced and campaign limit 50 pauses before the 51st send', async t => {
