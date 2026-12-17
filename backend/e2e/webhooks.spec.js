@@ -34,7 +34,7 @@ async function installApiMocks(page, tenant='khalid599') {
     if (path === '/api/client/instances' && method === 'GET') return json({success:true,instances:state.instances});
     if (path === '/api/client/instances' && method === 'POST') {const instance=String(body.name||'');const row={id:'instance-'+(state.instances.length+1),instance_name:instance,status:'Disconnected'};state.instances.push(row);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({success:true,instance})});}
     const instanceAction=path.match(/^\/api\/client\/instances\/([^/]+)\/(connect|status)$/);
-    if(instanceAction&&instanceAction[2]==='connect')return json({success:true,data:{}});
+    if(instanceAction&&instanceAction[2]==='connect')return json({success:true,data:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X1sAAAAASUVORK5CYII='}});
     if(instanceAction&&instanceAction[2]==='status')return json({success:true,data:{state:'connecting'}});
     if (path === '/api/client/contacts') return json({success:true,contacts:[{id:1,name:'Test Contact',phone:'923001234567',email:'',group:'QA',opted_in:true}],pages:1,total:1});
     if (path === '/api/client/campaigns') return json({success:true,campaigns:[]});
@@ -178,6 +178,7 @@ test('7. Regression: client navigation, Create Instance and admin Create Client 
   await page.locator('#newName').fill('e2e-instance');
   await page.locator('#create').click();
   await expect(page.locator('#instanceQrModal')).toBeVisible();
+  await expect(page.locator('#instanceQrModal img.qr')).toBeVisible();
   await installAdminMocks(page,state);
   await page.goto('/admin/clients');
   await page.locator('#key').fill('e2e-admin-key');
