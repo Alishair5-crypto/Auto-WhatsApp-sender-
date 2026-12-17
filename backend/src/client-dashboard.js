@@ -704,7 +704,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(button.id==='cancelWebhook'){const form=getHook('webhookForm');if(form)form.hidden=true;return}
         if(button.matches('[data-retry-evolution-hook]')){
           const instance=button.dataset.retryEvolutionHook;setBusy(button,'Registering…');
-          try{const result=await api('/api/client/evolution-webhook/'+encodeURIComponent(instance)+'/retry',{method:'POST',body:'{}'});writeHook('evolutionHookResult','Configured. '+(result.events||[]).join(', '));await render()}
+          try{const result=await api('/api/client/evolution-webhook/'+encodeURIComponent(instance)+'/retry',{method:'POST',body:'{}'});say('Evolution webhook configured. '+(result.events||[]).join(', '));await render()}
           catch(error){showHookError('evolutionHookResult',error);resetBusy(button)}
           return;
         }
@@ -731,7 +731,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         }
         if(button.matches('[data-test-hook]')){
           setBusy(button,'Testing…');
-          try{const result=await api('/api/client/webhooks/'+encodeURIComponent(button.dataset.testHook)+'/test',{method:'POST',body:'{}'});writeHook('webhookResult',result.success?'Test delivered successfully (HTTP '+result.responseStatus+')':'Test failed: '+(result.responseBody||result.responseStatus||'delivery error'));const status=getHook('webhookResult');if(status)status.style.color=result.success?'#15803d':'#b91c1c';await render()}
+          try{const result=await api('/api/client/webhooks/'+encodeURIComponent(button.dataset.testHook)+'/test',{method:'POST',body:'{}'});say(result.success?'Test delivered successfully (HTTP '+result.responseStatus+')':'Test failed: '+(result.responseBody||result.responseStatus||'delivery error'));await render()}
           catch(error){showHookError('webhookResult',error);resetBusy(button)}
           return;
         }
