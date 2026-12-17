@@ -51,7 +51,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     alter table wa_campaigns add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     alter table wa_campaign_messages add column if not exists failed_reason text;
-    update wa_campaign_messages set failed_reason=null,details=null where status in ('sent','delivered','read') and (failed_reason is not null or details is not null);
+    update wa_campaign_messages set failed_reason=null,details='{}'::jsonb where status in ('sent','delivered','read') and (failed_reason is not null or details is not null);
     alter table wa_campaign_messages add column if not exists client_id bigint references wa_clients(id) on delete cascade;
     -- Contact uniqueness migration is intentionally manual and must run only after a verified production backup.
     create index if not exists wa_contacts_client_idx on wa_contacts(client_id,created_at desc);
@@ -694,13 +694,13 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
           }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           const providerId=d?.key?.id||d?.data?.key?.id||null;
           if(!providerId)console.warn('[CAMPAIGN DELIVERY] Evolution send succeeded without provider message ID; delivery receipt cannot be correlated campaignId='+c.id+' contactId='+t.id+' instance='+c.instance_name);
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,failed_reason,details) values($1,$2,$3,$4,'sent',$5,null,null)",[c.client_id,c.id,t.id,t.phone,providerId]);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,failed_reason) values($1,$2,$3,$4,'sent',$5,null)",[c.client_id,c.id,t.id,t.phone,providerId]);
           campaignSent++;
           await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
           const reason=readableEvolutionError(e);
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,failed_reason,details) values($1,$2,$3,$4,'failed',$5,null)",[c.client_id,c.id,t.id,t.phone,reason]);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,failed_reason) values($1,$2,$3,$4,'failed',$5)",[c.client_id,c.id,t.id,t.phone,reason]);
           await deliverTenantEvent(c.client_id,'message.failed',{campaignId:c.id,contactId:t.id,phone:t.phone,error:reason.slice(0,240)});
           const failures=await pool.query("select count(*)::int count from wa_campaign_messages where campaign_id=$1 and status='failed'",[c.id]);
           if(Number(failures.rows[0].count)>=Number(c.failure_limit||5)){await pause('Failure Limit Reached');break}

@@ -562,7 +562,7 @@
 
 ### Campaign Report BUG 2 — raw Evolution payload and image MIME fix (2026-12-17)
 - Added a dedicated nullable `failed_reason` text column to `wa_campaign_messages` using an additive idempotent startup migration.
-- Successful sends write only the provider message ID to `provider_id`; both `failed_reason` and raw `details` remain NULL. Historical successful rows in sent/delivered/read states are cleaned by clearing `failed_reason` and `details` during migration.
+- Successful sends write only the provider message ID to `provider_id`; `failed_reason` remains NULL and `details` stays at its non-sensitive empty-object default (`{}`). Historical successful rows in sent/delivered/read states are cleaned by clearing `failed_reason` and resetting `details` to `{}` during migration.
 - Failed sends persist a sanitized readable reason of at most 200 characters. Structured objects/arrays and JSON payloads are never serialized into the reason; unrecognized values fall back to a generic English message.
 - Campaign report API returns an empty failure reason for every non-failed status; the UI displays '-' for non-failed rows and truncates failed reasons to 200 characters.
 - Image media payload helper and regression tests assert `image/jpeg` for JPEG data URLs and URLs. Campaign worker passes the detected supported MIME type to Evolution `sendMedia`.

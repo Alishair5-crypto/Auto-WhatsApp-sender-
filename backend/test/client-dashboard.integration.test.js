@@ -322,7 +322,7 @@ test('image campaign sends a valid image/jpeg Evolution payload and stores only 
   assert.equal(payload.media, '/9j/4AAQSkZJRg==');
   assert.equal(payload.caption, 'Hello Its Test Messaging Service');
   const stored = h.pool.sentMessages[0];
-  assert.equal(stored.query.includes('failed_reason,details'), true);
+  assert.equal(stored.query.includes('provider_id,failed_reason'), true);
   assert.equal(stored.values[4], 'provider-message-1');
   assert.equal(stored.values.length, 5, 'successful response body must not be persisted');
 });
