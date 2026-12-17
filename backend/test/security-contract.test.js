@@ -20,6 +20,18 @@ test('contact phone uniqueness migration is explicit and backup-gated', () => {
   assert.doesNotMatch(admin.slice(0, 800), /phone text not null unique/i);
 });
 
+test('client instance limits default to one, are admin-controlled and enforced under a tenant row lock', () => {
+  assert.match(client, /instance_limit integer not null default 1/i);
+  assert.match(client, /alter table wa_clients add column if not exists instance_limit integer not null default 1/i);
+  assert.match(client, /adminRouter\.patch\('\/api\/admin\/clients\/:id\/instance-limit'/);
+  assert.match(client, /Number\.isInteger\(instanceLimit\).*instanceLimit<1.*instanceLimit>100/);
+  assert.match(client, /select instance_limit from wa_clients where id=\$1 for update/i);
+  assert.match(client, /select count\(\*\)::int as count from wa_client_instances where client_id=\$1/i);
+  assert.match(client, /Instance limit poori hai, admin se rabta karein/);
+  assert.match(client, /data-save-instance-limit/);
+  assert.match(client, /instances\.length>=Number\(j\.instanceLimit\|\|1\)/);
+});
+
 test('client login locks after five failures and clears attempts on success', () => {
   assert.match(client, /failed_attempts/);
   assert.match(client, />=5 then now\(\)\+interval '15 minutes'/i);
