@@ -5,7 +5,7 @@ import { imageMediaPayload, normalizeEvolutionMessageStatus } from './media.js';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {createEvolutionWebhookSync,createEvolutionWebhookAuthMiddleware,EVOLUTION_WEBHOOK_EVENTS} from './evolution-webhook.js';
 
-export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate,publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN}) {
+export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetchImpl=globalThis.fetch,providerTimeoutMs=10000,schedule=setImmediate,publicBaseUrl=process.env.PUBLIC_BASE_URL||process.env.RAILWAY_PUBLIC_DOMAIN,webhookLogger=console}) {
   await pool.query(`create table if not exists wa_contacts(
     id bigserial primary key,name text not null,phone text not null,group_name text not null default '',
     notes text not null default '',opted_in boolean not null default false,opted_out_at timestamptz,created_at timestamptz not null default now()
@@ -98,7 +98,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     }
     res.json({success:true});
   }catch(e){console.error('Evolution webhook',e);res.sendStatus(500)}};
-  const evolutionWebhookAuth=createEvolutionWebhookAuthMiddleware({pool});
+  const evolutionWebhookAuth=createEvolutionWebhookAuthMiddleware({pool,logger:webhookLogger});
   app.post('/api/webhooks/evolution',evolutionWebhookAuth,evolutionWebhookHandler);
   app.post('/api/evolution/webhook',evolutionWebhookAuth,evolutionWebhookHandler);
   async function evolution(path,method='GET',body,timeoutMs=providerTimeoutMs,onResponseStatus) {
