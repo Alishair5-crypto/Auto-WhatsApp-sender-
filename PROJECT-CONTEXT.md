@@ -777,3 +777,15 @@
 - Production environment checked: Auto WhatsApp Backend 1/1 online, Postgres 1/1 online, Redis 1/1 online, Evolution API 1/1 online; zero warnings, zero critical issues, zero recent failures.
 - Latest deployment verifier `universal-contact-import-production-ui` ID `1eda7044-3139-47df-8a8e-be72226d0c2b` is VERIFIED: production GET /client returns HTTP 200 and contains Contacts.
 - Release state: merged, QA green, deployed, dashboard smoke verified. Owner data acceptance is still pending and is the only remaining Bug 4 gate: import the 10-row phone-only XLSX and verify imported=10/skipped=0/invalid=0 and contact count 5→15; then import one headered details file and confirm detected mapping and accurate row counters. No production contacts have been inserted by this engineering session.
+
+
+## Bug 4 — owner acceptance update and opt-in management gap — 2026-12-17
+- Owner confirms Test A passed at 15:53 PKT using the actual headerless phone-only XLSX: 10 rows processed, 7 new contacts imported, 3 pre-existing duplicates skipped, 0 invalid; tenant total increased from 5 to 12. This supersedes the earlier expected 10 imported / 0 skipped / total 15. Importer Test A is PASS.
+- Test B (headered details workbook) remains pending owner acceptance.
+- New issue identified: campaign picker previously rendered only `contacts.filter(x => x.opted_in)`; this silently hid non-opted-in contacts. Backend campaign creation correctly enforces `opted_in=true`, and importer default opt-in remains false unless the owner explicitly confirms consent. Do not weaken this safeguard.
+- PR #46: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/46, branch `fix/contact-opt-in-management`. Adds tenant-scoped bulk contact actions (mark selected page contacts opted in/out; assign group), select-this-page, visible consent badges and tenant opt-in totals. Campaign picker now displays opted-in contacts as selectable and non-opted-in contacts as disabled with an explicit reason and count; loads up to 500 contacts for the picker. Backend continues to reject any non-opted-in campaign recipient.
+- Import completion screen now explicitly presents Processed, Imported, Skipped (duplicates), and Invalid counts as separate visible lines; invalid row details remain expandable.
+- Added unit coverage for allowlisted bulk update fields; update endpoint is scoped by authenticated client_id and accepts at most 500 selected IDs per request.
+- CI run #601 (GitHub Actions run 50036662928) was queued for the initial PR head; a follow-up commit improves the import summary and will trigger/require a current-head CI run. Build, tests, Playwright, and npm audit are NOT YET VERIFIED for PR #46. Not merged or deployed.
+- No production contact rows were modified by this engineering work. Owner can bulk opt-in the 7 new contacts only after confirming they have valid consent; expected campaign picker after marking all 7 opted in is 12 selectable contacts (assuming the five existing contacts remain opted in).
+- Bug 1, Bug 2, Bug 3 remain CLOSED per owner. Bug 4 importer Test A PASS; Bug 4 Test B and this opt-in UX fix remain OPEN.
