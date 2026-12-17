@@ -24,6 +24,7 @@ test('authenticated Admin pages capture console and page errors and expose read-
     await expect(page.locator('#content')).toContainText('Create instance');
     await expect(page.locator('#instancesList')).toContainText('shahzad');
     await expect(page.locator('#instancesList')).toContainText('Admin · wa_admin_instances');
+    await expect(page.locator('#instancesList')).toContainText('Unavailable');
 
     await page.goto('http://127.0.0.1:4174/contacts');
     await expect(page.locator('#content')).toContainText('Import contacts');
