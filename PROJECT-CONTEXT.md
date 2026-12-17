@@ -544,3 +544,17 @@
 - Regression tests added for invalid/valid Pakistan numbers, structured provider error formatting, empty Sent-row failure reasons, and a dotted `messages.update` delivery receipt.
 - Current state: source and test changes committed on the feature branch. Local build/test/audit/browser checks are unavailable because this session's shell is at `/` with no checked-out Git repository. Require GitHub Actions CI (build, all tests, Playwright, npm audit) before claiming verification. No PR merge, Railway deploy, Evolution setting, instance action or live WhatsApp message is authorized by this task.
 - Progress: implementation in review; PR/CI and production delivery receipt verification pending.
+
+
+### Campaign Report PR #35 — CI verification (2026-12-17)
+- PR #35: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/35 — OPEN; not merged.
+- Latest tested commit: `de4668a4a1c2c3a06312b243305ae40db8c046b0`.
+- GitHub Actions Backend QA run #521 (`49979572185`): SUCCESS.
+- Build: PASS (`npm run build`).
+- Playwright webhook E2E: 10/10 PASS.
+- Node test suite: 79/79 PASS, 0 failures.
+- npm audit: 0 vulnerabilities; both audit capture and high-severity gate passed.
+- PR changed paths are limited to `PROJECT-CONTEXT.md`, `backend/src/admin-dashboard.js`, `backend/src/client-dashboard.js`, and their two integration test files.
+- No merge, Railway deployment, production database write, webhook registration, Evolution setting change, instance action, or real WhatsApp message was performed for PR #35.
+- Production acceptance still requires an owner-authorized live test: add invalid/valid contacts, send one real campaign, then confirm a real Evolution `messages.update` receipt moves that tenant campaign row to Delivered. Do not claim production delivery verification from mocked/integration tests.
+- Current status: implementation and CI gates PASS; PR awaits owner merge/release authorization; production delivery proof pending.
