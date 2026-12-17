@@ -8,9 +8,10 @@ import { createEvolutionWebhook401AuditMiddleware } from '../src/evolution-webho
 function createPool() {
   const tenantInstances = new Set(['tenant-owned','cl_khalid599_ece96e','cl1_khalid599_ece96e']);
   const providerCalls = [], statusUpdates = [], statusUpdateSql = [];
+  const state = { matchDelivery: true };
   const webhookToken = 'test-evolution-webhook-token';
   return {
-    tenantInstances, providerCalls, statusUpdates, statusUpdateSql, webhookToken,
+    tenantInstances, providerCalls, statusUpdates, statusUpdateSql, webhookToken, state,
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
       if (/^(create table|alter table|create index)/.test(q)) return { rows: [], rowCount: 0 };
@@ -21,10 +22,11 @@ function createPool() {
         return { rows, rowCount: rows.length };
       }
       if (q.startsWith('insert into wa_evolution_webhook_deliveries')) return { rows: [], rowCount: 1 };
-      if (q.startsWith('update wa_campaign_messages set status=$1')) {
+      if (q.startsWith('with previous as materialized')) {
         statusUpdates.push({ status: values[0], providerId: values[2], clientId: values[3] });
         statusUpdateSql.push(sql);
-        return { rows: [{ id: 9001 }], rowCount: 1 };
+        const rows = state.matchDelivery ? [{ id: 9001, old_status: 'sent', new_status: values[0] }] : [];
+        return { rows, rowCount: rows.length };
       }
       if (q.startsWith('select id,instance_name,client_id from wa_client_instances')) return { rows: [{ id: 77, instance_name: 'missing-instance', client_id: 5 }], rowCount: 1 };
       if (q.startsWith('select id from wa_client_instances where instance_name=$1')) return { rows: [], rowCount: 0 };
@@ -48,7 +50,11 @@ function createPool() {
 async function setup(t, fetchImpl = null, dependencies = {}, beforeRoutes = () => {}) {
   const pool = createPool(), app = express(), nativeFetch = globalThis.fetch.bind(globalThis);
   const webhookLogs = [];
-  const webhookLogger = { error(line) { webhookLogs.push(JSON.parse(line)); } };
+  const webhookLogger = {
+    error(line) { webhookLogs.push(JSON.parse(line)); },
+    info(line) { webhookLogs.push({ level: 'info', message: String(line) }); },
+    warn(line) { webhookLogs.push({ level: 'warn', message: String(line) }); }
+  };
   app.use(createEvolutionWebhook401AuditMiddleware({ pool, logger: webhookLogger }));
   app.use(express.json());
   beforeRoutes(app);
@@ -69,24 +75,47 @@ async function setup(t, fetchImpl = null, dependencies = {}, beforeRoutes = () =
   return { pool, request, webhookLogs };
 }
 
-test('live-shaped DELIVERY_ACK callback authenticates and persists delivered_at for the matching tenant message', async t => {
+const evolutionV238DeliveryAckFixture = {
+  event: 'messages.update',
+  instance: 'cl1_khalid599_ece96e',
+  data: {
+    instanceId: '20b53942-0c2f-41aa-9ca8-b3cdfc4b7d5a',
+    messageId: 'cmxra9fs80f83nh4m588po26i',
+    keyId: '3EB0A78229A4C00413F276',
+    remoteJid: '136468475416737@lid',
+    fromMe: true,
+    status: 'DELIVERY_ACK'
+  }
+};
+
+test('Evolution v2.3.8 wrapped DELIVERY_ACK uses keyId, not internal messageId, and persists delivered status', async t => {
   const h = await setup(t);
-  const providerId = '3EB00A1F2CF892B3B8E17A';
+  const providerId = '3EB0A78229A4C00413F276';
   const callbackUrl = new URL('https://backend.example.test/api/evolution/webhook');
   callbackUrl.searchParams.set('token', h.pool.webhookToken);
   const response = await h.request(callbackUrl.pathname + callbackUrl.search, {
     method: 'POST',
-    body: JSON.stringify({
-      event: 'messages.update',
-      instance: 'cl1_khalid599_ece96e',
-      data: [{ key: { id: providerId, fromMe: true, remoteJid: '923046093592@s.whatsapp.net' }, update: { status: 'DELIVERY_ACK' } }]
-    })
+    body: JSON.stringify(evolutionV238DeliveryAckFixture)
   });
   assert.equal(response.status, 200);
   assert.deepEqual(h.pool.statusUpdates, [{ status: 'delivered', providerId, clientId: 1 }]);
-  assert.match(h.pool.statusUpdateSql[0], /delivered_at=case when \$1 in \('delivered','read'\)/);
-  assert.match(h.pool.statusUpdateSql[0], /updated_at=now\(\)/);
-  assert.equal(h.webhookLogs.length, 0);
+  assert.match(h.pool.statusUpdateSql[0], /provider_id=\\$3/);
+  assert.match(h.pool.statusUpdateSql[0], /delivered_at=case when \\$1 in \\('delivered','read'\\)/);
+  assert.match(h.pool.statusUpdateSql[0], /updated_at=now\\(\\)/);
+  assert.ok(h.webhookLogs.some(row => row.level === 'info' && row.message.includes('keyId='+providerId) && row.message.includes('matchedRows=1') && row.message.includes('oldStatus=sent') && row.message.includes('newStatus=delivered')));
+});
+
+test('unmatched delivery receipt logs WARN with provider keyId and zero matched rows', async t => {
+  const h = await setup(t);
+  h.pool.state.matchDelivery = false;
+  const callbackUrl = new URL('https://backend.example.test/api/evolution/webhook');
+  callbackUrl.searchParams.set('token', h.pool.webhookToken);
+  const response = await h.request(callbackUrl.pathname + callbackUrl.search, {
+    method: 'POST',
+    body: JSON.stringify(evolutionV238DeliveryAckFixture)
+  });
+  assert.equal(response.status, 200);
+  assert.ok(h.webhookLogs.some(row => row.level === 'warn' && row.message.includes('keyId=3EB0A78229A4C00413F276') && row.message.includes('matchedRows=0')));
 });
 
 test('webhook token rejection logs stage and both safe token fingerprints', async t => {
