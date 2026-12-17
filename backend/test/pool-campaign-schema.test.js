@@ -36,3 +36,15 @@ test('pool campaign migration is repeat-safe and enforces tenant-safe item owner
     await client.end();
   }
 });
+
+test('pool campaign DDL has one authoritative migration source',async()=>{
+  const dashboard=await readFile(new URL('../src/client-dashboard.js',import.meta.url),'utf8');
+  const migration=await readFile(new URL('../migrations/20261217_pool_campaign_phase1.sql',import.meta.url),'utf8');
+  assert.match(dashboard,/poolCampaignMigration\s*=\s*await readFile\(new URL\('\.\.\/migrations\/20261217_pool_campaign_phase1\.sql'/);
+  for(const table of ['wa_client_campaign_limits','wa_campaign_pools','wa_campaign_pool_items']){
+    assert.doesNotMatch(dashboard,new RegExp('create table if not exists\\s+'+table,'i'));
+    assert.match(migration,new RegExp('create table if not exists\\s+'+table,'i'));
+  }
+  assert.doesNotMatch(dashboard,/create unique index if not exists wa_contacts_id_client_uq/i);
+  assert.match(migration,/create unique index if not exists wa_contacts_id_client_uq/i);
+});
