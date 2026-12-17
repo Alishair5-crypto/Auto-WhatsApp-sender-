@@ -264,6 +264,7 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     if(!/^[a-z0-9_-]{3,40}$/.test(username)||password.length<12||password.length>200||!/^[A-Z0-9-]{4,32}$/.test(code))return fail(res,400,'Username: 3-40 letters/numbers; password: at least 12 characters; client code: 4-32 letters/numbers');
     const salt=randomBytes(16).toString('hex');
     const q=await pool.query('insert into wa_clients(client_code,username,password_hash,password_salt) values($1,$2,$3,$4) returning id,client_code,username,enabled,created_at',[code,username,passHash(password,salt),salt]);
+    await pool.query('insert into wa_client_campaign_limits(client_id,total_cap) values($1,500) on conflict(client_id) do nothing',[q.rows[0].id]);
     res.status(201).json({success:true,client:q.rows[0]});
   }catch(e){if(e.code==='23505')return fail(res,409,'Username or client code already exists');console.error(e);fail(res,500,'Could not create client')}});
   adminRouter.patch('/api/admin/clients/:id/instance-limit',async(req,res)=>{try{
