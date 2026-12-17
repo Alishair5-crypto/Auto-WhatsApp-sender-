@@ -789,3 +789,5 @@
 - CI run #601 (GitHub Actions run 50036662928) was queued for the initial PR head; a follow-up commit improves the import summary and will trigger/require a current-head CI run. Build, tests, Playwright, and npm audit are NOT YET VERIFIED for PR #46. Not merged or deployed.
 - No production contact rows were modified by this engineering work. Owner can bulk opt-in the 7 new contacts only after confirming they have valid consent; expected campaign picker after marking all 7 opted in is 12 selectable contacts (assuming the five existing contacts remain opted in).
 - Bug 1, Bug 2, Bug 3 remain CLOSED per owner. Bug 4 importer Test A PASS; Bug 4 Test B and this opt-in UX fix remain OPEN.
+
+- QA correction: Backend QA run #602 (50036721215) passed install, build, Playwright and reported `found 0 vulnerabilities`, but Node tests had 1 failure / 105 passes: the pre-existing security-contract test expected a fixed 50-row contacts limit. The API now deliberately supports a bounded caller-selected limit (default 50, maximum 500) for the campaign picker. Updated that contract test to assert the 50 default and 500 maximum; new full CI run is required before merge.
