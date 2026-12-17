@@ -889,3 +889,6 @@
 - The only failed check was Evolution API GET / returning HTTP 502. Sandbox logs identify Evolution Prisma migration error P3005 because the isolated sandbox database already had a non-empty schema and Evolution's own migration baseline failed. This is isolated Evolution sandbox setup, not the Auto WhatsApp Backend build or health route.
 - Production remains on deployment 5858ff7d-ed86-4e62-8465-80fb75dff594, source commit f8d1bc352db42d708cb877b3b643a4747ff1f852. No PR #50 code is deployed.
 - Current-head Backend QA, Playwright console capture and npm audit remain pending; the GitHub combined status for test commit 6a434a04bbfd70748706d210195d7c435bd42719 shows only the unrelated Vercel rate-limit failure and no Backend QA run.
+
+### Production owner lookup result — 2026-12-17
+- Read-only authenticated browser check against current production GET /api/admin/instances did not find an exact instance name "shahzad". A second check expecting source=admin-database also failed. Therefore no owner table is claimed for that identifier; it is not present under that exact name in the existing API response, or the identifier differs. New branch API adds explicit owner/source fields for provider-listed rows.
