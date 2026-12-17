@@ -158,7 +158,16 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);let up,raw;
     try{up=await fetch(base+path,{method,headers:{apikey:key,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});raw=await up.text()}catch(error){if(error.name==='AbortError')throw Object.assign(new Error('Evolution: Request timed out after 12 seconds.'),{status:504});throw Object.assign(new Error('Evolution: Could not reach API server.'),{status:502})}finally{clearTimeout(timeout)}
     let data;try{data=JSON.parse(raw)}catch{data={message:raw}};
-    if(!up.ok){const detail=data?.response?.message||data?.message||data?.error||data?.response?.error||raw||'Evolution API request failed';throw Object.assign(new Error('Evolution: '+String(Array.isArray(detail)?detail.join('; '):detail).slice(0,500)),{status:up.status});}
+    if(path.startsWith('/message/sendMedia/')||path.startsWith('/message/sendText/')){
+      const providerId=data?.key?.id||data?.data?.key?.id||null;
+      const media=typeof body?.media==='string'?body.media:'';
+      const mediaSource=!media?'none':/^https?:\/\//i.test(media)?'url':'base64';
+      console.log('[EVOLUTION SEND] method='+method+' path='+path+' httpStatus='+up.status+
+        ' providerIdPresent='+Boolean(providerId)+' mediatype='+String(body?.mediatype||'text')+
+        ' mimetype='+String(body?.mimetype||'none')+' mediaSource='+mediaSource+
+        ' mediaLength='+media.length+' captionPresent='+Boolean(body?.caption)+' fileName='+String(body?.fileName||'none'));
+    }
+    if(!up.ok){const detail=readableEvolutionError(data);throw Object.assign(new Error('Evolution HTTP '+up.status+': '+detail),{status:up.status});}
     return data;
   }
   async function clientAuth(req,res,next) {
@@ -688,10 +697,12 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
             d=await evolution('/message/sendMedia/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,mediatype:'image',mimetype:image.mimetype,media:image.media,caption,fileName:'campaign-image'});
           }else d=await evolution('/message/sendText/'+encodeURIComponent(c.instance_name),'POST',{number:t.phone,text:caption});
           const providerId=d?.key?.id||d?.data?.key?.id||null;
-          if(!providerId)console.warn('[CAMPAIGN DELIVERY] Evolution send succeeded without provider message ID; delivery receipt cannot be correlated campaignId='+c.id+' contactId='+t.id+' instance='+c.instance_name);
-          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,failed_reason) values($1,$2,$3,$4,'sent',$5,null)",[c.client_id,c.id,t.id,t.phone,providerId]);
+          if(typeof providerId!=='string'||!providerId.trim())throw Object.assign(new Error('Evolution returned HTTP success without a provider message ID'),{status:502});
+          const confirmedProviderId=providerId.trim();
+          console.log('[CAMPAIGN DELIVERY] accepted campaignId='+c.id+' contactId='+t.id+' instance='+c.instance_name+' providerId='+confirmedProviderId);
+          await pool.query("insert into wa_campaign_messages(client_id,campaign_id,contact_id,phone,status,provider_id,failed_reason) values($1,$2,$3,$4,'sent',$5,null)",[c.client_id,c.id,t.id,t.phone,confirmedProviderId]);
           campaignSent++;
-          await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:d.key?.id||null});
+          await deliverTenantEvent(c.client_id,'message.sent',{campaignId:c.id,contactId:t.id,phone:t.phone,providerId:confirmedProviderId});
         }catch(e){
           await pool.query("update wa_client_daily_usage set sent_count=greatest(sent_count-1,0),updated_at=now() where client_id=$1 and usage_date=$2::date",[c.client_id,localDate]);
           const reason=readableEvolutionError(e);
