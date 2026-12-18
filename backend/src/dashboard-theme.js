@@ -63,6 +63,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 table { border-color: var(--ds-border); }
 th, td { border-bottom-color: var(--ds-border) !important; }
+ .admin-page-head { background: var(--ds-surface) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important; }
+.admin-page-head h1, .admin-page-head .page-subtitle { color: var(--ds-text) !important; opacity: 1 !important; }
+.client-admin-content .card, .client-admin-content section { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important; }
 html[data-theme="dark"] {
   color-scheme: dark;
   --ds-bg: #0B141A;
@@ -86,7 +89,7 @@ html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] 
 html[data-theme="dark"] label, html[data-theme="dark"] .metric { color: var(--ds-text) !important; }
 html[data-theme="dark"] p, html[data-theme="dark"] small, html[data-theme="dark"] .muted,
 html[data-theme="dark"] .page-subtitle, html[data-theme="dark"] .dev-credit { color: var(--ds-muted) !important; }
-html[data-theme="dark"] .card, html[data-theme="dark"] section, html[data-theme="dark"] .qr-panel,
+html[data-theme="dark"] .card, html[data-theme="dark"] section, html[data-theme="dark"] .client-admin-content .card, html[data-theme="dark"] .client-admin-content section, html[data-theme="dark"] .qr-panel,
 html[data-theme="dark"] .login, html[data-theme="dark"] .client-header, html[data-theme="dark"] .client-admin-nav,
 html[data-theme="dark"] .admin-switch-nav, html[data-theme="dark"] .nav, html[data-theme="dark"] .tabs,
 html[data-theme="dark"] .more-menu-panel, html[data-theme="dark"] .admin-page-head {
