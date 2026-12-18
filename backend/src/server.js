@@ -7,7 +7,6 @@ import rateLimit from 'express-rate-limit';
 import pg from 'pg';
 import {registerAdminDashboard} from './admin-dashboard.js';
 import {registerClientDashboard} from './client-dashboard.js';
-import {dashboardThemeCss} from './dashboard-theme.js';
 import {createEvolutionWebhook401AuditMiddleware,createEvolutionActionRouteAuth} from './evolution-webhook.js';
 import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
 
@@ -16,7 +15,6 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.P
 const app=express(); app.use(createEvolutionWebhook401AuditMiddleware({pool})); app.set('trust proxy',1); app.use(helmet()); app.use(compression());
 app.use(cors({origin:(process.env.ALLOWED_ORIGINS||'https://auto-whatsapp-sender.vercel.app').split(',').map(x=>x.trim()),credentials:true,allowedHeaders:['Content-Type','X-License-Key','X-Device-Id'],methods:['GET','POST','PATCH','DELETE','OPTIONS']}));
 app.use(express.json({limit:'16mb'}));
-app.get('/dashboard-theme.css',(_req,res)=>res.set('Cache-Control','public, max-age=300').type('text/css').send(dashboardThemeCss));
 app.use(rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.use((req,res,next)=>{const started=process.hrtime.bigint();res.on('finish',()=>{if(req.path.startsWith('/api/client/campaigns')){const ms=Number(process.hrtime.bigint()-started)/1e6;console.log('[PERF] '+req.method+' '+req.path+' status='+res.statusCode+' duration_ms='+ms.toFixed(1));}});next()});
 const TZ='Asia/Karachi', LIMIT=Number(process.env.DAILY_LIMIT||500);
