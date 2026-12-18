@@ -214,11 +214,11 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     try {
       const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
       if(!token)return fail(res,401,'Client login required');
-      const q=await pool.query(`select s.client_id,c.username,c.client_code,c.enabled,c.business_name,c.business_description
+      const q=await pool.query(`select s.client_id,c.username,c.client_code,c.enabled
         from wa_client_sessions s join wa_clients c on c.id=s.client_id
         where s.token_hash=$1 and s.expires_at>now()`,[hash(token)]);
       if(!q.rowCount||!q.rows[0].enabled)return fail(res,401,'Client session expired or disabled');
-      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code,businessName:q.rows[0].business_name||'',description:q.rows[0].business_description||'',role:'client'};next();
+      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code,role:'client'};next();
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
