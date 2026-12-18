@@ -133,6 +133,13 @@ html[data-theme="dark"] .more-menu-panel, html[data-theme="dark"] .admin-page-he
 html[data-theme="dark"] input, html[data-theme="dark"] textarea, html[data-theme="dark"] select {
   background: var(--ds-surface-muted) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: var(--ds-muted) !important; opacity: 1; }
+html[data-theme="dark"] .client-admin-content #msg { background: #422006 !important; color: #FDE68A !important; border: 1px solid #92400E !important; }
+html[data-theme="dark"] .client-admin-content .error-state, html[data-theme="dark"] .client-admin-content .qr-error {
+  background: #450A0A !important; color: #FCA5A5 !important; border-color: #7F1D1D !important;
+}
+html[data-theme="dark"] .client-admin-content .field-error { color: #FCA5A5 !important; }
+
 html[data-theme="dark"] button, html[data-theme="dark"] .nav a, html[data-theme="dark"] .tabs button,
 html[data-theme="dark"] .admin-switch-nav a, html[data-theme="dark"] .client-admin-nav > a {
   background: var(--ds-surface-muted); color: var(--ds-text-secondary) !important; border-color: var(--ds-border) !important;
