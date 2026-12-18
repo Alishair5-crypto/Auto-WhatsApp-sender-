@@ -247,10 +247,11 @@ test('Admin and Client mobile More menus expose Templates and Webhooks', () => {
   assert.match(client, /data-more-tab="webhooks"/);
 });
 
-test('Admin dashboard exposes floating WhatsApp Help and Client support remains footer-only', () => {
-  assert.match(admin, /<a class="help-fab" id="helpFab" href="https:\/\/wa\.me\/923046093592"/);
-  assert.match(admin, /aria-label="Contact developer support on WhatsApp"/);
-  assert.match(admin, /\.help-fab\{position:fixed/);
+test('Admin support lives in More and client support remains footer-only', () => {
+  assert.match(admin, /<details class="more-menu"/);
+  assert.match(admin, />Help<\/a>/);
+  assert.match(admin, /data-admin-more-logout/);
+  assert.doesNotMatch(admin, /class="help-fab"|id="helpFab"/);
   assert.match(admin, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
   assert.match(admin, /href="https:\/\/wa\.me\/923046093592"/);
   assert.doesNotMatch(client, /<dialog class="help-dialog" id="helpDialog">|class="help-fab"|data-open-help|data-close-help/);
