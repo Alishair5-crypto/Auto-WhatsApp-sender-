@@ -29,7 +29,8 @@ p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
 .top { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-bottom: 1px solid var(--ds-border) !important; }
 .top .brand, .top #evolutionHealth { color: var(--ds-text) !important; }
 .top button#logout { background: var(--ds-surface-muted) !important; color: var(--ds-text-secondary) !important; border-color: var(--ds-border) !important; }
-.top .connection-badge:not([data-state="connected"]) { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
+.top .connection-badge { background: var(--ds-surface-muted) !important; color: var(--ds-text-secondary) !important; }
+.top .connection-badge[data-state="disconnected"] { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
 .top .connection-badge[data-state="connected"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
 .admin-switch-nav a:nth-of-type(1) svg { color: #2563EB !important; }
  .admin-switch-nav a:nth-of-type(2) svg { color: #9333EA !important; }
@@ -76,7 +77,7 @@ button.primary:hover, .primary:hover { background: var(--ds-primary-hover) !impo
 }
 a { color: var(--ds-primary); }
 .connection-badge[data-state="connected"], .status[data-state="open"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
-.connection-badge:not([data-state="connected"]), .status[data-state="close"] { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
+.connection-badge[data-state="disconnected"], .status[data-state="close"] { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
 .dev-credit { color: var(--ds-muted) !important; }
 .dev-credit a { color: var(--ds-primary) !important; }
 .theme-toggle { background: var(--ds-surface-muted) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important; }
@@ -163,7 +164,7 @@ html[data-theme="dark"] th, html[data-theme="dark"] td { color: var(--ds-text-se
 html[data-theme="dark"] .connection-badge[data-state="connected"], html[data-theme="dark"] .status[data-state="open"] {
   background: var(--ds-success-soft) !important; color: var(--ds-success) !important;
 }
-html[data-theme="dark"] .connection-badge:not([data-state="connected"]), html[data-theme="dark"] .status[data-state="close"] {
+html[data-theme="dark"] .connection-badge[data-state="disconnected"], html[data-theme="dark"] .status[data-state="close"] {
   background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important;
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
