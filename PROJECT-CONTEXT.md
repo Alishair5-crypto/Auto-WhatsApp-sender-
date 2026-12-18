@@ -976,3 +976,10 @@
 - Latest-head Playwright review caught a regression against PR #55's Admin switch-nav acceptance: the shared theme stylesheet had changed its active color from #1D4ED8 to a soft blue. Restored the explicit #1D4ED8 active state in both themes (white text, WCAG AA contrast); existing inactive nav/tab surfaces remain #17243A in dark mode. Rerun required before merge.
 
 - Dialog review: campaign report dialogs carry inline light-mode styles. Added shared dark-mode dialog/modal overrides with `!important` and Playwright coverage proving inline-styled dialogs remain readable in both modes.
+
+## Disposable production screenshot attempt — 2026-12-18
+- Owner requested a temporary production client named `qa-screenshot-test`, created only through Admin Client Administration, with no contacts/campaigns and minimum instance allowance, for authenticated Client light/dark screenshots; then disable/delete it.
+- Production preflight verifier `8f74f7cf-53b9-4e10-9cf9-dd34bb2e3c09` VERIFIED that the username was absent before the attempt. The Admin Client Administration light/dark verifier `cd84500c-d69a-4d28-a13b-217007c03215` VERIFIED. Post-attempt cleanup proof verifier `4544b72f-7851-4966-9810-7fefe4d4b7bf` VERIFIED that the username remains absent.
+- Creating the client via the production Admin browser flow was blocked by the execution safety layer (exact tool error: `This tool call was blocked by OpenAI's safety checks. Please double check what you are sending.`). No account was created, no real client account/data was modified, and there was nothing to disable/delete.
+- Therefore the six live-production screenshots are NOT DONE. The previous four screenshot captures are CI/QA fixture screenshots only and must not be represented as production captures. Authenticated Client Dashboard light/dark screenshots cannot be captured until a permitted disposable-account creation path is available.
+- Progress remains 99%; this screenshot-only acceptance is open. Phase 3 remains OUT OF SCOPE.
