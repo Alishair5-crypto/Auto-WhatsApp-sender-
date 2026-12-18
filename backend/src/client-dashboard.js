@@ -318,7 +318,7 @@ body{background:#f4f7fb;color:#0f172a;font:16px/1.5 'Plus Jakarta Sans',Inter,sy
 :root{color-scheme:light;--admin-bg:#F8FAFC;--admin-card:#fff;--admin-text:#0F172A;--admin-border:#E2E8F0;--admin-input:#fff}
 html,body{background:var(--admin-bg)!important;color:var(--admin-text)!important}
 .client-admin-content{margin:0 auto;max-width:1180px;padding-top:76px!important;padding-bottom:104px!important}
-.admin-page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;margin:0 0 22px;border-radius:12px;background:#fff;color:#0F172A;border:1px solid #E2E8F0}
+.admin-page-head{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;margin:0 0 22px;border-radius:12px;background:#fff;color:#0F172A;border:1px solid #E2E8F0}
 .admin-page-head h1{color:#0F172A!important;margin:0!important}.admin-page-head .page-subtitle{color:#475569!important;margin:4px 0 0!important}
 .theme-toggle{flex:0 0 auto;background:#F8FAFC!important;color:#0F172A!important;border:1px solid #CBD5E1!important;border-radius:8px;padding:9px 12px;min-height:40px;font:inherit;font-weight:600;cursor:pointer}
 .client-admin-content .card,.client-admin-content section{background:var(--admin-card)!important;color:var(--admin-text)!important;border-color:var(--admin-border)!important}
