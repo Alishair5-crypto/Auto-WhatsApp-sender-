@@ -235,12 +235,11 @@ test('client campaign form contains exactly one schedule input ID', () => {
   assert.match(client, /<label for="schedule">Scheduled date and time<\/label><input id="schedule"/);
 });
 
-test('Admin and Client mobile More menus expose Templates and Webhooks without Help widgets', () => {
+test('Admin and Client mobile More menus expose Templates and Webhooks', () => {
   for (const source of [admin, client]) {
     assert.match(source, /class="more-menu"/);
     assert.match(source, /Templates/);
     assert.match(source, /Webhooks/);
-    assert.doesNotMatch(source, /data-open-help|data-close-help|class="help-fab"|<dialog class="help-dialog"/);
     assert.match(source, /@media\(max-width:767px\)/);
   }
   assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
@@ -248,13 +247,15 @@ test('Admin and Client mobile More menus expose Templates and Webhooks without H
   assert.match(client, /data-more-tab="webhooks"/);
 });
 
-test('support is footer-only and no floating Help widget or dialog is rendered', () => {
-  for (const source of [admin, client]) {
-    assert.doesNotMatch(source, /<dialog class="help-dialog" id="helpDialog">/);
-    assert.doesNotMatch(source, /class="help-fab"|data-open-help|data-close-help/);
-    assert.match(source, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
-    assert.match(source, /href="https:\/\/wa\.me\/923046093592"/);
-  }
+test('Admin dashboard exposes floating WhatsApp Help and Client support remains footer-only', () => {
+  assert.match(admin, /<a class="help-fab" id="helpFab" href="https:\/\/wa\.me\/923046093592"/);
+  assert.match(admin, /aria-label="Contact developer support on WhatsApp"/);
+  assert.match(admin, /\.help-fab\{position:fixed/);
+  assert.match(admin, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
+  assert.match(admin, /href="https:\/\/wa\.me\/923046093592"/);
+  assert.doesNotMatch(client, /<dialog class="help-dialog" id="helpDialog">|class="help-fab"|data-open-help|data-close-help/);
+  assert.match(client, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
+  assert.match(client, /href="https:\/\/wa\.me\/923046093592"/);
   assert.doesNotMatch(client, /class="login-help"|Need Help\? Contact Developer/);
 });
 

@@ -23,10 +23,12 @@ test('client login preserves auth contract, Auto WhatsApp Sender branding and fo
   assert.equal((source.slice(source.indexOf('const clientHtml='), source.indexOf('const clientPage=')).match(/<footer class="dev-credit">/g) || []).length, 1, 'client login page must render one developer footer');
 });
 
-test('admin dashboard preserves product branding and has no floating Help widget', async () => {
+test('admin dashboard preserves product branding and exposes floating WhatsApp Help', async () => {
   const source = await readFile(new URL('../src/admin-dashboard.js', import.meta.url), 'utf8');
   assert.ok(source.includes('${whatsappLogoMarkup()}Auto WhatsApp Sender</div>'), 'admin header must use the shared WhatsApp logo component');
   assert.ok(!/Slim Smart|SLIM SMART/i.test(source), 'admin UI must not contain Slim Smart branding');
-  assert.ok(!source.includes('class="help-fab"') && !source.includes('class="help-dialog"') && !source.includes('data-open-help') && !source.includes('data-close-help'), 'admin pages must not render floating Help or Help dialogs');
+  assert.ok(source.includes('<a class="help-fab" id="helpFab" href="https://wa.me/923046093592"'), 'admin pages must expose the floating WhatsApp Help link');
+  assert.ok(source.includes('.help-fab{position:fixed'), 'Admin Help link must be fixed and floating');
+  assert.ok(!source.includes('class="help-dialog"') && !source.includes('data-open-help') && !source.includes('data-close-help'), 'Admin Help must remain a direct WhatsApp link without an unnecessary dialog');
   assert.ok(source.includes('<footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp:'), 'admin developer support must remain in the footer');
 });
