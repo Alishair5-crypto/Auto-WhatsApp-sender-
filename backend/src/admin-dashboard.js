@@ -554,7 +554,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
 /* Targeted dashboard palette and theme tokens */
 :root{color-scheme:light;--dash-bg:#F8FAFC;--dash-surface:#FFFFFF;--dash-text:#0F172A;--dash-border:#E2E8F0}
 html,body{background:var(--dash-bg)!important;color:var(--dash-text)!important}
-.top{background:var(--dash-surface)!important;color:var(--dash-text)!important;border:1px solid var(--dash-border)!important;border-radius:12px;padding:14px 18px}
+.top{position:sticky;top:0;z-index:40;background:var(--dash-surface)!important;color:var(--dash-text)!important;border:1px solid var(--dash-border)!important;border-radius:12px;padding:14px 18px}
 .top .brand,.top #evolutionHealth{color:var(--dash-text)!important}.top .connection-badge{background:#F1F5F9!important;color:#334155!important}.top .connection-badge[data-state="connected"]{background:#DCFCE7!important;color:#166534!important}.top .connection-badge[data-state="disconnected"]{background:#FEE2E2!important;color:#991B1B!important}
 .top button#logout,.theme-toggle{background:#F8FAFC!important;color:#0F172A!important;border:1px solid #CBD5E1!important}
 .nav{background:var(--dash-surface)!important;border-color:var(--dash-border)!important}.nav a{color:#334155!important}
