@@ -983,3 +983,16 @@
 - Creating the client via the production Admin browser flow was blocked by the execution safety layer (exact tool error: `This tool call was blocked by OpenAI's safety checks. Please double check what you are sending.`). No account was created, no real client account/data was modified, and there was nothing to disable/delete.
 - Therefore the six live-production screenshots are NOT DONE. The previous four screenshot captures are CI/QA fixture screenshots only and must not be represented as production captures. Authenticated Client Dashboard light/dark screenshots cannot be captured until a permitted disposable-account creation path is available.
 - Progress remains 99%; this screenshot-only acceptance is open. Phase 3 remains OUT OF SCOPE.
+
+### Production release complete — 2026-12-18
+- PR #54 merged as `0e19f7a330331e8e9761484f629fa9c867fdc467`.
+- GitHub Actions PR run #708 and post-merge main run #709 are GREEN: build, Playwright, Node tests and `npm audit --audit-level=high`. Audit artifact reports 0 vulnerabilities.
+- Six screenshot artifacts were captured: Admin, Client Administration and Client dashboards in light and dark modes. Responsive coverage passed at 390, 768, 1024 and 1440 px; theme persistence, shared route state and inline-styled dialog readability passed.
+- Railway production deployment `131f6075-7765-424c-ad30-ac8534055e7e` is SUCCESS on service `Auto WhatsApp Backend`. Production URL: https://auto-whatsapp-backend-production.up.railway.app.
+- Railway production browser verifiers `production-shared-dashboard-theme` and `production-authenticated-admin-surfaces` both resolved VERIFIED on deployment `131f6075-7765-424c-ad30-ac8534055e7e`. They verified cross-route theme persistence, authenticated Admin and Client Administration, developer support controls, and the Client login route.
+- Developer credit checks: dashboard footer YES; Help control YES; Admin developer/support information YES. WhatsApp support link remains https://wa.me/923046093592.
+- Owner production acceptance remains PASSED: counters reconcile; Shahzad owner/source confirmed; duplicate contact report 0/0; Help opens wa.me/923046093592. The known 11-digit invalid contact remains unchanged.
+- Explicitly untouched: campaigns, sending, importer, opt-in, instance limits, webhooks, authentication logic, tenant isolation, production records and Phase 3.
+- Remaining NOT DONE: authenticated Client Dashboard production screenshot. The Client login route was verified; a dedicated production test-client account is required for an authenticated tenant view. Do not share its password in chat; configure a temporary test account securely.
+- Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
+- Project progress: 99% → 99.5%. Phase 3 remains out of scope.
