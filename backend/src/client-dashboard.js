@@ -60,9 +60,13 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
       id bigserial primary key, client_code text not null unique, username text not null unique,
       password_hash text not null, password_salt text not null, enabled boolean not null default true,
       instance_limit integer not null default 1 check(instance_limit between 1 and 100),
+      business_name varchar(80) not null default '', business_description varchar(80) not null default '', avatar_data text,
       created_at timestamptz not null default now()
     );
     alter table wa_clients add column if not exists instance_limit integer not null default 1;
+    alter table wa_clients add column if not exists business_name varchar(80) not null default '';
+    alter table wa_clients add column if not exists business_description varchar(80) not null default '';
+    alter table wa_clients add column if not exists avatar_data text;
     do language plpgsql 'begin
       if not exists(select 1 from pg_constraint where conname=''wa_clients_instance_limit_check'' and conrelid=''wa_clients''::regclass) then
         alter table wa_clients add constraint wa_clients_instance_limit_check check(instance_limit between 1 and 100);
@@ -210,11 +214,11 @@ export async function registerClientDashboard(app,{pool,admin,decryptSecret,encr
     try {
       const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
       if(!token)return fail(res,401,'Client login required');
-      const q=await pool.query(`select s.client_id,c.username,c.client_code,c.enabled
+      const q=await pool.query(`select s.client_id,c.username,c.client_code,c.enabled,c.business_name,c.business_description,c.avatar_data
         from wa_client_sessions s join wa_clients c on c.id=s.client_id
         where s.token_hash=$1 and s.expires_at>now()`,[hash(token)]);
       if(!q.rowCount||!q.rows[0].enabled)return fail(res,401,'Client session expired or disabled');
-      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code,role:'client'};next();
+      req.client={id:q.rows[0].client_id,username:q.rows[0].username,code:q.rows[0].client_code,businessName:q.rows[0].business_name||'',description:q.rows[0].business_description||'',avatarData:q.rows[0].avatar_data||'',role:'client'};next();
     } catch(e){console.error('Client auth',e);fail(res,500,'Authentication service unavailable')}
   }
 
@@ -403,7 +407,15 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   cr.use((req,res,next)=>{const started=process.hrtime.bigint();res.on('finish',()=>console.log('[PERF] '+req.method+' '+req.path+' '+(Number(process.hrtime.bigint()-started)/1e6).toFixed(1)+'ms status='+res.statusCode));next()});
   const dashboardStatsCache=new Map();
   cr.get('/api/client/dashboard-stats',async(req,res)=>{try{const key=String(req.client.id),hit=dashboardStatsCache.get(key);if(hit&&hit.until>Date.now())return res.json({...hit.data,cached:true});const [contacts,campaigns]=await Promise.all([pool.query('select count(*)::int total from wa_contacts where client_id=$1',[req.client.id]),pool.query('select count(*)::int total from wa_campaigns where client_id=$1',[req.client.id]),]);const recent=await pool.query('select id,name,status,created_at from wa_campaigns where client_id=$1 order by created_at desc limit 5',[req.client.id]);const data={success:true,totalContacts:contacts.rows[0].total,totalCampaigns:campaigns.rows[0].total,recentCampaigns:recent.rows};dashboardStatsCache.set(key,{data,until:Date.now()+10000});res.json({...data,cached:false})}catch(error){console.error('Dashboard stats failed',error);fail(res,500,'Could not load dashboard stats')}});
-  cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code}}));
+  cr.get('/api/client/me',(req,res)=>res.json({success:true,client:{username:req.client.username,clientCode:req.client.code,businessName:req.client.businessName,description:req.client.description,avatarData:req.client.avatarData}}));
+  cr.get('/api/client/profile',(req,res)=>res.json({success:true,profile:{businessName:req.client.businessName,description:req.client.description,avatarData:req.client.avatarData}}));
+  cr.patch('/api/client/profile',async(req,res)=>{try{
+    const businessName=String(req.body?.businessName??'').trim(),description=String(req.body?.description??'').trim(),avatarData=String(req.body?.avatarData??'').trim();
+    if(businessName.length>80||description.length>80)return fail(res,400,'Business name and description must be 80 characters or fewer');
+    if(avatarData){const match=avatarData.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!match)return fail(res,400,'Profile image must be JPG, PNG or WEBP');if(Buffer.from(match[2],'base64').length>512*1024)return fail(res,413,'Profile image must be 512 KB or smaller')}
+    const saved=await pool.query('update wa_clients set business_name=$1,business_description=$2,avatar_data=$3 where id=$4 returning business_name,business_description,avatar_data',[businessName,description,avatarData||null,req.client.id]);
+    const row=saved.rows[0];res.json({success:true,profile:{businessName:row.business_name,description:row.business_description,avatarData:row.avatar_data||''}});
+  }catch(e){console.error('Client profile update failed',e);fail(res,500,'Could not save business profile')}});
   cr.use('/api/client/webhooks',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
   cr.use('/api/client/evolution-webhook',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
   const webhookEvents=['messages.upsert','messages.update','connection.update','presence.update','message.sent','message.failed','campaign.completed'];
