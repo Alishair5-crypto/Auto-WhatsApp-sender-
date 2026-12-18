@@ -76,6 +76,8 @@ test('authenticated Admin pages capture console and page errors and expose read-
     await expect(page.locator('#content')).toContainText('Global client breakdown');
 
     await page.goto('http://127.0.0.1:4174/admin/clients');
+  const adminClientsHead=await page.locator('.admin-page-head').evaluate(el=>getComputedStyle(el).backgroundColor);
+  expect(adminClientsHead).toBe('rgb(255, 255, 255)');
     await expect(page.locator('h1')).toContainText('Client Administration');
     await expect(page.locator('#list')).toBeVisible();
     await expect(page.locator('#clientCount')).toContainText('clients');
@@ -108,6 +110,11 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
   const navColors=await page.locator('.nav a').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
   expect(navColors.length).toBe(2);
   expect(navColors.every(color=>color!=='rgb(255, 255, 255)')).toBe(true);
+  const switchNav=await page.locator('.admin-switch-nav a[aria-current="page"]').evaluate(el=>getComputedStyle(el).backgroundColor);
+  expect(switchNav).toBe('rgb(29, 78, 216)');
+  const badge=await page.locator('#connectionBadge').evaluate(el=>({state:el.dataset.state,background:getComputedStyle(el).backgroundColor}));
+  if(badge.state==='disconnected')expect(badge.background).toBe('rgb(127, 29, 29)');
+  else expect(badge.background).toBe('rgb(20, 83, 45)');
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   await page.screenshot({path:testInfo.outputPath('admin-dashboard-dark.png'),fullPage:true});
 });
