@@ -14,6 +14,8 @@ export default defineRailway(() => {
     env: {
       DATABASE_URL: db.env.DATABASE_URL,
       CI: "true",
+      EVOLUTION_URL: "https://evolution.fixture.invalid",
+      EVOLUTION_API_KEY: "fixture-only-placeholder",
     },
   });
 
