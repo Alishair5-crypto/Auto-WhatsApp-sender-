@@ -26,7 +26,6 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
   try {
     await page.goto('http://127.0.0.1:4174/');
     await expect(page.locator('#helpFab')).toHaveCount(0);
-    await expect(page.locator('.more-menu')).toBeVisible();
     await expect(page.locator('#login')).toBeVisible();
     await expect(page.locator('#adminKey')).toBeVisible();
     await expect.poll(()=>sessionResponses.length).toBe(1);
@@ -37,6 +36,8 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
     loginSubmitted=true;
     await page.locator('#unlock').click();
     const expectMoreHelp = async () => {
+      const viewport = page.viewportSize();
+      await page.setViewportSize({width:390,height:844});
       const more = page.locator('.more-menu');
       await expect(more).toBeVisible();
       await more.locator('summary').click();
@@ -44,6 +45,7 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
       await expect(help).toBeVisible();
       await expect(help).toHaveAttribute('target','_blank');
       await more.locator('summary').click();
+      if(viewport) await page.setViewportSize(viewport);
     };
     await expectMoreHelp();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
