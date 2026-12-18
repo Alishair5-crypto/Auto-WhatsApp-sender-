@@ -319,7 +319,9 @@ test('admin instance creation is persisted and asynchronous with bounded provide
 test('admin create UX reports progress, isolates list loading, retries and always restores button state', () => {
   assert.match(admin, /Creating\.\.\./);
   assert.match(admin, /Step '\+step\+'\/3/);
-  assert.match(admin, /loadInstances\(\)\.then\(list=>/);
+  assert.match(admin, /async function loadInstances\(sequence\)/);
+  assert.match(admin, /if\(sequence!==undefined&&sequence!==adminRenderSequence\)return instances/);
+  assert.match(admin, /loadInstances\(sequence\)\.then\(list=>\{if\(\$\('instancesList'\)\)/);
   assert.match(admin, /retryInstance/);
   assert.match(admin, /deleteDraft/);
   assert.match(admin, /button\.disabled=false;button\.textContent='＋ Create Instance'/);
