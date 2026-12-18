@@ -27,6 +27,10 @@ p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
 .top { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-bottom: 1px solid var(--ds-border) !important; }
+.top .brand, .top #evolutionHealth { color: var(--ds-text) !important; }
+.top button#logout { background: var(--ds-surface-muted) !important; color: var(--ds-text-secondary) !important; border-color: var(--ds-border) !important; }
+.top .connection-badge:not([data-state="connected"]) { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
+.top .connection-badge[data-state="connected"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
 .admin-switch-nav a:nth-of-type(1) svg { color: #2563EB !important; }
 .admin-switch-nav a:nth-of-type(2) svg { color: #9333EA !important; }
 .card, section, .qr-panel { box-shadow: 0 1px 3px rgba(15,23,42,.06) !important; }
