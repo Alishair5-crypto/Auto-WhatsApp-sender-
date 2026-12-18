@@ -33,11 +33,10 @@ test('capture all three dashboards in light and dark mode', async ({ page }) => 
 
   for (const surface of surfaces) {
     for (const mode of ['light', 'dark']) {
-      await page.addInitScript(value => {
-        try { localStorage.setItem('dashboard-theme', value); } catch {}
-      }, mode);
       const response = await page.goto(surface.path);
       expect(response?.ok(), surface.name + ' ' + mode + ' HTTP response').toBeTruthy();
+      await page.evaluate(value => localStorage.setItem('dashboard-theme', value), mode);
+      await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       await expect.poll(() => page.evaluate(() =>
         [...document.styleSheets].some(sheet => sheet.href?.endsWith('/dashboard-theme.css'))
