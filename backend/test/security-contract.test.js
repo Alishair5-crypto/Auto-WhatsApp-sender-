@@ -137,10 +137,13 @@ test('embedded dashboard browser scripts parse and do not expose Evolution crede
   const clientScript = client.slice(clientStart, clientEnd);
   assert.ok(adminStart >= adminStartToken.length && adminEnd > adminStart);
   assert.ok(clientStart >= clientStartToken.length && clientEnd > clientStart);
-  assert.doesNotThrow(() => new Function(adminScript));
-  assert.doesNotThrow(() => new Function(clientScript));
-  assert.doesNotMatch(adminScript, /EVOLUTION_API_KEY|encryptedKey/);
-  assert.doesNotMatch(clientScript, /EVOLUTION_API_KEY|encryptedKey/);
+  const evaluateTemplate = source => new Function('return ' + tick + source + tick)();
+  const servedAdminScript = evaluateTemplate(adminScript);
+  const servedClientScript = evaluateTemplate(clientScript);
+  assert.doesNotThrow(() => new Function(servedAdminScript));
+  assert.doesNotThrow(() => new Function(servedClientScript));
+  assert.doesNotMatch(servedAdminScript, /EVOLUTION_API_KEY|encryptedKey/);
+  assert.doesNotMatch(servedClientScript, /EVOLUTION_API_KEY|encryptedKey/);
 });
 
 test('admin key is not persisted in browser storage or sent as a custom header', () => {
