@@ -32,7 +32,33 @@ p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
 .top .connection-badge:not([data-state="connected"]) { background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important; }
 .top .connection-badge[data-state="connected"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
 .admin-switch-nav a:nth-of-type(1) svg { color: #2563EB !important; }
-.admin-switch-nav a:nth-of-type(2) svg { color: #9333EA !important; }
+ .admin-switch-nav a:nth-of-type(2) svg { color: #9333EA !important; }
+.admin-switch-nav {
+  position: fixed !important; z-index: 30; left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
+  width: 220px !important; height: auto !important; margin: 0 !important; padding: 76px 12px 20px !important;
+  display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important;
+  gap: 6px !important; background: var(--ds-surface) !important; border-right: 1px solid var(--ds-border) !important;
+  border-top: 0 !important; box-shadow: none !important;
+}
+.admin-switch-nav a {
+  display: flex !important; align-items: center; justify-content: flex-start !important; gap: 10px;
+  width: 100%; min-width: 0 !important; min-height: 46px; padding: 11px 12px !important;
+  background: transparent; color: var(--ds-text-secondary); text-decoration: none; font-size: 14px; font-weight: 600;
+}
+.client-admin-content { margin: 0 0 0 244px !important; max-width: none !important; padding: 28px 32px 96px !important; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .admin-switch-nav { width: 188px !important; }
+  .client-admin-content { margin-left: 204px !important; padding: 24px 20px 96px !important; }
+}
+@media (max-width: 767px) {
+  .admin-switch-nav {
+    left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; height: auto !important;
+    flex-direction: row !important; align-items: center !important; justify-content: center !important; padding: 8px !important;
+    border-right: 0 !important; border-top: 1px solid var(--ds-border) !important; box-shadow: 0 -4px 18px rgba(15,23,42,.08) !important;
+  }
+  .admin-switch-nav a { flex: 1; justify-content: center !important; min-height: 44px; padding: 9px 6px !important; }
+  .client-admin-content { margin: 0 !important; padding: 70px 14px 112px !important; }
+}
 .card, section, .qr-panel { box-shadow: 0 1px 3px rgba(15,23,42,.06) !important; }
 input, textarea, select {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important;
@@ -41,7 +67,7 @@ input, textarea, select {
 button, .nav a, .tabs button, .admin-switch-nav a, .client-admin-nav > a {
   color: var(--ds-text-secondary); font-weight: 600 !important; border-radius: 8px !important;
 }
-button.primary, .primary, .client-admin-content button.primary, .client-admin-content button#unlock {
+button.primary, .primary, #unlock, .client-admin-content button.primary, .client-admin-content button#unlock {
   background: var(--ds-primary) !important; border-color: var(--ds-primary) !important; color: #FFFFFF !important;
 }
 button.primary:hover, .primary:hover { background: var(--ds-primary-hover) !important; border-color: var(--ds-primary-hover) !important; }
@@ -54,7 +80,9 @@ a { color: var(--ds-primary); }
 .dev-credit { color: var(--ds-muted) !important; }
 .dev-credit a { color: var(--ds-primary) !important; }
 .theme-toggle { background: var(--ds-surface-muted) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important; }
-.nav a svg, .tabs button svg, .client-admin-nav svg, .admin-switch-nav svg { width: 18px; height: 18px; stroke-width: 1.8; }
+ .nav a svg, .tabs button svg, .client-admin-nav svg, .admin-switch-nav svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 .nav a:nth-of-type(1) svg, .tabs button[data-tab="dashboard"] svg { color: #2563EB !important; }
 .nav a:nth-of-type(2) svg, .tabs button[data-tab="instances"] svg { color: #0284C7 !important; }
 .nav a:nth-of-type(3) svg, .tabs button[data-tab="contacts"] svg { color: #9333EA !important; }
@@ -109,7 +137,7 @@ html[data-theme="dark"] button, html[data-theme="dark"] .nav a, html[data-theme=
 html[data-theme="dark"] .admin-switch-nav a, html[data-theme="dark"] .client-admin-nav > a {
   background: var(--ds-surface-muted); color: var(--ds-text-secondary) !important; border-color: var(--ds-border) !important;
 }
-html[data-theme="dark"] button.primary, html[data-theme="dark"] .primary,
+html[data-theme="dark"] button.primary, html[data-theme="dark"] .primary, html[data-theme="dark"] #unlock,
 html[data-theme="dark"] .client-admin-content button.primary, html[data-theme="dark"] .client-admin-content button#unlock {
   background: var(--ds-primary) !important; color: #0B141A !important; border-color: var(--ds-primary) !important;
 }
@@ -118,6 +146,8 @@ html[data-theme="dark"] .admin-switch-nav a[aria-current="page"], html[data-them
   background: var(--ds-primary-soft) !important; color: #BFDBFE !important; border-color: #315783 !important;
 }
 html[data-theme="dark"] a, html[data-theme="dark"] .dev-credit a { color: #93C5FD !important; }
+html[data-theme="dark"] .brand, html[data-theme="dark"] .login-brand, html[data-theme="dark"] .client-header .brand, html[data-theme="dark"] .top .brand { color: var(--ds-text) !important; }
+html[data-theme="dark"] .admin-switch-nav a:not([aria-current="page"]) { background: transparent !important; color: var(--ds-text-secondary) !important; }
 html[data-theme="dark"] .theme-toggle { background: var(--ds-surface-muted) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important; }
 html[data-theme="dark"] th, html[data-theme="dark"] td { color: var(--ds-text-secondary) !important; border-bottom-color: var(--ds-border) !important; }
 html[data-theme="dark"] .connection-badge[data-state="connected"], html[data-theme="dark"] .status[data-state="open"] {
