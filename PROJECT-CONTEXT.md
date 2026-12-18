@@ -949,3 +949,6 @@
 - Owner production acceptance is CONFIRMED PASSED: dashboard counters reconcile; Shahzad owner/source is confirmed; duplicate contact report is 0 groups / 0 records; Help opens `https://wa.me/923046093592`. The known 11-digit invalid contact remains unchanged and was not edited or deleted.
 - Explicitly unchanged: campaign sending, importer, opt-in, instance limits, webhooks, authentication, tenant isolation, production data and Phase 3.
 - Release gates for this extension: current-head GitHub Actions build, Playwright, Node tests and `npm audit --audit-level=high`; PR review/merge and Railway production deploy/screenshot verification remain pending.
+
+- Review hardening: the first CI Playwright pass caught an inline theme bootstrap blocked by the existing strict CSP. Replaced it with the same-origin `/dashboard-theme.js` bootstrap, which executes before CSS and migrates legacy theme keys without inline script. CI run #673 then passed the Playwright suite and generated the six dashboard screenshots.
+- Visual review tightened the remaining Admin green login action to the blue primary token, restored dark-mode brand text contrast, and aligned Client Administration desktop navigation with the shared sidebar/mobile bottom-nav pattern. These final visual adjustments require the current-head CI rerun before merge.
