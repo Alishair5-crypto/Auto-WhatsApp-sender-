@@ -522,11 +522,11 @@ button:disabled{opacity:.65;cursor:wait}
 #content:has(#campImageFile) .form select,
 #content:has(#campImageFile) .form textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 #content:has(#campImageFile) input[type=file]{display:block;min-height:48px;padding:10px!important;white-space:normal}
-.more-menu{display:none;position:relative}.more-menu summary{list-style:none;display:flex;align-items:center;justify-content:center;min-height:40px;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:#0F172A;font-weight:600;cursor:pointer}.more-menu summary::-webkit-details-marker{display:none}.more-menu-panel{display:grid;gap:6px;padding:10px;min-width:160px;background:#fff;border:1px solid #E2E8F0;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.14)}.more-menu-panel a,.more-menu-panel button{display:flex;justify-content:flex-start;min-height:40px;padding:9px 12px;color:#0F172A;background:#fff;border:0;text-decoration:none;font:inherit}
+
 @media(max-width:768px){
   .nav{gap:4px}
   .nav a{display:flex;flex:1 1 0;min-width:0;justify-content:center;text-align:center;white-space:nowrap;padding:9px 4px;font-size:13px}
-  .nav a:nth-of-type(n+5){display:none!important}.more-menu{display:block;flex:0 0 auto}.more-menu[open] .more-menu-panel{position:absolute;right:0;bottom:calc(100% + 10px);z-index:80}
+  
   .shell{padding-bottom:96px!important}
 }
 
