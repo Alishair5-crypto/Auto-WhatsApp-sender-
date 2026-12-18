@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('authenticated Admin pages capture console and page errors with Help in More', async ({ page }, testInfo) => {
+test('authenticated Admin pages capture console and page errors with direct header Help', async ({ page }, testInfo) => {
   const consoleEntries=[];
   const runtimeErrors=[];
   const unauthorizedResponses=[];
