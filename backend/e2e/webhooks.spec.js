@@ -240,6 +240,17 @@ test('10. Create Campaign dispatches POST and always restores its loading state'
 });
 
 
+test('Client last-click-wins prevents a delayed contacts response from replacing Campaigns', async ({page}) => {
+  await loginClient(page);
+  await page.route('**/api/client/contacts',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
+  await page.locator('[data-tab="contacts"]').click();
+  await page.locator('[data-tab="campaigns"]').click();
+  await expect(page.locator('#content')).toContainText('New campaign');
+  await page.waitForTimeout(650);
+  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).not.toContainText('Add contacts manually');
+});
+
 test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page},testInfo) => {
   await loginClient(page);
   const toggle=page.locator('#clientThemeToggle');
