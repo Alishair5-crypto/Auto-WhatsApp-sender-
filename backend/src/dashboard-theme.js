@@ -26,6 +26,9 @@ p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
 .card, section, .qr-panel, .login, .client-header, .client-admin-nav, .admin-switch-nav, .nav, .tabs, .more-menu-panel {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
+.top { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-bottom: 1px solid var(--ds-border) !important; }
+.admin-switch-nav a:nth-of-type(1) svg { color: #2563EB !important; }
+.admin-switch-nav a:nth-of-type(2) svg { color: #9333EA !important; }
 .card, section, .qr-panel { box-shadow: 0 1px 3px rgba(15,23,42,.06) !important; }
 input, textarea, select {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important;
@@ -92,7 +95,7 @@ html[data-theme="dark"] .page-subtitle, html[data-theme="dark"] .dev-credit { co
 html[data-theme="dark"] .card, html[data-theme="dark"] section, html[data-theme="dark"] .client-admin-content .card, html[data-theme="dark"] .client-admin-content section, html[data-theme="dark"] .qr-panel,
 html[data-theme="dark"] .login, html[data-theme="dark"] .client-header, html[data-theme="dark"] .client-admin-nav,
 html[data-theme="dark"] .admin-switch-nav, html[data-theme="dark"] .nav, html[data-theme="dark"] .tabs,
-html[data-theme="dark"] .more-menu-panel, html[data-theme="dark"] .admin-page-head {
+html[data-theme="dark"] .more-menu-panel, html[data-theme="dark"] .admin-page-head, html[data-theme="dark"] .top {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
 html[data-theme="dark"] input, html[data-theme="dark"] textarea, html[data-theme="dark"] select {
