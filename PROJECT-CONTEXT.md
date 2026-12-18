@@ -915,3 +915,14 @@
 - Production Admin data acceptance remains pending: this session had no authenticated production Admin cookie/session and no supported read-only production SQL access. Therefore no real tenant duplicate-group counts/record IDs, Shahzad owner/source row, or dashboard global/per-client totals are claimed as verified. The earlier Shahzad startup sync 404 is not evidence of the Admin database row's owner/source; the authenticated Admin instances API must be checked.
 - Phase 3 remains NOT STARTED. Do not infer production data acceptance from CI fixture screenshots or test seed records.
 - Project progress remains 98%: code merged and deployed; production data acceptance and Phase 3 remain outstanding.
+
+
+## PR #51 — Restore Admin floating WhatsApp Help — 2026-12-18
+- PR #51 merged: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/51. Merge commit: 428dc8912117384a8128e0ca984d4178fbad32b6.
+- Final Backend QA CI run #654 (50206258916): SUCCESS. npm install PASS; npm run build PASS; Playwright 11/11 PASS; Node regression tests 116/116 PASS; npm audit --audit-level=high PASS with 0 vulnerabilities.
+- Restored a fixed floating Help link on the Admin surface, Admin login screen, dashboard and inner routes. Uses the existing developer support URL https://wa.me/923046093592; no new support number or auth/session secret is introduced.
+- Corrected all contradictory Admin no-Help assertions: Playwright now asserts the link exists, is visible, and has the exact href on login/dashboard/inner routes; Node UI/security contracts now require the Admin link. Client dashboard remains footer-only.
+- PR description records this as correcting tests that contradicted the product requirement, not weakening tests. No campaign, sending, importer, webhook, database, or tenant-isolation functionality changed.
+- Railway production deployment b4b46140-7891-41ae-bacc-4d14d81eb190: SUCCESS, commit 428dc8912117384a8128e0ca984d4178fbad32b6. Backend 1/1 online; Postgres, Redis, Evolution API online; zero warnings, zero criticals, zero recent failures.
+- Railway production browser verifier attached to PR #51: admin-help-button-visible (8d65a89d-01b1-4275-972b-6ec777470083). It checks the visible Help link and exact support href on Admin login, dashboard, instances, contacts, campaigns, templates and webhooks. Verifier card/recording is expected to provide visual proof after deployment; do not claim its browser check passed until its result is resolved.
+- Production data acceptance (Dashboard totals, Shahzad owner/source row, duplicate contact groups) remains pending the owner's three screenshots. Phase 3 remains NOT STARTED. Project progress remains 98%.
