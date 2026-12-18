@@ -101,6 +101,20 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
 });
 
 
+test('Admin last-click-wins prevents a delayed Contacts response from replacing Campaigns', async ({page}) => {
+  await page.goto('http://127.0.0.1:4174/');
+  await page.locator('#adminKey').fill('qa-only-admin-key');
+  await page.locator('#unlock').click();
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  await page.route('**/api/admin/contacts?*',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
+  await page.locator('.nav a[href="/contacts"]').click();
+  await page.locator('.nav a[href="/campaigns"]').click();
+  await expect(page.locator('#content')).toContainText('New campaign');
+  await page.waitForTimeout(650);
+  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).not.toContainText('Import contacts');
+});
+
 test('Admin cached tabs paint synchronously after first load', async ({page}) => {
   await page.goto('http://127.0.0.1:4174/');
   await page.locator('#adminKey').fill('qa-only-admin-key');
