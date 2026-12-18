@@ -101,4 +101,6 @@ test('Admin theme toggle persists across reload', async ({ page }) => {
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect(page.locator('#themeToggle')).toHaveAttribute('aria-pressed','true');
+  const navColors=await page.locator('.nav a').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
+  expect(navColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
 });

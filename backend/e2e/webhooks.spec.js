@@ -249,6 +249,8 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   await page.reload();
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  const clientNavColors=await page.locator('.tabs button').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
+  expect(clientNavColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();
   await page.locator('#username').fill('khalid599');
