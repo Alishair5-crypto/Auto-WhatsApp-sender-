@@ -948,3 +948,11 @@
 - Production browser verifiers are attached to deployment `22d2b85e-aeb6-4e74-9827-fb7ef6be7a23`: Admin light `304746fa-4a45-46a7-9e44-876a05d964a1`, Admin dark `86975741-22cd-443f-b186-f43943b01958`, Client login surface `cf02c1e8-0f68-438c-b902-8f9cbab70885`. Their results are ACTIVE until resolved; do not claim they passed before evidence resolves.
 - Authenticated Client production screenshots remain pending a designated production test account. No production tenant, credentials, or data were created or modified for screenshot capture.
 - Progress remains 99%; Phase 3 OUT OF SCOPE / NOT STARTED.
+
+## Final Admin palette consistency follow-up — 2026-12-18
+- PR #55 merged as `27bbbe59cadafa821f10976e91a6ae8262c7aaff`. Admin disconnected status now uses a red state, connected remains green, Admin active navigation is blue, and the separate Admin Client Administration page uses neutral light/dark surfaces with an early CSP-safe theme bootstrap.
+- CI #688 passed: build SUCCESS, Playwright 13/13, Node 116/116, npm audit 0 vulnerabilities. Client cached tab click-to-content measured 261.90 ms before vs 2.10 ms after under a 250 ms delayed refresh.
+- Railway production deployment `881153f2-cbfb-411d-ba52-b867ff34be6d` reached SUCCESS on merge commit `27bbbe59cadafa821f10976e91a6ae8262c7aaff`.
+- Updated QA screenshot bundle: `dashboard-screenshots.zip` (artifact from CI #688) includes Admin light/dark and Client light/dark fixture captures. These are not live production tenant screenshots.
+- Authenticated Client production screenshots remain pending a designated production test account. No production tenant or data was created/changed for this task.
+- Progress remains 99%; Phase 3 OUT OF SCOPE / NOT STARTED.
