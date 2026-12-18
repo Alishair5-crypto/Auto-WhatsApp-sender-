@@ -175,4 +175,6 @@ html[data-theme="dark"] .connection-badge[data-state="disconnected"], html[data-
   background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important;
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+/* Dashboard tab changes do not show a blue loading rail/spinner. */
+.loading:before { display: none !important; }
 `;
