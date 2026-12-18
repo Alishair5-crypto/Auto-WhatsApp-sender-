@@ -238,22 +238,25 @@ test('client campaign form contains exactly one schedule input ID', () => {
   assert.match(client, /<label for="schedule">Scheduled date and time<\/label><input id="schedule"/);
 });
 
-test('Admin and Client mobile More menus expose Templates and Webhooks', () => {
-  for (const source of [admin, client]) {
-    assert.match(source, /class="more-menu"/);
-    assert.match(source, /Templates/);
-    assert.match(source, /Webhooks/);
-    assert.match(source, /@media\(max-width:768px\)/);
-  }
-  assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
-  assert.match(client, /data-more-tab="templates"/);
-  assert.match(client, /data-more-tab="webhooks"/);
+test('Admin and Client navigation exposes Templates and Webhooks without More', () => {
+  assert.doesNotMatch(admin, /<details class="more-menu"/);
+  assert.doesNotMatch(client, /<details class="more-menu"/);
+  assert.match(admin, /href="\/templates"/);
+  assert.match(admin, /href="\/webhooks"/);
+  assert.match(client, /data-tab="templates"/);
+  assert.match(client, /data-tab="webhooks"/);
+  for (const source of [admin, client]) assert.match(source, /@media\(max-width:768px\)/);
+  assert.doesNotMatch(admin, /nav a:nth-of-type\(n\+5\)\{display:none/);
+  assert.doesNotMatch(client, /data-tab="templates"[^}]*display:none|data-tab="webhooks"[^}]*display:none/);
 });
 
-test('Admin support lives in More and client support remains footer-only', () => {
-  assert.match(admin, /<details class="more-menu"/);
-  assert.match(admin, />Help<\/a>/);
-  assert.match(admin, /data-admin-more-logout/);
+test('Admin and Client support/logout controls are visible in their headers', () => {
+  assert.match(admin, /class="header-help"/);
+  assert.match(admin, /id="logout"/);
+  assert.match(client, /class="header-help"/);
+  assert.match(client, /id="logout"/);
+  assert.doesNotMatch(admin, /<details class="more-menu"/);
+  assert.doesNotMatch(client, /<details class="more-menu"/);
   assert.doesNotMatch(admin, /class="help-fab"|id="helpFab"/);
   assert.match(admin, /<footer class="dev-credit">Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
   assert.match(admin, /href="https:\/\/wa\.me\/923046093592"/);
