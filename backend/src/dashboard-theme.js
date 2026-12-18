@@ -152,6 +152,9 @@ html[data-theme="dark"] .nav a.active, html[data-theme="dark"] .tabs button.acti
 html[data-theme="dark"] .admin-switch-nav a[aria-current="page"], html[data-theme="dark"] .client-admin-nav > a[aria-current] {
   background: var(--ds-primary-soft) !important; color: #BFDBFE !important; border-color: #315783 !important;
 }
+html[data-theme="dark"] .nav a:not(.active), html[data-theme="dark"] .tabs button:not(.active) {
+  background: #17243A !important; color: #CBD5E1 !important; border-color: #334155 !important;
+}
 html[data-theme="dark"] a, html[data-theme="dark"] .dev-credit a { color: #93C5FD !important; }
 html[data-theme="dark"] .brand, html[data-theme="dark"] .login-brand, html[data-theme="dark"] .client-header .brand, html[data-theme="dark"] .top .brand { color: var(--ds-text) !important; }
 html[data-theme="dark"] .admin-switch-nav a:not([aria-current="page"]) { background: transparent !important; color: var(--ds-text-secondary) !important; }
