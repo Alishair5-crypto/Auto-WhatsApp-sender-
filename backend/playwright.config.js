@@ -15,7 +15,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node test/fixtures/webhook-e2e-server.js',
+      // Railway injects PORT for the application; pin this fixture to Playwright's port.
+      command: 'PORT=4173 node test/fixtures/webhook-e2e-server.js',
       url: 'http://127.0.0.1:4173/health',
       reuseExistingServer: !process.env.CI,
       timeout: 30000
