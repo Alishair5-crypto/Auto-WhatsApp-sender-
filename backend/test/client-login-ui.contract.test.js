@@ -23,7 +23,7 @@ test('client login preserves auth contract, Auto WhatsApp Sender branding and fo
   assert.equal((source.slice(source.indexOf('const clientHtml='), source.indexOf('const clientPage=')).match(/<footer class="dev-credit">/g) || []).length, 1, 'client login page must render one developer footer');
 });
 
-test('admin dashboard preserves product branding and exposes floating WhatsApp Help', async () => {
+test('admin dashboard preserves product branding and exposes Help inside More', async () => {
   const source = await readFile(new URL('../src/admin-dashboard.js', import.meta.url), 'utf8');
   assert.ok(source.includes('${whatsappLogoMarkup()}Auto WhatsApp Sender</div>'), 'admin header must use the shared WhatsApp logo component');
   assert.ok(!/Slim Smart|SLIM SMART/i.test(source), 'admin UI must not contain Slim Smart branding');
