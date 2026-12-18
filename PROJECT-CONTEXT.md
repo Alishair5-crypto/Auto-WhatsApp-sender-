@@ -972,3 +972,5 @@
 
 - Final visual review: neutralized the Admin login primary action, aligned Client Administration's desktop sidebar/mobile bottom navigation, corrected Client dark-mode brand contrast, and added dark warning/error/placeholder contrast tokens. Playwright now checks all three dashboard routes at 390, 768, 1024 and 1440 px for horizontal overflow, in addition to the six light/dark screenshots.
 - Current-head release gate is GitHub Actions run #684 (push on the final UI/test changes); run #678 was fully green on the preceding UI commit. Do not merge until the final-head build, Playwright, Node tests and npm audit complete successfully.
+
+- Latest-head Playwright review caught a regression against PR #55's Admin switch-nav acceptance: the shared theme stylesheet had changed its active color from #1D4ED8 to a soft blue. Restored the explicit #1D4ED8 active state in both themes (white text, WCAG AA contrast); existing inactive nav/tab surfaces remain #17243A in dark mode. Rerun required before merge.
