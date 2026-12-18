@@ -952,3 +952,6 @@
 
 - Review hardening: the first CI Playwright pass caught an inline theme bootstrap blocked by the existing strict CSP. Replaced it with the same-origin `/dashboard-theme.js` bootstrap, which executes before CSS and migrates legacy theme keys without inline script. CI run #673 then passed the Playwright suite and generated the six dashboard screenshots.
 - Visual review tightened the remaining Admin green login action to the blue primary token, restored dark-mode brand text contrast, and aligned Client Administration desktop navigation with the shared sidebar/mobile bottom-nav pattern. These final visual adjustments require the current-head CI rerun before merge.
+
+- Final visual review: neutralized the Admin login primary action, aligned Client Administration's desktop sidebar/mobile bottom navigation, corrected Client dark-mode brand contrast, and added dark warning/error/placeholder contrast tokens. Playwright now checks all three dashboard routes at 390, 768, 1024 and 1440 px for horizontal overflow, in addition to the six light/dark screenshots.
+- Current-head release gate is GitHub Actions run #684 (push on the final UI/test changes); run #678 was fully green on the preceding UI commit. Do not merge until the final-head build, Playwright, Node tests and npm audit complete successfully.
