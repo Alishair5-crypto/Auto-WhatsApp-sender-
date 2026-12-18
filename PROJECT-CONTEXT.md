@@ -948,3 +948,19 @@
 - Production browser verifiers are attached to deployment `22d2b85e-aeb6-4e74-9827-fb7ef6be7a23`: Admin light `304746fa-4a45-46a7-9e44-876a05d964a1`, Admin dark `86975741-22cd-443f-b186-f43943b01958`, Client login surface `cf02c1e8-0f68-438c-b902-8f9cbab70885`. Their results are ACTIVE until resolved; do not claim they passed before evidence resolves.
 - Authenticated Client production screenshots remain pending a designated production test account. No production tenant, credentials, or data were created or modified for screenshot capture.
 - Progress remains 99%; Phase 3 OUT OF SCOPE / NOT STARTED.
+
+
+### Three-dashboard shared design system extension — 2026-12-18
+- Existing PR #52 delivered the first targeted palette/theme/tab pass for Admin and Client dashboards. This follow-up extends the same behavior to Client Administration and removes dashboard-to-dashboard theme divergence.
+- Added one shared stylesheet module at `backend/src/dashboard-theme.js`, served as `/dashboard-theme.css` by the Admin dashboard registration and linked after each dashboard's local styles. Admin Dashboard, Client Administration and Client Dashboard now consume the same tokens, neutral surfaces, accessible controls, typography hierarchy, section icon colors and dark-mode overrides.
+- All three surfaces use the shared `dashboard-theme` localStorage key. Early theme boot scripts run before page styles; legacy Admin/Client keys are migrated to the shared key to avoid a first-paint flash or lost preference.
+- Playwright coverage added for Client Administration theme toggle/reload and shared state across all three surfaces. A six-screenshot matrix captures Admin, Client Administration and Client in both light and dark modes; CI uploads the PNGs as `dashboard-theme-screenshots`.
+- Owner production acceptance is CONFIRMED PASSED: dashboard counters reconcile; Shahzad owner/source is confirmed; duplicate contact report is 0 groups / 0 records; Help opens `https://wa.me/923046093592`. The known 11-digit invalid contact remains unchanged and was not edited or deleted.
+- Explicitly unchanged: campaign sending, importer, opt-in, instance limits, webhooks, authentication, tenant isolation, production data and Phase 3.
+- Release gates for this extension: current-head GitHub Actions build, Playwright, Node tests and `npm audit --audit-level=high`; PR review/merge and Railway production deploy/screenshot verification remain pending.
+
+- Review hardening: the first CI Playwright pass caught an inline theme bootstrap blocked by the existing strict CSP. Replaced it with the same-origin `/dashboard-theme.js` bootstrap, which executes before CSS and migrates legacy theme keys without inline script. CI run #673 then passed the Playwright suite and generated the six dashboard screenshots.
+- Visual review tightened the remaining Admin green login action to the blue primary token, restored dark-mode brand text contrast, and aligned Client Administration desktop navigation with the shared sidebar/mobile bottom-nav pattern. These final visual adjustments require the current-head CI rerun before merge.
+
+- Final visual review: neutralized the Admin login primary action, aligned Client Administration's desktop sidebar/mobile bottom navigation, corrected Client dark-mode brand contrast, and added dark warning/error/placeholder contrast tokens. Playwright now checks all three dashboard routes at 390, 768, 1024 and 1440 px for horizontal overflow, in addition to the six light/dark screenshots.
+- Current-head release gate is GitHub Actions run #684 (push on the final UI/test changes); run #678 was fully green on the preceding UI commit. Do not merge until the final-head build, Playwright, Node tests and npm audit complete successfully.
