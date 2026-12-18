@@ -10,7 +10,7 @@ This runbook is manual and backup-first. It does not deploy, change DNS, pause c
 3. Install Docker Engine, Docker Compose plugin, Git, PostgreSQL client utilities (pg_dump and pg_restore), and Railway CLI on the operator workstation.
 4. Point DNS A records for APP_DOMAIN and EVOLUTION_DOMAIN to the Oracle IP. Lower TTL before cutover. Caddy obtains HTTPS certificates after ports 80/443 are reachable.
 5. Clone the repository and check out chore/oracle-migration. Copy .env.example to .env and populate it on the VM only. Never commit or paste populated secrets into chat or tickets.
-6. Generate fresh POSTGRES_PASSWORD and REDIS_PASSWORD values using URL-safe random characters because they are embedded in connection URIs. Preserve the existing ADMIN_KEY and SETTINGS_ENCRYPTION_KEY from the backend. SETTINGS_ENCRYPTION_KEY must remain the same 32-byte/64-hex key or previously encrypted Evolution credentials cannot be decrypted.
+6. Generate fresh POSTGRES_PASSWORD and REDIS_PASSWORD values using URL-safe random characters because they are embedded in connection URIs. Preserve the existing ADMIN_KEY, SETTINGS_ENCRYPTION_KEY, and Evolution API key from the current system. SETTINGS_ENCRYPTION_KEY must remain the same 32-byte/64-hex key or previously encrypted Evolution credentials cannot be decrypted. Set EVOLUTION_API_KEY to the same key currently configured on the Evolution service.
 7. Set DATABASE_URL to the internal PostgreSQL URL for POSTGRES_DB and EVOLUTION_DATABASE_URL to the internal PostgreSQL URL for EVOLUTION_DB_NAME. Both use host postgres, port 5432 and the configured PostgreSQL user/password. Set EVOLUTION_URL to http://evolution:8080, PGSSLMODE to disable, PORT to 3000, TZ to Asia/Karachi, PUBLIC_BASE_URL to https://APP_DOMAIN, and ALLOWED_ORIGINS to the exact allowed browser origins.
 8. Validate configuration without starting containers: docker compose --env-file .env -f docker-compose.prod.yml config --quiet.
 
@@ -81,7 +81,8 @@ Do this only after an approved maintenance window is scheduled. Railway remains 
        ./scripts/verify.sh
 
    Save complete terminal output and the printed log directory. Do not merge PR #56 unless all five gates pass.
-8. Verify database health and Evolution reachability:
+8. In the Oracle Admin Settings page, update the saved Evolution API URL to http://evolution:8080 and save it with the existing Evolution API key. The migrated app_settings row otherwise retains the old Railway URL; the server prefers that saved encrypted URL over EVOLUTION_URL. Do not change the API key during this step.
+9. Verify database health and Evolution reachability:
    
        curl --fail --show-error https://APP_DOMAIN/health
        curl --fail --show-error https://EVOLUTION_DOMAIN/
