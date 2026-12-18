@@ -91,3 +91,14 @@ test('authenticated Admin pages capture console and page errors and expose read-
 
   expect(runtimeErrors,JSON.stringify(runtimeErrors,null,2)).toEqual([]);
 });
+
+
+test('Admin theme toggle persists across reload', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4174/');
+  await expect(page.locator('#themeToggle')).toBeVisible();
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.locator('#themeToggle')).toHaveAttribute('aria-pressed','true');
+});

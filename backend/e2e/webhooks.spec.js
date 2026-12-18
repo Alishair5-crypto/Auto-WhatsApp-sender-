@@ -238,3 +238,36 @@ test('10. Create Campaign dispatches POST and always restores its loading state'
   expect(postCount).toBe(1);
   expect(state.createdCampaigns).toHaveLength(1);
 });
+
+
+test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page}) => {
+  await loginClient(page);
+  const toggle=page.locator('#clientThemeToggle');
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.locator('#logout').click();
+  await expect(page.locator('#login')).toBeVisible();
+  await page.locator('#username').fill('khalid599');
+  await page.locator('#password').fill('test-password-not-real');
+  await page.locator('#clientCode').fill('KHALID01');
+  await page.locator('#loginBtn').click();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.route('**/api/client/instances',async route=>{await new Promise(resolve=>setTimeout(resolve,250));await route.fallback()});
+  await page.route('**/api/client/dashboard-stats',async route=>{await new Promise(resolve=>setTimeout(resolve,250));await route.fallback()});
+  await page.locator('[data-tab="contacts"]').click();
+  await expect(page.locator('#content')).toContainText('Add contacts manually');
+  await page.evaluate(()=>window.__clientTabHtmlCache.delete('dashboard'));
+  const beforeMs=await page.evaluate(async()=>{const start=performance.now();document.querySelector('[data-tab="dashboard"]').click();await new Promise(resolve=>{const root=document.querySelector('#content'),observer=new MutationObserver(()=>{if(root.innerText.includes('Quick actions')){observer.disconnect();resolve()}});observer.observe(root,{childList:true,subtree:true});if(root.innerText.includes('Quick actions')){observer.disconnect();resolve()}});return performance.now()-start});
+  await page.locator('[data-tab="contacts"]').click();
+  await expect(page.locator('#content')).toContainText('Add contacts manually');
+  const after=await page.evaluate(()=>{const started=performance.now();document.querySelector('[data-tab="dashboard"]').click();return {elapsedMs:performance.now()-started,cacheHit:document.querySelector('#content').dataset.cacheHit==='true',text:document.querySelector('#content').innerText}});
+  console.log('Client tab click-to-content: before='+beforeMs.toFixed(2)+'ms; after='+after.elapsedMs.toFixed(2)+'ms');
+  expect(after.cacheHit).toBe(true);
+  expect(after.text).toContain('Quick actions');
+  expect(after.elapsedMs).toBeLessThan(50);
+});

@@ -926,3 +926,12 @@
 - Railway production deployment b4b46140-7891-41ae-bacc-4d14d81eb190: SUCCESS, commit 428dc8912117384a8128e0ca984d4178fbad32b6. Backend 1/1 online; Postgres, Redis, Evolution API online; zero warnings, zero criticals, zero recent failures.
 - Railway production browser verifier attached to PR #51: admin-help-button-visible (8d65a89d-01b1-4275-972b-6ec777470083). It checks the visible Help link and exact support href on Admin login, dashboard, instances, contacts, campaigns, templates and webhooks. Verifier card/recording is expected to provide visual proof after deployment; do not claim its browser check passed until its result is resolved.
 - Production data acceptance (Dashboard totals, Shahzad owner/source row, duplicate contact groups) remains pending the owner's three screenshots. Phase 3 remains NOT STARTED. Project progress remains 98%.
+
+
+## Dashboard UI targeted fixes — 2026-12-18
+- Owner production acceptance is APPROVED / PASSED: Dashboard counters reconcile (Instances 2: khalid599 1 + Admin/Unassigned 1; Connected 1; Contacts 12; Campaigns 23; Messages 36); Shahzad instance owner/source is Admin · wa_admin_instances with status Unavailable; duplicate report is 0 groups / 0 records (khalid599 = 0) and exposes no phone numbers; floating Help opens https://wa.me/923046093592.
+- One invalid contact with an 11-digit phone is a data-quality issue owned by khalid599. It was not auto-corrected, guessed, edited or deleted.
+- Production acceptance is closed based on owner-run live verification. Phase 3 remains OUT OF SCOPE / NOT STARTED.
+- Targeted UI work is isolated on `fix/dashboard-theme-icons-tabs`: neutral dashboard palette, persistent dark/light theme, cached Client tab paint with background refresh, section-specific icons and typography hierarchy. No campaign/sending/importer/opt-in/instance-limit/webhook/auth/tenant-isolation logic or production records are changed.
+- Existing developer footer, Help control and WhatsApp brand mark are retained.
+- CI, merge, Railway deployment and authenticated light/dark screenshot evidence are pending release verification.
