@@ -934,4 +934,8 @@
 - Production acceptance is closed based on owner-run live verification. Phase 3 remains OUT OF SCOPE / NOT STARTED.
 - Targeted UI work is isolated on `fix/dashboard-theme-icons-tabs`: neutral dashboard palette, persistent dark/light theme, cached Client tab paint with background refresh, section-specific icons and typography hierarchy. No campaign/sending/importer/opt-in/instance-limit/webhook/auth/tenant-isolation logic or production records are changed.
 - Existing developer footer, Help control and WhatsApp brand mark are retained.
-- CI, merge, Railway deployment and authenticated light/dark screenshot evidence are pending release verification.
+- Release evidence: PR #52 merged as `bba52c6a37e62d2e0d97b5ec5a315605c96e77d0`; CI #658 passed (Build, 13/13 Playwright, 116/116 Node tests, npm audit 0 vulnerabilities). Client cached tab click-to-content measured 261.80 ms before vs 1.30 ms after with 250 ms delayed API refresh. Railway production deployment `b2ee6c68-3488-44f1-9590-76e7867215a1` reached SUCCESS. Phase 3 remains out of scope.
+
+- Railway browser verifiers attached to PR #52 / production deployment: Admin theme persistence (`b89afd97-eab6-4164-9cbf-655448117e40`), Client login surface (`e6f13923-b33f-4f03-b3f4-5f00ddb2c2de`), authenticated Admin light screenshot (`44d07f0a-0fb2-48aa-b73c-12a234fa79d2`) and Admin dark screenshot (`ad990301-d59e-47fb-bb6f-9993b82e2736`). Their browser recordings are the live visual verification evidence; do not mark these verifiers passed until their results resolve.
+- Playwright artifact `webhook-playwright-evidence` (run #658, artifact ID `17189362996`) contains Client light/dark fixture screenshots and Admin light/dark UI test captures. Authenticated Client production screenshots remain pending a production test-account login; no production tenant or data was created/changed for screenshot capture.
+- Progress: 98% -> 99%. Phase 3 NOT STARTED.
