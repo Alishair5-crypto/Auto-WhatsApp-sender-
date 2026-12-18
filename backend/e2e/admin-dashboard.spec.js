@@ -99,6 +99,22 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
 });
 
 
+test('Admin cached tabs paint synchronously after first load', async ({page}) => {
+  await page.goto('http://127.0.0.1:4174/');
+  await page.locator('#adminKey').fill('qa-only-admin-key');
+  await page.locator('#unlock').click();
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  await page.locator('.nav a[href="/instances"]').click();
+  await expect(page.locator('#instancesList')).toContainText('shahzad');
+  await page.locator('.nav a[href="/"]').click();
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  const cached=await page.evaluate(()=>{const start=performance.now();document.querySelector('.nav a[href="/instances"]').click();return {elapsedMs:performance.now()-start,cacheHit:document.querySelector('#content').dataset.cacheHit==='true',text:document.querySelector('#content').innerText}});
+  console.log('[PERF] Admin cached tab paint: '+cached.elapsedMs.toFixed(2)+'ms');
+  expect(cached.cacheHit).toBe(true);
+  expect(cached.text).toContain('Create instance');
+  expect(cached.elapsedMs).toBeLessThan(50);
+});
+
 test('Admin theme toggle persists across reload and captures light/dark dashboard screenshots', async ({ page }, testInfo) => {
   await page.goto('http://127.0.0.1:4174/');
   await expect(page.locator('#themeToggle')).toBeVisible();
