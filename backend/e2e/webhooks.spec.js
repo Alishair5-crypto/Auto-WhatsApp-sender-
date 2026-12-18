@@ -101,8 +101,8 @@ async function loginClient(page, tenant='khalid599') {
 
 async function openWebhooks(page) {
   const tab=page.locator('[data-tab="webhooks"]');
-  if(await tab.isVisible()) await tab.click();
-  else {await page.locator('.more-menu summary').click();await page.locator('[data-more-action="webhooks"]').click();}
+  await expect(tab).toBeVisible();
+  await tab.click();
   await expect(page.getByRole('heading',{name:'Webhook endpoints'})).toBeVisible();
 }
 
@@ -240,6 +240,30 @@ test('10. Create Campaign dispatches POST and always restores its loading state'
 });
 
 
+test('390px Campaign History renders labelled cards with reachable actions and no overflow',async({page})=>{
+  const state=await loginClient(page);
+  state.createdCampaigns.push({id:71,name:'Mobile QA Campaign',status:'completed',status_reason:'Completed',total:3,sent:2,delivered:1,failed:0,campaign_limit:50});
+  await page.locator('[data-tab="campaigns"]').click();
+  await expect(page.locator('#reports')).toContainText('Mobile QA Campaign');
+  await page.setViewportSize({width:390,height:844});
+  const card=page.locator('#reports .scroll tr:not(:has(th))').filter({hasText:'Mobile QA Campaign'});
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('display','block');
+  const fields=await card.locator('td').evaluateAll(cells=>cells.map(cell=>({label:getComputedStyle(cell,'::before').content.replaceAll('"',''),text:cell.innerText.trim(),visible:!!(cell.getBoundingClientRect().width&&cell.getBoundingClientRect().height)})));
+  expect(fields.map(field=>field.label)).toEqual(['Campaign','Status','Total','Sent','Delivered','Failed','Actions']);
+  expect(fields.every(field=>field.visible&&field.text.length>0)).toBe(true);
+  const reportButton=card.getByRole('button',{name:'Report'});
+  await expect(reportButton).toBeVisible();
+  const bounds=await reportButton.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x+bounds.width).toBeLessThanOrEqual(390);
+  const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+  expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+  await reportButton.click();
+  await expect(page.getByRole('dialog',{name:'Campaign delivery report'})).toBeVisible();
+});
+
 test('Client last-click-wins prevents a delayed contacts response from replacing Campaigns', async ({page}) => {
   await loginClient(page);
   await page.route('**/api/client/contacts',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
@@ -268,6 +292,17 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   await loginClient(page);
   const toggle=page.locator('#clientThemeToggle');
   await expect(toggle).toBeVisible();
+  await expect(page.locator('#tenantTitle')).toHaveText('khalid599');
+  await expect(page.locator('#identityButton')).toBeVisible();
+  await expect(page.locator('.client-header .header-help')).toBeVisible();
+  await expect(page.locator('.client-header #logout')).toBeVisible();
+  await expect(page.locator('.more-menu')).toHaveCount(0);
+  await expect(page.locator('[data-tab="templates"]')).toBeVisible();
+  await expect(page.locator('[data-tab="webhooks"]')).toBeVisible();
+  await page.locator('#identityButton').click();
+  await expect(page.locator('#identityDialog')).toBeVisible();
+  await page.locator('#identityCancel').click();
+  await expect(page.locator('#identityDialog')).not.toBeVisible();
   await expect(page.locator('#content')).toContainText('Quick actions');
   await page.screenshot({path:testInfo.outputPath('client-dashboard-light.png'),fullPage:true});
   await toggle.click();
