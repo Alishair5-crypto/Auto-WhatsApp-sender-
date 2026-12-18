@@ -912,7 +912,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
         if(button.id==='cancelWebhook'){const form=getHook('webhookForm');if(form)form.hidden=true;return}
         if(button.matches('[data-retry-evolution-hook]')){
           const instance=button.dataset.retryEvolutionHook;setBusy(button,'Registering…');
-          try{const result=await renderApi('/api/webhooks/retry-evolution',{method:'POST',body:JSON.stringify({instance})});say('Evolution webhook configured. '+(result.events||[]).join(', ')+' · Provider: '+JSON.stringify(result.providerResponse||{}));await render()}
+          try{const result=await api('/api/webhooks/retry-evolution',{method:'POST',body:JSON.stringify({instance})});say('Evolution webhook configured. '+(result.events||[]).join(', ')+' · Provider: '+JSON.stringify(result.providerResponse||{}));await render()}
           catch(error){showHookError('evolutionHookResult',error);resetBusy(button)}
           return;
         }
