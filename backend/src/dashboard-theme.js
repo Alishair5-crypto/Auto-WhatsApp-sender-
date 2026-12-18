@@ -23,7 +23,7 @@ h1, h2, h3, h4, .metric { color: var(--ds-text) !important; font-weight: 750 !im
 .metric { font-weight: 800 !important; }
 label, th, .client-username, .page-subtitle { color: var(--ds-text-secondary) !important; font-weight: 600 !important; }
 p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
-.card, section, .qr-panel, .login, .client-header, .client-admin-nav, .admin-switch-nav, .nav, .tabs, .more-menu-panel, dialog, .modal, .modal-content {
+.card, section, .qr-panel, .login, .client-header, .client-admin-nav, .admin-switch-nav, .nav, .tabs, dialog, .modal, .modal-content {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
 .top { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-bottom: 1px solid var(--ds-border) !important; }
@@ -131,7 +131,7 @@ html[data-theme="dark"] .page-subtitle, html[data-theme="dark"] .dev-credit { co
 html[data-theme="dark"] .card, html[data-theme="dark"] section, html[data-theme="dark"] .client-admin-content .card, html[data-theme="dark"] .client-admin-content section, html[data-theme="dark"] .qr-panel,
 html[data-theme="dark"] .login, html[data-theme="dark"] .client-header, html[data-theme="dark"] .client-admin-nav,
 html[data-theme="dark"] .admin-switch-nav, html[data-theme="dark"] .nav, html[data-theme="dark"] .tabs,
-html[data-theme="dark"] .more-menu-panel, html[data-theme="dark"] dialog, html[data-theme="dark"] .modal, html[data-theme="dark"] .modal-content, html[data-theme="dark"] .admin-page-head, html[data-theme="dark"] .top {
+ html[data-theme="dark"] dialog, html[data-theme="dark"] .modal, html[data-theme="dark"] .modal-content, html[data-theme="dark"] .admin-page-head, html[data-theme="dark"] .top {
   background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important;
 }
 html[data-theme="dark"] dialog, html[data-theme="dark"] .modal, html[data-theme="dark"] .modal-content { background: var(--ds-surface) !important; color: var(--ds-text) !important; border-color: var(--ds-border) !important; }
