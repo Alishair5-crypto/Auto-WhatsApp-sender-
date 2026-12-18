@@ -939,3 +939,12 @@
 - Railway browser verifiers attached to PR #52 / production deployment: Admin theme persistence (`b89afd97-eab6-4164-9cbf-655448117e40`), Client login surface (`e6f13923-b33f-4f03-b3f4-5f00ddb2c2de`), authenticated Admin light screenshot (`44d07f0a-0fb2-48aa-b73c-12a234fa79d2`) and Admin dark screenshot (`ad990301-d59e-47fb-bb6f-9993b82e2736`). Their browser recordings are the live visual verification evidence; do not mark these verifiers passed until their results resolve.
 - Playwright artifact `webhook-playwright-evidence` (run #658, artifact ID `17189362996`) contains Client light/dark fixture screenshots and Admin light/dark UI test captures. Authenticated Client production screenshots remain pending a production test-account login; no production tenant or data was created/changed for screenshot capture.
 - Progress: 98% -> 99%. Phase 3 NOT STARTED.
+
+## Dark-mode navigation contrast follow-up — 2026-12-18
+- PR #53 merged as `acc24726c5ac258e463311fad3a523f8343171d9`. Admin and Client inactive navigation items now use dark neutral surfaces in dark mode; active/hover items retain a readable dark-blue surface.
+- CI #668 passed: Build SUCCESS, Playwright 13/13, Node tests 116/116, npm audit 0 vulnerabilities. The Client tab click-to-content test measured 262.80 ms before vs 1.10 ms after with a 250 ms delayed API refresh.
+- Playwright screenshot artifact `webhook-playwright-evidence` ID `17190467838` includes four QA-fixture screenshots: Admin light/dark and Client light/dark. These are fixture screenshots, not live tenant screenshots. Bundle is available as `dashboard-screenshots.zip` in the conversation artifacts.
+- Railway production deployment `22d2b85e-aeb6-4e74-9827-fb7ef6be7a23` reached SUCCESS on merge commit `acc24726c5ac258e463311fad3a523f8343171d9`.
+- Production browser verifiers are attached to deployment `22d2b85e-aeb6-4e74-9827-fb7ef6be7a23`: Admin light `304746fa-4a45-46a7-9e44-876a05d964a1`, Admin dark `86975741-22cd-443f-b186-f43943b01958`, Client login surface `cf02c1e8-0f68-438c-b902-8f9cbab70885`. Their results are ACTIVE until resolved; do not claim they passed before evidence resolves.
+- Authenticated Client production screenshots remain pending a designated production test account. No production tenant, credentials, or data were created or modified for screenshot capture.
+- Progress remains 99%; Phase 3 OUT OF SCOPE / NOT STARTED.
