@@ -53,3 +53,14 @@ test('capture all three dashboards in light and dark mode', async ({ page }) => 
     }
   }
 });
+
+test('all three dashboards remain within mobile, tablet and desktop viewports', async ({ page }) => {
+  for (const surface of surfaces) {
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(surface.path);
+      const overflows = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflows, surface.name + ' horizontal overflow at ' + width + 'px').toBe(false);
+    }
+  }
+});
