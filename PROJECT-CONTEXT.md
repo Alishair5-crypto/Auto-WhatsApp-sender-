@@ -893,22 +893,10 @@
 ### Production owner lookup result — 2026-12-17
 - Read-only authenticated browser check against current production GET /api/admin/instances did not find an exact instance name "shahzad". A second check expecting source=admin-database also failed. Therefore no owner table is claimed for that identifier; it is not present under that exact name in the existing API response, or the identifier differs. New branch API adds explicit owner/source fields for provider-listed rows.
 
-### PR #50 CI #642 follow-up — 2026-12-17
-- Owner approved a targeted admin-dashboard authentication startup fix: browser startup checks a non-secret adminSessionHint marker first. With no marker, it shows the login form and makes no /api/admin/dashboard request. After successful /api/admin/login, it stores only the marker; the actual admin session remains the server-issued HttpOnly cookie. Logout or any 401 removes the marker. The marker is not an authentication credential and never replaces server-side session validation.
-- Playwright now captures every HTTP 401 response with its exact request URL and attaches that evidence alongside console/page errors. The logged-out startup assertion requires the login form, zero dashboard API requests before login and zero 401 responses; the existing strict no-console-errors assertion remains unchanged.
-- Pool migration fixture ownership verified: positive contact 101 belongs to client 1 and is inserted into client 1's pool; contact 202 belongs to client 2 and remains the intentional cross-tenant negative insert against client 1, expected to fail with PostgreSQL 23503. No negative isolation assertion was weakened or changed.
-- Functional campaign sender, webhooks, contact import, opt-in, instance-limit behavior and Phase 3 were not modified.
-- Current targeted diff is pending CI verification. PR #50 remains unmerged and production remains unchanged until full CI is green.
+### PR #50 interim CI history — superseded
+- Initial CI runs exposed two temporary issues: localStorage violated the Admin security contract, then the E2E fixture lacked the new session-status endpoint. Both were corrected before final CI #646; see final release evidence below.
+- These interim failure notes are historical only. The final merged implementation uses the HttpOnly session cookie and the final full CI is green.
 
-### PR #50 CI follow-up correction — 2026-12-17
-- First CI after the startup fix: build PASS, Playwright E2E PASS, npm audit gate PASS; Node tests 115/116. The single failure was the pre-existing security contract forbidding localStorage/sessionStorage in the Admin browser script. The earlier session-hint implementation was removed.
-- Corrected design: server adds GET /api/admin/session, which reads the existing HttpOnly wa_admin_session cookie and validates its hash/expiry against wa_admin_sessions. It returns only {authenticated:boolean}; no token or credential is exposed. Dashboard startup calls this status endpoint first, renders login when false, and only calls /api/admin/dashboard when true. No browser storage is used.
-- Playwright asserts the logged-out session status endpoint returns HTTP 200, no dashboard request is made before login, all 401 response URLs are captured, and the existing strict runtime-console assertion remains unchanged.
-- Contact fixture positive/negative tenant ownership checks remain as approved; no campaign or sending feature changes.
-- Current CI run failed solely on the browser-storage security contract and is superseded by this correction. PR remains unmerged; no production deployment.
-
-- E2E fixture follow-up: the authenticated Admin Playwright server now implements the same read-only /api/admin/session contract using its HttpOnly test cookie. Logged-out session check returns HTTP 200 with authenticated=false; after successful login the dashboard APIs remain protected by the fixture Admin middleware.
-- CI run 50119014578 caught the missing fixture endpoint (session-status response was not HTTP 200); production server route is present. Fixture corrected on the latest branch head and full CI rerun is required.
 
 ## PR #50 release — 2026-12-17
 - Final PR head: c57a7f670cec3b02aba8192b763c151fe018c5e3. PR #50 merged by squash as ee7c1ae72051a162a25f6e00b5a4cbd2c3296712.
@@ -920,3 +908,10 @@
 - Production normalized-phone duplicate data report remains NOT DONE. The protected read-only endpoint and Admin UI are deployed; no authenticated production Admin session or direct read-only database query capability was available to retrieve real tenant duplicate groups/counts/record IDs. No SQL was run and no production data was mutated.
 - Phase 3 remains NOT STARTED. No production campaign send, webhook, contact import, opt-in, instance-limit or legacy sender functional paths were changed in this targeted fix.
 - Project progress estimate: 98%. Phase 1 + Phase 2 code is merged and deployed; production data acceptance report and Phase 3 remain outstanding.
+
+### Production acceptance status — 2026-12-18
+- Final live backend deployment: 7184a3d7-d7e5-42ed-91cb-40ecc5783eea, Railway SUCCESS, built from main commit eb9247cdab6c960b5b9c66b3e0c04bae837a893c (one docs-only commit after PR #50 merge). Health overview: backend 1/1 online; Postgres 1/1; Redis 1/1; Evolution API 1/1; zero recent failed deployments, zero active warnings/criticals, no pending Railway work.
+- Live Railway domain: https://auto-whatsapp-backend-production.up.railway.app. Recent production Evolution webhook HTTP requests returned 200. The backend deployment has a healthy Railway healthcheck.
+- Production Admin data acceptance remains pending: this session had no authenticated production Admin cookie/session and no supported read-only production SQL access. Therefore no real tenant duplicate-group counts/record IDs, Shahzad owner/source row, or dashboard global/per-client totals are claimed as verified. The earlier Shahzad startup sync 404 is not evidence of the Admin database row's owner/source; the authenticated Admin instances API must be checked.
+- Phase 3 remains NOT STARTED. Do not infer production data acceptance from CI fixture screenshots or test seed records.
+- Project progress remains 98%: code merged and deployed; production data acceptance and Phase 3 remain outstanding.
