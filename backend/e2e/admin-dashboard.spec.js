@@ -131,6 +131,25 @@ test('Admin cached tabs paint synchronously after first load', async ({page}) =>
   expect(cached.elapsedMs).toBeLessThan(50);
 });
 
+test('Admin and Client Administration fit 390, 768, 1024 and 1440px viewports', async ({page}) => {
+  await page.goto('http://127.0.0.1:4174/');
+  await page.locator('#adminKey').fill('qa-only-admin-key');
+  await page.locator('#unlock').click();
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  for(const width of [390,768,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+  }
+  await page.goto('http://127.0.0.1:4174/admin/clients');
+  await expect(page.locator('h1')).toContainText('Client Administration');
+  for(const width of [390,768,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+  }
+});
+
 test('Admin theme toggle persists across reload and captures light/dark dashboard screenshots', async ({ page }, testInfo) => {
   await page.goto('http://127.0.0.1:4174/');
   await expect(page.locator('#themeToggle')).toBeVisible();
