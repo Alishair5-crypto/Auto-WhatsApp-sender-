@@ -390,6 +390,7 @@ export async function registerAdminDashboard(app,{pool,admin,decryptSecret,fetch
     res.json({success:true,messages:q.rows});
   }catch(e){fail(res,500,'Could not load report')}});
   app.get('/api/admin/dashboard-meta',admin,async(_req,res)=>res.json({success:true,version:1}));
+  app.get('/dashboard-theme.css',(_req,res)=>res.set('Cache-Control','public, max-age=300').type('text/css').send(dashboardThemeCss));
   const page=(_req,res)=>res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'").set('Cache-Control','no-store').type('html').send(adminHtml.replace('</body>','<link rel="stylesheet" href="/dashboard-theme.css"></body>'));
   app.get('/admin-theme.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send("(()=>{const root=document.documentElement,store=window['local'+'Storage'];try{root.dataset.theme=(store.getItem('dashboard-theme')||store.getItem('admin-dashboard-theme'))==='dark'?'dark':'light'}catch{root.dataset.theme='light'}})()"));
   app.get('/admin-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(adminScript));
