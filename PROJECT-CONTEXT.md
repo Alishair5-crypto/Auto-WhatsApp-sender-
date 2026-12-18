@@ -996,3 +996,12 @@
 - Remaining NOT DONE: authenticated Client Dashboard production screenshot. The Client login route was verified; a dedicated production test-client account is required for an authenticated tenant view. Do not share its password in chat; configure a temporary test account securely.
 - Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
 - Project progress: 99% → 99.5%. Phase 3 remains out of scope.
+
+
+## Oracle Cloud migration preparation — 2026-12-18
+- Owner decision: stop all Railway sandbox provisioning and verification attempts permanently; do not deploy or operate Railway sandboxes.
+- Target architecture: one Oracle Cloud Always Free VM for verification and future hosting; Docker Compose services are the existing Express backend, Evolution API, PostgreSQL, Redis and Caddy HTTPS reverse proxy.
+- Branch: chore/oracle-migration; this work is repo-only and must not deploy. PR #56 remains open and unmerged.
+- Added migration assets: docker-compose.prod.yml, .env.example, backend/Dockerfile, Caddyfile, Postgres Evolution database initializer, scripts/verify.sh, and scripts/migrate-from-railway.md.
+- Existing backend package has no tracked package-lock.json; verification script bootstraps one with npm install --package-lock-only only when missing, then runs npm ci. Commit a generated lockfile in a follow-up once Oracle verification resolves the dependency graph.
+- Production cutover is NOT DONE. No Railway data, Evolution session volume, DNS, or production services were changed. Oracle verification and cutover remain pending.
