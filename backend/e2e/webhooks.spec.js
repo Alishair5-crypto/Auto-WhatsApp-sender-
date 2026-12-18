@@ -245,9 +245,9 @@ test('Client last-click-wins prevents a delayed contacts response from replacing
   await page.route('**/api/client/contacts',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
   await page.locator('[data-tab="contacts"]').click();
   await page.locator('[data-tab="campaigns"]').click();
-  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).toContainText('Create campaign');
   await page.waitForTimeout(650);
-  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).toContainText('Create campaign');
   await expect(page.locator('#content')).not.toContainText('Add contacts manually');
 });
 
