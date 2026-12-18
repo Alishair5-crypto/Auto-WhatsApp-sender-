@@ -7,7 +7,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test --test-timeout=10000 test/*.test.js tests/*.test.js",
-    "build": "node --check src/pool-campaign-policy.js && node --check src/server.js && node --check src/admin-dashboard.js && node --check src/client-dashboard.js && node --check src/media.js && node --check src/evolution-webhook.js",
+    "build": "node --check src/pool-campaign-policy.js && node --check src/dashboard-theme.js && node --check src/server.js && node --check src/admin-dashboard.js && node --check src/client-dashboard.js && node --check src/media.js && node --check src/evolution-webhook.js",
     "test:e2e": "playwright test"
   },
   "engines": {
