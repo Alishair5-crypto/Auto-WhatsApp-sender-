@@ -16,7 +16,10 @@ const pool={
       return {rows:[{contacts:3,campaigns:1,messages_sent:1}],rowCount:1};
     }
     if(q.startsWith('select i.id,i.instance_name,i.client_id')){
-      return {rows:[],rowCount:0};
+      return {rows:[{id:11,instance_name:'cl_khalid599',client_id:1,client_username:'tenant-alpha'}],rowCount:1};
+    }
+    if(q.startsWith('select c.id,c.client_code,c.username,c.enabled,c.created_at')){
+      return {rows:[{id:1,client_code:'TENANT-ALPHA',username:'tenant-alpha',enabled:true,created_at:'2026-12-18T00:00:00.000Z',instance_limit:1,campaign_total_cap:500,campaign_allocated:0,instances:1,contacts:4,campaigns:2}],rowCount:1};
     }
     if(q.startsWith('select instance_name,status from wa_admin_instances')){
       // Seeded database owner record; no live Evolution instance is required.
