@@ -34,17 +34,25 @@ test('authenticated Admin pages capture console and page errors and expose read-
     await page.locator('#adminKey').fill('qa-only-admin-key');
     loginSubmitted=true;
     await page.locator('#unlock').click();
+    const expectHelpButton = async () => {
+      const help = page.locator('#helpFab');
+      await expect(help).toBeVisible();
+      await expect(help).toHaveAttribute('href','https://wa.me/923046093592');
+    };
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
     await expect(page.locator('#content')).toContainText('tenant-alpha');
     await expect(page.locator('#content')).toContainText('Admin / Unassigned');
 
     await page.goto('http://127.0.0.1:4174/instances');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Create instance');
     await expect(page.locator('#instancesList')).toContainText('shahzad');
     await expect(page.locator('#instancesList')).toContainText('Admin · wa_admin_instances');
     await expect(page.locator('#instancesList')).toContainText('Unavailable');
 
     await page.goto('http://127.0.0.1:4174/contacts');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Import contacts');
     await page.locator('#duplicateReport').click();
     await expect(page.locator('#duplicateReportBox')).toContainText('Record IDs');
@@ -53,12 +61,16 @@ test('authenticated Admin pages capture console and page errors and expose read-
     await expect(page.locator('#duplicateReportBox')).toContainText('tenant-alpha');
 
     await page.goto('http://127.0.0.1:4174/campaigns');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('New campaign');
     await page.goto('http://127.0.0.1:4174/templates');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Client message templates');
     await page.goto('http://127.0.0.1:4174/webhooks');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Evolution webhook health');
     await page.goto('http://127.0.0.1:4174/dashboard');
+    await expectHelpButton();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
 
     await page.goto('http://127.0.0.1:4174/admin/clients');
