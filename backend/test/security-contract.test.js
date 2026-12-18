@@ -260,6 +260,16 @@ test('Admin support lives in More and client support remains footer-only', () =>
   assert.doesNotMatch(client, /class="login-help"|Need Help\? Contact Developer/);
 });
 
+test('client business identity is tenant-scoped and validates profile images server-side', () => {
+  assert.ok(client.includes('alter table wa_clients add column if not exists business_name'));
+  assert.ok(client.includes("cr.patch('/api/client/profile'"));
+  assert.ok(client.includes("where id=$4"));
+  assert.ok(client.includes("Buffer.from(match[2],'base64').length>512*1024"));
+  assert.ok(client.includes('id="identityButton"') && client.includes('id="identityDialog"'));
+  assert.ok(client.includes('canvas.width=canvas.height=320'));
+  assert.ok(client.includes('file.type))throw Error'));
+});
+
 test('dashboard layouts define mobile, tablet and desktop responsive breakpoints and safe content padding', () => {
   for (const source of [admin, client]) {
     assert.match(source, /@media\(max-width:767px\)/);
