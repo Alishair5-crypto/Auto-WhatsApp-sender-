@@ -44,8 +44,13 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
       await expect(page.locator('.top #themeToggle')).toBeVisible();
       await expect(page.locator('.top .header-identity')).toContainText('Admin');
       await expect(page.locator('.top .brand')).toContainText('Auto WhatsApp Sender');
+      const viewport=page.viewportSize();
+      await page.setViewportSize({width:390,height:844});
       await expect(page.getByRole('link',{name:'Templates',exact:true})).toBeVisible();
       await expect(page.getByRole('link',{name:'Webhooks',exact:true})).toBeVisible();
+      const navWidth=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+      expect(navWidth.document,JSON.stringify(navWidth)).toBeLessThanOrEqual(navWidth.viewport);
+      if(viewport)await page.setViewportSize(viewport);
     };
     await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
@@ -187,6 +192,10 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
   expect(navColors.every(color=>color!=='rgb(255, 255, 255)')).toBe(true);
   const switchNav=await page.locator('.admin-switch-nav a[aria-current="page"]').evaluate(el=>getComputedStyle(el).backgroundColor);
   expect(switchNav).toBe('rgb(29, 78, 216)');
+  const loadingRail=await page.evaluate(()=>{const probe=document.createElement('div');probe.className='loading';document.body.append(probe);const display=getComputedStyle(probe,'::before').display;probe.remove();return display});
+  expect(loadingRail).toBe('none');
+  const switchNavPosition=await page.locator('.shell > .admin-switch-nav').evaluate(el=>getComputedStyle(el).position);
+  expect(switchNavPosition).not.toBe('fixed');
   const badge=await page.locator('#connectionBadge').evaluate(el=>({state:el.dataset.state,background:getComputedStyle(el).backgroundColor}));
   if(badge.state==='disconnected')expect(badge.background).toBe('rgb(127, 29, 29)');
   else expect(badge.background).toBe('rgb(20, 83, 45)');
