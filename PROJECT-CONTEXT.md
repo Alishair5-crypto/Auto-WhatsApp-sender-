@@ -996,3 +996,12 @@
 - Remaining NOT DONE: authenticated Client Dashboard production screenshot. The Client login route was verified; a dedicated production test-client account is required for an authenticated tenant view. Do not share its password in chat; configure a temporary test account securely.
 - Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
 - Project progress: 99% → 99.5%. Phase 3 remains out of scope.
+
+## PR #56 — dashboard five-issue acceptance follow-up — 2026-12-18
+- Owner's final navigation decision: remove More entirely while preserving all functions. Admin and Client dashboards now expose Templates and Webhooks as direct navigation items; Help and Logout are placed in the header alongside identity/theme controls. No More dropdown markup, handlers or styling remains.
+- Root cause of the Admin Playwright click timeouts was confirmed in CI logs: the shared .admin-switch-nav fixed-position rule overlaid the Admin sidebar and intercepted pointer events. Shared theme positioning is now scoped to .client-admin-content > .admin-switch-nav, and the Admin page's own switch navigation remains in normal flow.
+- Admin E2E fixture now deterministically seeds the expected cl_khalid599 tenant-owned instance and a tenant-alpha client row; assertions no longer depend on a different incidental fixture instance.
+- Updated the instance-creation security contract to verify the current sequence-aware list refresh, stale-render isolation, progress, retry/delete-draft controls and final button restoration.
+- Added 390px labelled-card assertions for Client Campaign History and Client Administration, including field visibility, action reachability and document overflow. Header identity, Help, Logout and theme controls are asserted; visual guardrails assert no loading pseudo-element rail and correct status-state colors.
+- CI run #842 on an earlier intermediate commit identified stale More-menu contract tests and a client header Logout placement regression. Both were corrected after that run. Latest-head CI, artifact review and all acceptance tests are PENDING; do not merge or deploy until the latest commit is green.
+- Railway production and production data were not changed. Vercel rate-limit status is not a release blocker. Progress remains 99.5% pending final CI acceptance.
