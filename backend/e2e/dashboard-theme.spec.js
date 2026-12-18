@@ -41,6 +41,10 @@ test('capture all three dashboards in light and dark mode', async ({ page }) => 
       await expect.poll(() => page.evaluate(() =>
         [...document.styleSheets].some(sheet => sheet.href?.endsWith('/dashboard-theme.css'))
       )).toBe(true);
+      const headerSelector = surface.name === 'admin' ? '.top'
+        : surface.name === 'client-administration' ? '.admin-page-head' : '.client-header';
+      const headerBackground = await page.locator(headerSelector).evaluate(el => getComputedStyle(el).backgroundColor);
+      expect(headerBackground).toBe(mode === 'dark' ? 'rgb(23, 35, 43)' : 'rgb(255, 255, 255)');
       await page.screenshot({
         path: output + '/' + surface.name + '-' + mode + '.png',
         fullPage: true,
