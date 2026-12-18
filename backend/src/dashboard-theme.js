@@ -51,7 +51,7 @@ p, small, .muted, .dev-credit { color: var(--ds-muted); font-weight: 400; }
   .admin-switch-nav { width: 188px !important; }
   .client-admin-content { margin-left: 204px !important; padding: 24px 20px 96px !important; }
 }
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .admin-switch-nav {
     left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; height: auto !important;
     flex-direction: row !important; align-items: center !important; justify-content: center !important; padding: 8px !important;
