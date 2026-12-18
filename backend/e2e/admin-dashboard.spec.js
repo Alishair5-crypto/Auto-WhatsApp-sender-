@@ -35,32 +35,32 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
     await page.locator('#adminKey').fill('qa-only-admin-key');
     loginSubmitted=true;
     await page.locator('#unlock').click();
-    const expectMoreHelp = async () => {
-      const viewport = page.viewportSize();
-      await page.setViewportSize({width:390,height:844});
-      const more = page.locator('.more-menu');
-      await expect(more).toBeVisible();
-      await more.locator('summary').click();
-      const help = more.locator('.more-menu-panel a[href="https://wa.me/923046093592"]');
+    const expectHeaderActions = async () => {
+      await expect(page.locator('.more-menu')).toHaveCount(0);
+      const help=page.locator('.top .header-help[href="https://wa.me/923046093592"]');
       await expect(help).toBeVisible();
       await expect(help).toHaveAttribute('target','_blank');
-      await more.locator('summary').click();
-      if(viewport) await page.setViewportSize(viewport);
+      await expect(page.locator('.top #logout')).toBeVisible();
+      await expect(page.locator('.top #themeToggle')).toBeVisible();
+      await expect(page.locator('.top .header-identity')).toContainText('Admin');
+      await expect(page.locator('.top .brand')).toContainText('Auto WhatsApp Sender');
+      await expect(page.getByRole('link',{name:'Templates',exact:true})).toBeVisible();
+      await expect(page.getByRole('link',{name:'Webhooks',exact:true})).toBeVisible();
     };
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
     await expect(page.locator('#content')).toContainText('tenant-alpha');
     await expect(page.locator('#content')).toContainText('Admin / Unassigned');
 
     await page.goto('http://127.0.0.1:4174/instances');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Create instance');
     await expect(page.locator('#instancesList')).toContainText('cl_khalid599');
     await expect(page.locator('#instancesList')).toContainText('Admin · wa_admin_instances');
     await expect(page.locator('#instancesList')).toContainText('Unavailable');
 
     await page.goto('http://127.0.0.1:4174/contacts');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Import contacts');
     await page.locator('#duplicateReport').click();
     await expect(page.locator('#duplicateReportBox')).toContainText('Record IDs');
@@ -69,16 +69,16 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
     await expect(page.locator('#duplicateReportBox')).toContainText('tenant-alpha');
 
     await page.goto('http://127.0.0.1:4174/campaigns');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('New campaign');
     await page.goto('http://127.0.0.1:4174/templates');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Client message templates');
     await page.goto('http://127.0.0.1:4174/webhooks');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Evolution webhook health');
     await page.goto('http://127.0.0.1:4174/dashboard');
-    await expectMoreHelp();
+    await expectHeaderActions();
     await expect(page.locator('#content')).toContainText('Global client breakdown');
 
     await page.goto('http://127.0.0.1:4174/admin/clients');
@@ -143,16 +143,36 @@ test('Admin and Client Administration fit 390, 768, 1024 and 1440px viewports', 
   }
   await page.goto('http://127.0.0.1:4174/admin/clients');
   await expect(page.locator('h1')).toContainText('Client Administration');
+  await expect(page.locator('#list')).toBeVisible();
   for(const width of [390,768,1024,1440]){
     await page.setViewportSize({width,height:900});
     const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
     expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
   }
+  await page.setViewportSize({width:390,height:844});
+  const clientCard=page.locator('.client-admin-content .scroll tr:not(:has(th))').filter({hasText:'tenant-alpha'});
+  await expect(clientCard).toBeVisible();
+  await expect(clientCard).toHaveCSS('display','block');
+  const cardFields=await clientCard.locator('td').evaluateAll(cells=>cells.map(cell=>({label:getComputedStyle(cell,'::before').content.replaceAll('"',''),text:cell.innerText,visible:!!(cell.getBoundingClientRect().width&&cell.getBoundingClientRect().height)})));
+  expect(cardFields.map(field=>field.label)).toEqual(['Client','Code','Status','Instances','Instance limit','Pool cap (total)','Pool allocated','Contacts','Campaigns','Action']);
+  expect(cardFields.every(field=>field.visible&&field.text.trim().length>0)).toBe(true);
+  const disable=clientCard.getByRole('button',{name:'Disable'});
+  await expect(disable).toBeVisible();
+  const actionBounds=await disable.boundingBox();
+  expect(actionBounds).not.toBeNull();
+  expect(actionBounds.x).toBeGreaterThanOrEqual(0);
+  expect(actionBounds.x+actionBounds.width).toBeLessThanOrEqual(390);
+  await expect(page.locator('.client-admin-content')).toContainText('Client Administration');
 });
 
 test('Admin theme toggle persists across reload and captures light/dark dashboard screenshots', async ({ page }, testInfo) => {
   await page.goto('http://127.0.0.1:4174/');
   await expect(page.locator('#themeToggle')).toBeVisible();
+  await expect(page.locator('.top .brand')).toContainText('Auto WhatsApp Sender');
+  await expect(page.locator('.top .header-identity')).toContainText('Admin');
+  await expect(page.locator('.top .header-help')).toBeVisible();
+  await expect(page.locator('.top #logout')).toBeVisible();
+  await expect(page.locator('.more-menu')).toHaveCount(0);
   await page.locator('#adminKey').fill('qa-only-admin-key');
   await page.locator('#unlock').click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
