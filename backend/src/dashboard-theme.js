@@ -72,8 +72,11 @@ button.primary, .primary, #unlock, .client-admin-content button.primary, .client
   background: var(--ds-primary) !important; border-color: var(--ds-primary) !important; color: #FFFFFF !important;
 }
 button.primary:hover, .primary:hover { background: var(--ds-primary-hover) !important; border-color: var(--ds-primary-hover) !important; }
-.nav a.active, .tabs button.active, .admin-switch-nav a[aria-current="page"], .client-admin-nav > a[aria-current] {
+.nav a.active, .tabs button.active, .client-admin-nav > a[aria-current] {
   background: var(--ds-primary-soft) !important; border-color: #BFDBFE !important; color: var(--ds-primary) !important;
+}
+.admin-switch-nav a[aria-current="page"] {
+  background: #1D4ED8 !important; border-color: #1D4ED8 !important; color: #FFFFFF !important;
 }
 a { color: var(--ds-primary); }
 .connection-badge[data-state="connected"], .status[data-state="open"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
@@ -150,8 +153,11 @@ html[data-theme="dark"] .client-admin-content button.primary, html[data-theme="d
   background: var(--ds-primary) !important; color: #0B141A !important; border-color: var(--ds-primary) !important;
 }
 html[data-theme="dark"] .nav a.active, html[data-theme="dark"] .tabs button.active,
-html[data-theme="dark"] .admin-switch-nav a[aria-current="page"], html[data-theme="dark"] .client-admin-nav > a[aria-current] {
+html[data-theme="dark"] .client-admin-nav > a[aria-current] {
   background: var(--ds-primary-soft) !important; color: #BFDBFE !important; border-color: #315783 !important;
+}
+html[data-theme="dark"] .admin-switch-nav a[aria-current="page"] {
+  background: #1D4ED8 !important; color: #FFFFFF !important; border-color: #1D4ED8 !important;
 }
 html[data-theme="dark"] .nav a:not(.active), html[data-theme="dark"] .tabs button:not(.active) {
   background: #17243A !important; color: #CBD5E1 !important; border-color: #334155 !important;
