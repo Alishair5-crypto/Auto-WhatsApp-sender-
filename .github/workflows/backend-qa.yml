@@ -1,7 +1,7 @@
 name: Backend QA
 on:
   push:
-    branches: [main, fix/unified-dashboard-theme-three-surfaces, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions, fix/pr14-mobile-login-help, fix/pr15-hide-login-help-card, fix/pr16-restore-branding-remove-floating-help, fix/shared-original-whatsapp-logo, fix/csv-import-10k-p0]
+    branches: [main, fix/unified-dashboard-theme-three-surfaces, fix/tenant-auth-dashboard-qa, feat/pr11-professional-instance-create-ux, fix/pr12-shahzad-qr-actions, fix/pr14-mobile-login-help, fix/pr15-hide-login-help-card, fix/pr16-restore-branding-remove-floating-help, fix/shared-original-whatsapp-logo, fix/csv-import-10k-p0, fix/dashboard-five-ux-issues]
   pull_request:
     branches: [main]
     paths:
