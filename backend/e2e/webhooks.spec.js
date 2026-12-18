@@ -238,3 +238,30 @@ test('10. Create Campaign dispatches POST and always restores its loading state'
   expect(postCount).toBe(1);
   expect(state.createdCampaigns).toHaveLength(1);
 });
+
+
+test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page}) => {
+  await loginClient(page);
+  const toggle=page.locator('#clientThemeToggle');
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.locator('#logout').click();
+  await expect(page.locator('#login')).toBeVisible();
+  await page.locator('#username').fill('khalid599');
+  await page.locator('#password').fill('test-password-not-real');
+  await page.locator('#clientCode').fill('KHALID01');
+  await page.locator('#loginBtn').click();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.locator('[data-tab="contacts"]').click();
+  await expect(page.locator('#content')).toContainText('Add contacts manually');
+  const timing=await page.evaluate(()=>{const started=performance.now();document.querySelector('[data-tab="dashboard"]').click();return {elapsedMs:performance.now()-started,cacheHit:document.querySelector('#content').dataset.cacheHit==='true',text:document.querySelector('#content').innerText}});
+  console.log('Client cached tab click-to-content: '+timing.elapsedMs.toFixed(2)+'ms');
+  expect(timing.cacheHit).toBe(true);
+  expect(timing.text).toContain('Quick actions');
+  expect(timing.elapsedMs).toBeLessThan(50);
+});
