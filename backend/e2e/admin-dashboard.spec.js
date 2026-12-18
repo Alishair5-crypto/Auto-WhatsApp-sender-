@@ -109,9 +109,9 @@ test('Admin last-click-wins prevents a delayed Contacts response from replacing 
   await page.route('**/api/admin/contacts?*',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
   await page.getByRole('link',{name:'Contacts',exact:true}).click();
   await page.getByRole('link',{name:'Campaigns',exact:true}).click();
-  await expect(page.locator('#content')).toContainText('Create campaign');
+  await expect(page.locator('#content')).toContainText('New campaign');
   await page.waitForTimeout(650);
-  await expect(page.locator('#content')).toContainText('Create campaign');
+  await expect(page.locator('#content')).toContainText('New campaign');
   await expect(page.locator('#content')).not.toContainText('Import contacts');
 });
 
