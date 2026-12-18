@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.dump
+*.tgz
+evolution-instances/
+.verify-logs/
+backend/node_modules/
+backend/test-results/
+backend/playwright-report/

@@ -5,6 +5,7 @@ This runbook is manual and backup-first. It does not deploy, change DNS, pause c
 ## 1. Prepare Oracle VM
 
 1. Create the Oracle Cloud Always Free VM and assign a stable public IP.
+1a. Check the Railway PostgreSQL major version with SHOW server_version. Set POSTGRES_IMAGE to the same major version or a supported newer major before initializing the Oracle data volume; never attempt a major-version downgrade during pg_restore.
 2. Allow inbound TCP 22, 80 and 443 in the Oracle network security list and VM firewall. Never expose PostgreSQL 5432 or Redis 6379 publicly.
 3. Install Docker Engine, Docker Compose plugin, Git, PostgreSQL client utilities (pg_dump and pg_restore), and Railway CLI on the operator workstation.
 4. Point DNS A records for APP_DOMAIN and EVOLUTION_DOMAIN to the Oracle IP. Lower TTL before cutover. Caddy obtains HTTPS certificates after ports 80/443 are reachable.
@@ -113,6 +114,7 @@ Runtime .env names used by this Compose deployment:
 - APP_DOMAIN
 - EVOLUTION_DOMAIN
 - ACME_EMAIL
+- POSTGRES_IMAGE
 - POSTGRES_DB
 - POSTGRES_USER
 - POSTGRES_PASSWORD
