@@ -55,7 +55,7 @@ test('authenticated Admin pages capture console and page errors with Help in Mor
     await page.goto('http://127.0.0.1:4174/instances');
     await expectMoreHelp();
     await expect(page.locator('#content')).toContainText('Create instance');
-    await expect(page.locator('#instancesList')).toContainText('shahzad');
+    await expect(page.locator('#instancesList')).toContainText('cl_khalid599');
     await expect(page.locator('#instancesList')).toContainText('Admin · wa_admin_instances');
     await expect(page.locator('#instancesList')).toContainText('Unavailable');
 
@@ -109,9 +109,9 @@ test('Admin last-click-wins prevents a delayed Contacts response from replacing 
   await page.route('**/api/admin/contacts?*',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
   await page.getByRole('link',{name:'Contacts',exact:true}).click();
   await page.getByRole('link',{name:'Campaigns',exact:true}).click();
-  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).toContainText('Create campaign');
   await page.waitForTimeout(650);
-  await expect(page.locator('#content')).toContainText('New campaign');
+  await expect(page.locator('#content')).toContainText('Create campaign');
   await expect(page.locator('#content')).not.toContainText('Import contacts');
 });
 
