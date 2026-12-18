@@ -251,6 +251,19 @@ test('Client last-click-wins prevents a delayed contacts response from replacing
   await expect(page.locator('#content')).not.toContainText('Add contacts manually');
 });
 
+test('Client Dashboard fits 390, 768, 1024 and 1440px viewports', async ({page}) => {
+  await loginClient(page);
+  for(const width of [390,768,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.locator('[data-tab="campaigns"]').click();
+    await expect(page.locator('#content')).toContainText('New campaign');
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+    await page.locator('[data-tab="dashboard"]').click();
+    await expect(page.locator('#content')).toContainText('Quick actions');
+  }
+});
+
 test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page},testInfo) => {
   await loginClient(page);
   const toggle=page.locator('#clientThemeToggle');
