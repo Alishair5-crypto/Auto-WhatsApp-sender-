@@ -107,8 +107,8 @@ test('Admin last-click-wins prevents a delayed Contacts response from replacing 
   await page.locator('#unlock').click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   await page.route('**/api/admin/contacts?*',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fallback()});
-  await page.locator('.nav a[href="/contacts"]').click();
-  await page.locator('.nav a[href="/campaigns"]').click();
+  await page.getByRole('link',{name:'Contacts',exact:true}).click();
+  await page.getByRole('link',{name:'Campaigns',exact:true}).click();
   await expect(page.locator('#content')).toContainText('New campaign');
   await page.waitForTimeout(650);
   await expect(page.locator('#content')).toContainText('New campaign');
@@ -120,9 +120,9 @@ test('Admin cached tabs paint synchronously after first load', async ({page}) =>
   await page.locator('#adminKey').fill('qa-only-admin-key');
   await page.locator('#unlock').click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
-  await page.locator('.nav a[href="/instances"]').click();
+  await page.getByRole('link',{name:'Instances',exact:true}).click();
   await expect(page.locator('#instancesList')).toContainText('shahzad');
-  await page.locator('.nav a[href="/"]').click();
+  await page.getByRole('link',{name:'Dashboard',exact:true}).click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   const cached=await page.evaluate(()=>{const start=performance.now();document.querySelector('.nav a[href="/instances"]').click();return {elapsedMs:performance.now()-start,cacheHit:document.querySelector('#content').dataset.cacheHit==='true',text:document.querySelector('#content').innerText}});
   console.log('[PERF] Admin cached tab paint: '+cached.elapsedMs.toFixed(2)+'ms');
