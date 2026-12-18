@@ -93,9 +93,13 @@ test('authenticated Admin pages capture console and page errors and expose read-
 });
 
 
-test('Admin theme toggle persists across reload', async ({ page }) => {
+test('Admin theme toggle persists across reload and captures light/dark dashboard screenshots', async ({ page }, testInfo) => {
   await page.goto('http://127.0.0.1:4174/');
   await expect(page.locator('#themeToggle')).toBeVisible();
+  await page.locator('#adminKey').fill('qa-only-admin-key');
+  await page.locator('#unlock').click();
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  await page.screenshot({path:testInfo.outputPath('admin-dashboard-light.png'),fullPage:true});
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await page.reload();
@@ -103,4 +107,6 @@ test('Admin theme toggle persists across reload', async ({ page }) => {
   await expect(page.locator('#themeToggle')).toHaveAttribute('aria-pressed','true');
   const navColors=await page.locator('.nav a').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
   expect(navColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  await page.screenshot({path:testInfo.outputPath('admin-dashboard-dark.png'),fullPage:true});
 });

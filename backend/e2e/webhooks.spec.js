@@ -240,15 +240,19 @@ test('10. Create Campaign dispatches POST and always restores its loading state'
 });
 
 
-test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page}) => {
+test('Client theme persists through reload and logout/login; cached tabs paint synchronously', async ({page},testInfo) => {
   await loginClient(page);
   const toggle=page.locator('#clientThemeToggle');
   await expect(toggle).toBeVisible();
+  await expect(page.locator('#content')).toContainText('Quick actions');
+  await page.screenshot({path:testInfo.outputPath('client-dashboard-light.png'),fullPage:true});
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await page.reload();
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.locator('#content')).toContainText('Quick actions');
+  await page.screenshot({path:testInfo.outputPath('client-dashboard-dark.png'),fullPage:true});
   const clientNavColors=await page.locator('.tabs button').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
   expect(clientNavColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
   await page.locator('#logout').click();
