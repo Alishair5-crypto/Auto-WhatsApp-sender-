@@ -25,6 +25,8 @@ test('authenticated Admin pages capture console and page errors and expose read-
 
   try {
     await page.goto('http://127.0.0.1:4174/');
+    await expect(page.locator('#helpFab')).toBeVisible();
+    await expect(page.locator('#helpFab')).toHaveAttribute('href','https://wa.me/923046093592');
     await expect(page.locator('#login')).toBeVisible();
     await expect(page.locator('#adminKey')).toBeVisible();
     await expect.poll(()=>sessionResponses.length).toBe(1);
