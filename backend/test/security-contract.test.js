@@ -106,18 +106,18 @@ test('developer credit and responsive layouts are present in both dashboards', (
   assert.match(client, /Developed by Muhammad Shahzad \| Need Help\? WhatsApp:/);
   assert.ok(admin.includes('href="https://wa.me/923046093592"'));
   assert.ok(client.includes('href="https://wa.me/923046093592"'));
-  assert.match(admin, /@media\(max-width:767px\)/);
-  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(max-width:768px\)/);
+  assert.match(client, /@media\(max-width:768px\)/);
   assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
   assert.match(client, /@media\(min-width:768px\) and \(max-width:1023px\)/);
 });
 
 test('responsive breakpoint matrix covers the required viewport widths', () => {
-  const layout = (width) => width <= 767 ? 'mobile' : width <= 1023 ? 'tablet' : 'desktop';
+  const layout = (width) => width <= 768 ? 'mobile' : width <= 1023 ? 'tablet' : 'desktop';
   assert.deepEqual([390, 768, 1024, 1440].map(layout), ['mobile', 'tablet', 'desktop', 'desktop']);
-  assert.match(admin, /@media\(max-width:767px\)/);
+  assert.match(admin, /@media\(max-width:768px\)/);
   assert.match(admin, /@media\(min-width:768px\) and \(max-width:1023px\)/);
-  assert.match(client, /@media\(max-width:767px\)/);
+  assert.match(client, /@media\(max-width:768px\)/);
   assert.match(client, /@media\(min-width:768px\) and \(max-width:1023px\)/);
   assert.match(admin, /table-tools/);
   assert.match(client, /table-tools/);
@@ -243,7 +243,7 @@ test('Admin and Client mobile More menus expose Templates and Webhooks', () => {
     assert.match(source, /class="more-menu"/);
     assert.match(source, /Templates/);
     assert.match(source, /Webhooks/);
-    assert.match(source, /@media\(max-width:767px\)/);
+    assert.match(source, /@media\(max-width:768px\)/);
   }
   assert.match(admin, /nav a:nth-of-type\(n\+5\)\{display:none!important\}/);
   assert.match(client, /data-more-tab="templates"/);
@@ -275,7 +275,7 @@ test('client business identity is tenant-scoped and validates profile images ser
 
 test('dashboard layouts define mobile, tablet and desktop responsive breakpoints and safe content padding', () => {
   for (const source of [admin, client]) {
-    assert.match(source, /@media\(max-width:767px\)/);
+    assert.match(source, /@media\(max-width:768px\)/);
     assert.match(source, /@media\(min-width:768px\) and \(max-width:1023px\)/);
     assert.match(source, /box-sizing:border-box/);
     assert.match(source, /padding-bottom:96px/);
