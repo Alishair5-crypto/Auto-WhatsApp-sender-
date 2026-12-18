@@ -64,3 +64,27 @@ test('all three dashboards remain within mobile, tablet and desktop viewports', 
     }
   }
 });
+
+test('inline-styled dialogs remain readable in light and dark themes', async ({ page }) => {
+  await page.goto('/client');
+  for (const mode of ['light', 'dark']) {
+    await page.evaluate(value => localStorage.setItem('dashboard-theme', value), mode);
+    await page.reload();
+    await page.evaluate(() => {
+      const dialog = document.createElement('dialog');
+      dialog.id = 'theme-dialog-probe';
+      dialog.style.cssText = 'color:#0f172a;background:#fff;border:1px solid #cbd5e1';
+      dialog.textContent = 'Dialog theme probe';
+      document.body.appendChild(dialog);
+      dialog.showModal();
+    });
+    const colors = await page.locator('#theme-dialog-probe').evaluate(el => ({
+      background: getComputedStyle(el).backgroundColor,
+      color: getComputedStyle(el).color
+    }));
+    expect(colors.background).toBe(mode === 'dark' ? 'rgb(23, 35, 43)' : 'rgb(255, 255, 255)');
+    expect(colors.color).toBe(mode === 'dark' ? 'rgb(248, 250, 252)' : 'rgb(15, 23, 42)');
+    await page.locator('#theme-dialog-probe').evaluate(el => el.close());
+    await page.locator('#theme-dialog-probe').evaluate(el => el.remove());
+  }
+});
