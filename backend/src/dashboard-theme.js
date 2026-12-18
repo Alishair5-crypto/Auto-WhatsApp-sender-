@@ -52,13 +52,13 @@ a { color: var(--ds-primary); }
 .theme-toggle { background: var(--ds-surface-muted) !important; color: var(--ds-text) !important; border: 1px solid var(--ds-border) !important; }
 .nav a svg, .tabs button svg, .client-admin-nav svg, .admin-switch-nav svg { width: 18px; height: 18px; stroke-width: 1.8; }
 .nav a:nth-of-type(1) svg, .tabs button[data-tab="dashboard"] svg { color: #2563EB !important; }
-.nav a:nth-of-type(2) svg, .tabs button[data-tab="instances"] svg { color: #0D9488 !important; }
+.nav a:nth-of-type(2) svg, .tabs button[data-tab="instances"] svg { color: #0284C7 !important; }
 .nav a:nth-of-type(3) svg, .tabs button[data-tab="contacts"] svg { color: #9333EA !important; }
 .nav a:nth-of-type(4) svg, .tabs button[data-tab="campaigns"] svg { color: #EA5808 !important; }
 .nav a:nth-of-type(5) svg, .tabs button[data-tab="templates"] svg { color: #DB2777 !important; }
 .nav a:nth-of-type(6) svg, .tabs button[data-tab="webhooks"] svg { color: #0891B2 !important; }
 .client-admin-nav > a:nth-of-type(1) svg { color: #2563EB !important; }
-.client-admin-nav > a:nth-of-type(2) svg { color: #0D9488 !important; }
+.client-admin-nav > a:nth-of-type(2) svg { color: #0284C7 !important; }
 .client-admin-nav > a:nth-of-type(3) svg { color: #9333EA !important; }
 .whatsapp-logo svg, .whatsapp-brand svg { color: #25D366 !important; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
