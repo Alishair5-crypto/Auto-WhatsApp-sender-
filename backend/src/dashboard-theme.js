@@ -206,8 +206,8 @@ th, td { overflow-wrap:anywhere; }
  .client-admin-content { padding-top:116px !important; }
  .nav { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; }
  .card, section { padding:13px !important; margin-left:0 !important; margin-right:0 !important; }
- .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:62px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
- .help-fab, .client-help-floating { right:14px !important; bottom:112px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
+ .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:82px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
+ .help-fab, .client-help-floating { right:14px !important; bottom:132px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
  .tablewrap, .scroll { overflow:visible !important; }
  table { display:block !important; width:100% !important; min-width:0 !important; }
  thead, tr:has(th) { display:none !important; }
@@ -288,7 +288,7 @@ html[data-theme="dark"] .status-pill.disabled, html[data-theme="dark"] .status-p
  .nav a { flex:1 1 0 !important; min-width:0 !important; justify-content:center !important; padding:7px 3px !important; font-size:11px !important; }
  .tabs button[data-tab="templates"], .tabs button[data-tab="webhooks"], .tabs #logout { display:none !important; }
  .tabs { display:flex !important; justify-content:space-around !important; gap:2px !important; }
- .client-help-floating { bottom:112px !important; }
+ .client-help-floating { bottom:132px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
