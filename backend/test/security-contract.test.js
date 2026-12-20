@@ -186,10 +186,10 @@ test('dashboard pages use shared light theme, sidebar, QR state alerts and loadi
 test('developer credit is exact and WhatsApp number is clickable in dashboard and support views', () => {
   const exact = 'Developed by Muhammad Shahzad | Need Help? WhatsApp:';
   const wa = 'href="https://wa.me/923046093592"';
-  const serverLegacy = 'Developed by Muhammad Shahzad | WhatsApp 03046093592 | wa.me/923046093592';
+  const serverCredit = 'Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592';
   assert.ok(client.includes(exact));
   assert.ok(admin.includes(exact));
-  assert.ok(server.includes(serverLegacy));
+  assert.ok(server.includes(serverCredit) && server.includes(wa));
   assert.ok(client.includes('<h3>Support</h3>') && client.includes(exact) && client.includes(wa));
   assert.ok(admin.includes('Help & support') && admin.includes(exact) && admin.includes(wa));
 });
