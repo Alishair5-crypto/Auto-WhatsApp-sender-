@@ -996,3 +996,11 @@
 - Remaining NOT DONE: authenticated Client Dashboard production screenshot. The Client login route was verified; a dedicated production test-client account is required for an authenticated tenant view. Do not share its password in chat; configure a temporary test account securely.
 - Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
 - Project progress: 99% → 99.5%. Phase 3 remains out of scope.
+
+## Client Dashboard WhatsApp-green redesign — 2026-12-20
+- PR #58: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/58, branch `ui/client-dashboard-whatsapp-green`.
+- UI-only change in `backend/src/client-dashboard.js`: client Dashboard metrics, connection banner, quick actions, recent campaign status rows, mobile six-item navigation, and floating developer Help link.
+- Existing `/api/client/instances` and `/api/client/dashboard-stats` calls and response fields are retained. No schema, API route, campaign execution, importer, webhook, auth, or tenant-isolation changes are intended.
+- Developer credit footer remains present with the required WhatsApp support link.
+- GitHub Actions Backend QA run #873 (attempt 1 and retry attempt 2) failed before any job steps were created; the job logs endpoint returned BlobNotFound. Build, Playwright, Node tests, npm audit, responsive browser QA, merge and Railway deployment are NOT VERIFIED. Do not merge or deploy until a fresh CI run completes successfully.
+- Progress remains 99.5%; this dashboard redesign is in progress and not yet released.
