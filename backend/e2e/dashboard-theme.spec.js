@@ -109,7 +109,8 @@ test('Client mobile campaign cards, floating Help pill and complete footer at 39
   await expect(help).toContainText('Help');
   await expect(help).toHaveAttribute('href', 'https://wa.me/923046093592');
   await expect(nav).toBeVisible();
-  await footer.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(footer).toBeVisible();
   await expect(footer).toContainText('Developed by Muhammad Shahzad | Need Help? WhatsApp:');
   await expect(footer.locator('a')).toHaveText('03046093592');
   await expect(footer.locator('a')).toHaveAttribute('href', 'https://wa.me/923046093592');
