@@ -147,3 +147,26 @@ test('inline-styled dialogs remain readable in light and dark themes', async ({ 
     await page.locator('#theme-dialog-probe').evaluate(el => el.remove());
   }
 });
+
+test('password eye controls reveal and re-hide values without clearing them', async ({ page }) => {
+  async function verify(inputSelector, url, value) {
+    await page.goto(url);
+    const input = page.locator(inputSelector);
+    await expect(input).toBeVisible();
+    await input.fill(value);
+    const toggle = input.locator('xpath=..').locator('.password-eye-toggle');
+    await expect(toggle).toBeVisible();
+    await expect(input).toHaveAttribute('type', 'password');
+    await toggle.click();
+    await expect(input).toHaveAttribute('type', 'text');
+    await expect(input).toHaveValue(value);
+    await expect(toggle).toHaveAttribute('aria-label', 'Hide password');
+    await toggle.click();
+    await expect(input).toHaveAttribute('type', 'password');
+    await expect(input).toHaveValue(value);
+    await expect(toggle).toHaveAttribute('aria-label', 'Show password');
+  }
+  await verify('#adminKey', 'http://127.0.0.1:4174/', 'qa-admin-eye-test');
+  await verify('#password', 'http://127.0.0.1:4174/admin/clients', 'qa-client-eye-test');
+  await verify('#password', 'http://127.0.0.1:4174/client', 'qa-login-eye-test');
+});
