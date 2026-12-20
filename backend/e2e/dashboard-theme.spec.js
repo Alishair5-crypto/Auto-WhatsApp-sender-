@@ -100,7 +100,8 @@ test('Client mobile campaign cards, floating Help pill and complete footer at 39
   await expect(page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-head h4')).toContainText('Spring Campaign');
   expect(await page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-stats').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
   await expect(page.locator('.campaign-mobile-card [data-report]').first()).toBeVisible();
-  await page.screenshot({ path: 'test-results/dashboard-ui/client-campaigns-mobile-390.png', fullPage: true, animations: 'disabled' });
+  await page.locator('.campaign-history-layout').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/dashboard-ui/client-campaigns-mobile-390.png', animations: 'disabled' });
 
   const help = page.locator('.client-help-floating');
   const nav = page.locator('.tabs');
