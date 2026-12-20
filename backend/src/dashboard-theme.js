@@ -8,14 +8,14 @@ export const dashboardThemeCss = String.raw`
   --ds-text-secondary: #334155;
   --ds-muted: #64748B;
   --ds-border: #CBD5E1;
-  --ds-primary: #1D4ED8;
-  --ds-primary-hover: #1E40AF;
-  --ds-primary-soft: #EFF6FF;
+  --ds-primary: #16A36A;
+  --ds-primary-hover: #128052;
+  --ds-primary-soft: #E8F7EF;
   --ds-success: #166534;
   --ds-success-soft: #DCFCE7;
   --ds-danger: #B91C1C;
   --ds-danger-soft: #FEE2E2;
-  --ds-focus: #2563EB;
+  --ds-focus: #16A36A;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 html, body { background: var(--ds-bg) !important; color: var(--ds-text) !important; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
@@ -76,7 +76,7 @@ button.primary:hover, .primary:hover { background: var(--ds-primary-hover) !impo
   background: var(--ds-primary-soft) !important; border-color: #BFDBFE !important; color: var(--ds-primary) !important;
 }
 .admin-switch-nav a[aria-current="page"] {
-  background: #1D4ED8 !important; border-color: #1D4ED8 !important; color: #FFFFFF !important;
+  background: #16A36A !important; border-color: #16A36A !important; color: #FFFFFF !important;
 }
 a { color: var(--ds-primary); }
 .connection-badge[data-state="connected"], .status[data-state="open"] { background: var(--ds-success-soft) !important; color: var(--ds-success) !important; }
@@ -158,7 +158,7 @@ html[data-theme="dark"] .client-admin-nav > a[aria-current] {
   background: var(--ds-primary-soft) !important; color: #BFDBFE !important; border-color: #315783 !important;
 }
 html[data-theme="dark"] .admin-switch-nav a[aria-current="page"] {
-  background: #1D4ED8 !important; color: #FFFFFF !important; border-color: #1D4ED8 !important;
+  background: #16A36A !important; color: #FFFFFF !important; border-color: #16A36A !important;
 }
 html[data-theme="dark"] .nav a:not(.active), html[data-theme="dark"] .tabs button:not(.active) {
   background: #17243A !important; color: #CBD5E1 !important; border-color: #334155 !important;
@@ -174,5 +174,51 @@ html[data-theme="dark"] .connection-badge[data-state="connected"], html[data-the
 html[data-theme="dark"] .connection-badge[data-state="disconnected"], html[data-theme="dark"] .status[data-state="close"] {
   background: var(--ds-danger-soft) !important; color: var(--ds-danger) !important;
 }
+
+/* Unified WhatsApp-green dashboard language. Layout-only overrides: all displayed values
+   remain owned by the existing API responses and database queries. */
+:root { --ds-primary:#16A36A; --ds-primary-hover:#128052; --ds-primary-soft:#E8F7EF; --ds-focus:#16A36A; }
+body { font-size:14px; }
+.card, section, .qr-panel, .metric-card, .stat-card { border-radius:14px !important; box-shadow:0 2px 10px rgba(15,23,42,.055) !important; }
+button.primary, .primary, #unlock { background:#16A36A !important; border-color:#16A36A !important; color:#fff !important; }
+button.primary:hover, .primary:hover { background:#128052 !important; border-color:#128052 !important; }
+.nav a.active, .tabs button.active, .client-admin-nav > a[aria-current], .admin-switch-nav a[aria-current="page"] {
+ background:#E8F7EF !important; border-color:#B9E7CB !important; color:#128052 !important;
+}
+.admin-switch-nav a[aria-current="page"] { background:#16A36A !important; color:#fff !important; border-color:#16A36A !important; }
+a { color:#128052; }
+.dev-credit { font-size:11px !important; line-height:1.35; padding:12px 8px !important; white-space:normal; }
+.dev-credit a { color:#128052 !important; }
+.help-fab { background:#16A36A !important; color:#fff !important; box-shadow:0 8px 22px rgba(22,163,106,.24) !important; }
+.top { min-height:64px; }
+input, textarea, select { min-height:40px; }
+.tablewrap, .scroll { max-width:100%; overflow-x:hidden !important; }
+table { width:100% !important; min-width:0 !important; table-layout:fixed; }
+th, td { overflow-wrap:anywhere; }
+.status, .pill, [data-state="connected"], [data-status="active"] { border-radius:999px !important; }
+@media (max-width:639px) {
+ html, body { max-width:100%; overflow-x:hidden !important; }
+ body { font-size:14px !important; }
+ h1 { font-size:20px !important; } h2 { font-size:19px !important; } h3 { font-size:17px !important; }
+ .shell, .client-admin-content, .wrap { width:auto !important; max-width:100% !important; margin:0 !important; padding:68px 12px 116px !important; }
+ .admin-switch-nav { top:auto !important; left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; height:auto !important; padding:6px 8px calc(6px + env(safe-area-inset-bottom)) !important; gap:2px !important; z-index:40 !important; }
+ .admin-switch-nav a { min-width:0 !important; flex:1 1 0 !important; min-height:48px !important; padding:6px 3px !important; font-size:11px !important; }
+ .nav { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; }
+ .card, section { padding:13px !important; margin-left:0 !important; margin-right:0 !important; }
+ .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:62px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
+ .help-fab { right:14px !important; bottom:112px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; }
+ .tablewrap, .scroll { overflow:visible !important; }
+ table { display:block !important; width:100% !important; min-width:0 !important; }
+ thead { display:none !important; }
+ tbody, tr { display:block !important; width:100% !important; }
+ tr { margin:0 0 10px !important; padding:10px !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; background:var(--ds-surface) !important; }
+ td { display:flex !important; justify-content:space-between !important; gap:10px !important; width:100% !important; padding:7px 2px !important; border-bottom:1px solid var(--ds-border) !important; white-space:normal !important; }
+ td:last-child { border-bottom:0 !important; }
+ input, textarea, select, button { max-width:100%; }
+}
+@media (min-width:640px) and (max-width:767px) {
+ .shell, .client-admin-content, .wrap { margin:0 !important; padding:70px 18px 110px !important; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
