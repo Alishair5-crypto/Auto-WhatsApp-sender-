@@ -986,158 +986,44 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
     if(renderSequence===clientRenderSequence&&renderTab===tab)clientTabHtmlCache.set(renderTab,$('content').innerHTML);
   }catch(e){if(renderSequence!==clientRenderSequence||renderTab!==tab)return;if(/session|disabled/i.test(e.message)){token='';sessionStorage.removeItem('wa_client_token');show()}else{$('content').innerHTML='<section class="error-state" role="alert">'+esc(e.message)+' <button id="retry">Retry</button></section>';if($('retry'))$('retry').onclick=render;say(e.message)}}}
   let contactsPreview=[];
-  async function showQr(id){if(!id)return say('Instance created; refresh the instance list to load its QR.');if(window.clientQrTimer)clearInterval(window.clientQrTimer);let seconds=30;const load=async()=>{try{const j=await api('/api/client/instances/'+id+'/connect');const d=j.data||{},base=d.base64||d.qrcode?.base64;$('qr').innerHTML='<div class=\"qr-panel\"><div class=\"row\"><strong>Scan with WhatsApp → Linked devices</strong><span id=\"qrTimer\">Refresh in 30s</span></div>'+(base?'<img class=\"qr\" alt=\"WhatsApp connection QR code\" src=\"'+(String(base).startsWith('data:')?base:'data:image/png;base64,'+base)+'\">':'<div class=\"qr-error\">QR unavailable. Check the connection and retry.</div>')+(j.webhookError?'<p class=\"qr-error\" role=\"alert\">Evolution webhook registration failed: '+esc(j.webhookError)+'</p>':'')+'<div class=\"row\"><button id=\"qrRefresh\">Refresh QR</button><button id=\"qrReconnect\">Reconnect</button></div><p class=\"status\" id=\"qrStatus\" data-state=\"connecting\" role=\"status\">Connecting — waiting for scan</p></div>';$('qrRefresh').onclick=()=>{seconds=30;load()};$('qrReconnect').onclick=async()=>{try{await api('/api/client/instances/'+id+'/reconnect',{method:'POST'});seconds=30;load()}catch(e){say(e.message)}}}catch(e){say('QR error: '+e.message)}};await load();window.clientQrTimer=setInterval(()=>{seconds--;const timer=$('qrTimer');if(timer)timer.textContent='Refresh in '+seconds+'s';if(seconds<=0){seconds=30;load()}api('/api/client/instances/'+id+'/status').then(x=>{const state=x.data?.instance?.state||x.data?.state||'unknown';const status=$('qrStatus');if(status){status.textContent=state==='open'?'Connected':state==='close'?'Disconnected — reconnect or scan a new QR':'Connecting — waiting for scan';status.dataset.state=state==='open'?'open':state==='close'?'close':'connecting';}if(state==='open'){clearInterval(window.clientQrTimer);window.clientQrTimer=null}}).catch(()=>{})},1000)}
-  if(token){api('/api/client/me').then(show).catch(()=>{token='';sessionStorage.removeItem('wa_client_token');show()})}else show();`;
-  const clientHtml=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client WhatsApp Dashboard</title><script src="/dashboard-theme.js"></script><style>
-  :root{color-scheme:light;--navy:#0f172a;--blue:#0369a1;--bg:#f4f7fb;--surface:#fff;--border:#e2e8f0;--text:#0f172a;--muted:#475569}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 'Plus Jakarta Sans',Inter,system-ui,sans-serif}.wrap{max-width:none;margin:0;padding:22px 28px 96px 264px}#app{margin-left:0}.tabs{position:fixed;z-index:20;left:0;top:0;bottom:0;width:236px;margin:0;padding:76px 12px 18px;display:flex;flex-direction:column;align-items:stretch;gap:6px;background:#fff;border-right:1px solid var(--border)}.brand{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:800;letter-spacing:.12em;color:#0F172A;margin:0 0 8px}.whatsapp-logo{display:inline-flex;flex:0 0 36px;width:36px;height:36px;align-items:center;justify-content:center;vertical-align:middle}.whatsapp-logo svg{display:block;width:36px;height:36px}.brand .whatsapp-logo svg{fill:initial;stroke:none}.tabs button{width:100%;min-height:46px;text-align:left;background:transparent;color:#334155;border:0;border-radius:9px;font:inherit;font-size:14px;font-weight:600}.tabs button.active,.tabs button:hover{background:#e0f2fe;color:#075985}.card,section{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 1px 2px #0f172a0a}.login{max-width:420px;margin:12vh auto}input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;background:#fff;color:var(--text);border:1px solid #cbd5e1;border-radius:9px;font:inherit}button,.tab{background:#f1f5f9;color:var(--navy);border:1px solid #cbd5e1;padding:11px 14px;border-radius:9px;cursor:pointer;font:inherit;font-weight:600;min-height:44px}button svg{width:17px;height:17px;vertical-align:middle;margin-right:7px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.primary{background:var(--blue);border-color:var(--blue);color:#fff}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button.active{background:#e0f2fe;color:#075985;border-color:#bae6fd}table{width:100%;border-collapse:collapse;min-width:540px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--border)}th{color:var(--muted)}.scroll{overflow:auto}.hidden{display:none}.qr{display:block;max-width:280px;margin:15px auto}.muted{color:var(--muted)}.dev-credit{text-align:center;color:#64748b;font-size:12px;padding:22px 8px}.dev-credit a{color:#0369a1;text-decoration:none}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{width:auto}#msg{white-space:pre-wrap;color:#92400e;background:#fffbeb;border-radius:8px;padding:8px}.connection-badge{display:inline-flex;padding:5px 9px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:700}.connection-badge[data-state="connected"]{background:#dcfce7;color:#166534}.qr-panel{max-width:460px;margin:18px auto;padding:20px;border:1px solid var(--border);border-radius:14px;background:#fff;text-align:center}.qr-panel .status{display:block;padding:12px;border-radius:9px;background:#fef3c7;color:#92400e}.qr-panel .status[data-state="open"]{background:#dcfce7;color:#166534}.qr-panel .status[data-state="close"]{background:#fee2e2;color:#991b1b}.qr-panel .status[data-state="connecting"],.qr-panel .status[data-state="unknown"]{background:#fef3c7;color:#92400e}.qr-error{padding:24px;color:#991b1b;background:#fef2f2;border-radius:10px}.field-error{display:block;color:#b91c1c;font-size:12px;margin:-8px 0 10px}.is-invalid{border-color:#dc2626!important}button:disabled{opacity:.6;cursor:wait}button.is-loading:before{content:'';display:inline-block;width:13px;height:13px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.more-menu{display:none;position:relative}.more-menu summary{list-style:none;display:flex;align-items:center;justify-content:center;min-height:40px;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:#0F172A;font-weight:600;cursor:pointer}.more-menu summary::-webkit-details-marker{display:none}.more-menu-panel{display:grid;gap:6px;padding:10px;min-width:160px;background:#fff;border:1px solid #E2E8F0;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.14)}.more-menu-panel button{width:100%;text-align:left;justify-content:flex-start;border:0}
-@media(max-width:767px){.wrap{padding:12px}#app{margin:0;padding:72px 0 96px}.tabs{top:auto;bottom:0;width:100%;height:auto;position:fixed;left:0;right:0;flex-direction:row;overflow-x:auto;padding:8px;background:#fff;border-top:1px solid var(--border);border-right:0}.tabs button{min-width:0;flex:1;white-space:nowrap;text-align:center;padding:9px 4px}.tabs button[data-tab="templates"],.tabs button[data-tab="webhooks"],.tabs button[data-tab="help"]{display:none}.more-menu{display:block;flex:0 0 auto}.more-menu[open] .more-menu-panel{position:absolute;right:0;bottom:calc(100% + 10px);z-index:80}.tabs button svg{width:19px;height:19px}.tabs button[data-tab="dashboard"] svg{color:#2563EB}.tabs button[data-tab="instances"] svg{color:#16A34A}.tabs button[data-tab="contacts"] svg{color:#9333EA}.tabs button[data-tab="campaigns"] svg{color:#EA5808}.card,section{padding:14px}.scroll table{min-width:540px}.dev-credit{padding-bottom:10px}}@media(min-width:768px) and (max-width:1023px){.wrap{padding-left:220px;padding-right:20px}.tabs{width:196px}}
-  
-:root{color-scheme:light;--navy:#0F172A;--blue:#2563EB;--bg:#fff;--surface:#fff;--border:#E2E8F0;--text:#0F172A;--muted:#64748B;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-html,body{background:#fff!important;color:var(--text)!important;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
-h1,h2,h3,h4{color:var(--navy);letter-spacing:-.02em}a{color:#2563EB}
-.card,section,.qr-panel{background:#fff!important;color:var(--text)!important;border:1px solid var(--border)!important;border-radius:8px!important;box-shadow:0 1px 3px rgba(15,23,42,.06)!important}
-input,textarea,select{background:#fff!important;color:var(--text)!important;border:1px solid #CBD5E1!important;border-radius:8px!important;min-height:42px;padding:10px 12px!important;font:inherit}
-label{display:block;font-size:13px;font-weight:600;color:#334155;margin:8px 0 4px}
-button,.nav a,.tabs button{background:#fff;color:var(--navy);border:1px solid #CBD5E1;border-radius:8px;min-height:40px;font:inherit;font-size:14px;font-weight:600;box-shadow:none;transition:background .15s,border-color .15s,color .15s}
-button.primary,.primary{background:#2563EB!important;border-color:#2563EB!important;color:#fff!important}
-button.danger,.danger{background:#DC2626!important;border-color:#DC2626!important;color:#fff!important}
-button:hover,.nav a:hover,.tabs button:hover{border-color:#94A3B8;background:#F8FAFC}
-button.primary:hover,.primary:hover{background:#1D4ED8!important}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid rgba(37,99,235,.24);outline-offset:2px}
-.nav a.active,.tabs button.active{background:#EFF6FF!important;color:#1D4ED8!important;border-color:#BFDBFE!important}
-.muted,th{color:var(--muted)!important}
-.dev-credit{color:#64748B!important;font-size:12px;padding:20px 8px;text-align:center}
-.dev-credit a{color:#2563EB!important;text-decoration:none}
-.tablewrap,.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:560px}
-th,td{padding:12px;border-bottom:1px solid var(--border);text-align:left}
-th{font-size:12px;font-weight:700;background:#F8FAFC}
-.field-error{display:block;color:#DC2626;font-size:12px;margin:3px 0 8px}
-.is-invalid{border-color:#DC2626!important}
-button:disabled{opacity:.65;cursor:wait}
-@media(max-width:767px){
- .tablewrap table,.scroll table{min-width:0;width:100%}
- .tablewrap tr:has(th),.scroll tr:has(th){display:none}
- .tablewrap tr:not(:has(th)),.scroll tr:not(:has(th)){display:block;background:#fff;border:1px solid var(--border);border-radius:8px;margin:10px 0;padding:6px}
- .tablewrap td,.scroll td{display:flex;justify-content:space-between;gap:12px;text-align:right;white-space:normal;overflow-wrap:anywhere}
- .tablewrap td:before,.scroll td:before{content:attr(data-label);font-weight:700;color:#64748B;text-align:left}
-}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-
-.image-preview-wrap{border:1px dashed #CBD5E1;border-radius:10px;padding:12px;margin:8px 0 14px;color:#64748B;font-size:12px}.image-preview{display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:8px;margin:4px 0 8px}.template-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px}.template-row{padding:12px 0;border-bottom:1px solid #E2E8F0}.tabs button[data-tab="dashboard"] svg{color:#2563EB}.tabs button[data-tab="instances"] svg{color:#16A34A}.tabs button[data-tab="contacts"] svg{color:#9333EA}.tabs button[data-tab="campaigns"] svg{color:#EA5808}.tabs button[data-tab="templates"] svg{color:#DB2777}.tabs button[data-tab="webhooks"] svg{color:#0D9488}.client-admin-nav strong{display:none}.client-admin-content{padding-bottom:96px}@media(max-width:767px){.client-admin-content{padding-bottom:96px}.client-admin-nav>a{flex:1;text-align:center;min-width:0}.client-admin-nav>a:nth-child(n+3){display:none}}\n
-/* PR #6 final UI regression guardrails */
-.wrap:before{content:none!important;display:none!important}
-.admin-brand{display:none!important}
-#app{padding-bottom:96px!important}
-#content:has(#campaignImageFile){padding-bottom:96px!important}
-#content:has(#campaignImageFile) label{display:block;min-width:0;overflow-wrap:anywhere}
-#content:has(#campaignImageFile) input:not([type=checkbox]),
-#content:has(#campaignImageFile) select,
-#content:has(#campaignImageFile) textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
-#content:has(#campaignImageFile) input[type=file]{min-height:48px;padding:8px 10px!important;white-space:normal;overflow:visible}
-#content:has(#campaignImageFile) textarea{min-height:120px;resize:vertical}
-#content:has(#campaignImageFile) #template{width:100%;min-width:0;max-width:100%}
-#content:has(#campaignImageFile) .sending-control{margin-top:18px!important;padding:16px!important;overflow:visible!important}
-#content:has(#campaignImageFile) .sending-control label{display:block;margin:10px 0 6px}
-#content:has(#campaignImageFile) .sending-control input[type=checkbox]{display:inline-block!important;width:auto!important;min-height:0!important;margin:0 8px 0 0!important;vertical-align:middle}
-#content:has(#campaignImageFile) #campaignDelayCustom[hidden]{display:none!important}
-@media(max-width:767px){
-  .tabs button[data-tab="dashboard"],
-  .tabs button[data-tab="instances"],
-  .tabs button[data-tab="contacts"],
-  .tabs button[data-tab="campaigns"]{display:flex!important;flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
-  .tabs button[data-tab="templates"],
-  .tabs button[data-tab="webhooks"],
-  .tabs button[data-tab="help"]{display:none!important}
-}
-/* PR #12: isolated client login presentation; authentication and dashboard behavior remain unchanged */
-.wrap:has(#login:not(.hidden)){min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:32px 16px;margin:0 auto}
-.login{box-sizing:border-box;width:100%;max-width:440px;margin:0;padding:32px;border:1px solid #E2E8F0!important;border-radius:16px!important;box-shadow:0 12px 32px rgba(15,23,42,.08)!important}
-.login-brand{display:flex;align-items:center;gap:10px;margin:0 0 24px;color:#0F172A;font-size:18px;font-weight:700;letter-spacing:-.02em}
-.login-brand .whatsapp-logo{width:36px;height:36px;flex:0 0 36px}.login-brand .whatsapp-logo svg{width:36px;height:36px;display:block}
-.login h2{margin:0 0 24px;font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-.035em}
-.login label{display:block;margin:0 0 6px;color:#334155;font-size:13px;font-weight:600}
-.login input{display:block;width:100%;min-width:0;box-sizing:border-box;height:48px;min-height:48px;margin:0 0 16px;padding:0 14px!important;border:1px solid #CBD5E1!important;border-radius:9px!important;font:inherit}
-.login input:focus{border-color:#2563EB!important;outline:3px solid rgba(37,99,235,.12);outline-offset:1px}
-.login #loginBtn{display:block;width:100%;min-height:48px;height:48px;margin:4px 0 0;border:1px solid #2563EB;border-radius:9px;background:#2563EB;color:#fff;font-size:15px;font-weight:650}
-.login #loginBtn:hover{background:#1D4ED8;border-color:#1D4ED8}
-.login #loginError{margin:10px 0 0;color:#DC2626;font-size:13px}
-.wrap:has(#login:not(.hidden)) .dev-credit{width:100%;max-width:440px;margin:0;padding:0 4px;color:#64748B;font-size:10px;line-height:1.5;text-align:center}
-.wrap:has(#login:not(.hidden)) .dev-credit a{color:#2563EB}
-@media(max-width:480px){.wrap:has(#login:not(.hidden)){padding:24px 16px;gap:18px}.login{padding:24px 20px}.login h2{font-size:26px;margin-bottom:22px}.login-brand{margin-bottom:22px}}
-@media(min-width:768px){.wrap:has(#login:not(.hidden)){padding-top:48px;padding-bottom:48px}.login{padding:36px}}
-@media(prefers-reduced-motion:reduce){.login *{transition:none!important}}
-@media(max-width:480px){
-body:has(#login:not(.hidden)) .wrap{box-sizing:border-box;width:100%;min-height:100svh;padding:20px 16px;gap:14px;overflow-x:hidden}
-body:has(#login:not(.hidden)) .login{width:100%;max-width:440px;min-width:0;padding:22px 20px}
-body:has(#login:not(.hidden)) .login input{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
-body:has(#login:not(.hidden)) .dev-credit{width:100%;max-width:440px;box-sizing:border-box}
-}
-
-.client-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
-.client-header .brand{margin:0}
-.client-username{color:#64748B;font-size:14px;font-weight:650;overflow-wrap:anywhere;text-align:right}
-.connection-status{margin:0 0 14px}
-.tabs #logout{margin-top:auto;align-self:stretch;display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-height:40px;padding:8px 12px;color:#DC2626;background:#FEF2F2;border:1px solid #FECACA;border-radius:9px;font-size:13px;font-weight:650;white-space:nowrap}
-.tabs #logout svg{width:16px;height:16px;margin:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tabs #logout:hover{background:#FEE2E2;border-color:#FCA5A5}
-@media(max-width:767px){.tabs{gap:2px;padding:6px}.tabs button[data-tab]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;white-space:nowrap;overflow-wrap:normal;font-size:10px;line-height:1.1;padding:4px 0}.tabs button[data-tab] svg{width:16px;height:16px;margin:0;flex:0 0 auto}.tabs .more-menu summary{min-height:36px;padding:6px;font-size:11px}.tabs #logout{width:auto;align-self:center;margin-top:0;min-width:60px;flex:0 0 auto;justify-content:center;gap:3px;min-height:36px;padding:6px;font-size:10px}.tabs #logout svg{width:14px;height:14px;margin:0}.client-header{gap:8px}.client-header .brand{font-size:13px;gap:7px}.client-header .whatsapp-logo{width:30px;height:30px;flex-basis:30px}.client-header .whatsapp-logo svg{width:30px;height:30px}.client-username{font-size:12px}}
-
-/* Targeted client dashboard palette and theme tokens */
-:root{color-scheme:light;--client-bg:#F8FAFC;--client-surface:#FFFFFF;--client-text:#0F172A;--client-border:#E2E8F0}
-html,body{background:var(--client-bg)!important;color:var(--client-text)!important}
-.client-header{background:var(--client-surface)!important;color:var(--client-text)!important;border:1px solid var(--client-border)!important;border-radius:12px;padding:14px 18px}
-.client-header .brand,.client-username{color:var(--client-text)!important}.client-header .theme-toggle{background:#F8FAFC!important;color:#0F172A!important;border:1px solid #CBD5E1!important}
-.tabs{background:var(--client-surface)!important;border-color:var(--client-border)!important}.tabs button{color:#334155!important}.tabs button.active{background:#EFF6FF!important;color:#1D4ED8!important;border-color:#BFDBFE!important}
-.tabs button[data-tab="dashboard"] svg{color:#2563EB!important}.tabs button[data-tab="instances"] svg{color:#16A34A!important}.tabs button[data-tab="contacts"] svg{color:#9333EA!important}.tabs button[data-tab="campaigns"] svg{color:#EA5808!important}.tabs button[data-tab="templates"] svg{color:#DB2777!important}.tabs button[data-tab="webhooks"] svg{color:#0D9488!important}
-.card,section,.qr-panel{background:var(--client-surface)!important;color:var(--client-text)!important;border-color:var(--client-border)!important}
-input,textarea,select{background:#fff!important;color:#0F172A!important;border-color:#CBD5E1!important}h1,h2,h3,h4{font-weight:750;letter-spacing:-.02em;color:var(--client-text)}label,.field-label,button,.tabs button{font-weight:600}.metric{font-weight:800}
-html[data-theme="dark"]{color-scheme:dark;--client-bg:#0B1220;--client-surface:#111C2E;--client-text:#F1F5F9;--client-border:#334155}
-html[data-theme="dark"],html[data-theme="dark"] body{background:var(--client-bg)!important;color:var(--client-text)!important}
-html[data-theme="dark"] .client-header,html[data-theme="dark"] .tabs,html[data-theme="dark"] .card,html[data-theme="dark"] section,html[data-theme="dark"] .qr-panel{background:var(--client-surface)!important;color:var(--client-text)!important;border-color:var(--client-border)!important}
-html[data-theme="dark"] .client-header .brand,html[data-theme="dark"] .client-username,html[data-theme="dark"] h1,html[data-theme="dark"] h2,html[data-theme="dark"] h3,html[data-theme="dark"] h4,html[data-theme="dark"] label{color:var(--client-text)!important}
-html[data-theme="dark"] .tabs button{background:#17243A!important;color:#CBD5E1!important;border-color:#334155!important}html[data-theme="dark"] .tabs button.active,html[data-theme="dark"] .tabs button:hover{background:#1E3A5F!important;color:#BFDBFE!important;border-color:#31547C!important}
-html[data-theme="dark"] input,html[data-theme="dark"] textarea,html[data-theme="dark"] select{background:#0B1220!important;color:#F1F5F9!important;border-color:#475569!important}
-html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:var(--client-border)!important;color:var(--client-text)}html[data-theme="dark"] th{background:#17243A!important}
-html[data-theme="dark"] .muted{color:#CBD5E1!important}html[data-theme="dark"] .dev-credit{color:#94A3B8!important}html[data-theme="dark"] .dev-credit a{color:#86EFAC!important}
-html[data-theme="dark"] .client-header .theme-toggle{background:#1E293B!important;color:#F1F5F9!important;border-color:#475569!important}
-html[data-theme="dark"] .connection-badge[data-state="connected"],html[data-theme="dark"] .qr-panel .status[data-state="open"]{background:#14532D!important;color:#DCFCE7!important}html[data-theme="dark"] .qr-panel .status[data-state="close"]{background:#7F1D1D!important;color:#FEE2E2!important}
-html[data-theme="dark"] .more-menu-panel,html[data-theme="dark"] .more-menu-panel button{background:#111C2E!important;color:#F1F5F9!important;border-color:#334155!important}
-dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px;max-width:min(94vw,760px)}dialog::backdrop{background:rgba(15,23,42,.56)}html[data-theme="dark"] dialog{background:#111C2E;color:#F1F5F9;border-color:#475569}html[data-theme="dark"] dialog h1,html[data-theme="dark"] dialog h2,html[data-theme="dark"] dialog h3{color:#F1F5F9}
-
- /* Dashboard page refresh: WhatsApp green design system */
- .client-dashboard{--dash-green:#25D366;--dash-green-deep:#159B50;display:grid;gap:16px;color:#17212B}body:has(.client-dashboard){background:#F5F7F8!important}
- .connection-status.dashboard-connection-shell{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:14px 20px;background:#fff;border:1px solid #E7ECEF;border-radius:16px;box-shadow:0 4px 14px rgba(20,40,32,.06)}
- .connection-status.dashboard-connection-shell .connection-badge{font-size:14px;padding:7px 12px}
- .client-dashboard .dashboard-connect-link{min-height:48px}.client-dashboard .dashboard-view-all{min-height:40px;padding:6px 8px;border:0!important;background:transparent!important;color:#159B50!important;font-size:14px;font-weight:700}
- .client-dashboard .dashboard-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
- .client-dashboard .dashboard-stat{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;margin:0;padding:18px 20px;border:1px solid #E7ECEF!important;border-radius:16px!important;box-shadow:0 4px 14px rgba(20,40,32,.055)!important}
- .client-dashboard .dashboard-stat-icon,.client-dashboard .action-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;font-size:25px;font-weight:700}.client-dashboard .dashboard-stat-icon svg,.client-dashboard .action-icon svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
- .client-dashboard .icon-whatsapp,.client-dashboard .action-whatsapp{background:#DCFCE8;color:#159B50}.client-dashboard .icon-connected{background:#FEE8E6;color:#C84B43}.client-dashboard .icon-contacts,.client-dashboard .action-contacts{background:#E0F2FE;color:#1682B5}.client-dashboard .icon-campaigns,.client-dashboard .action-campaigns{background:#F3E8FF;color:#9333B8}.client-dashboard .action-templates{background:#FCE7F3;color:#C02678}
- .client-dashboard .dashboard-stat-label{margin-top:4px;color:#66717B;font-size:14px;font-weight:500}
- .client-dashboard .dashboard-stat .metric{margin:0;color:#111827!important;font-size:36px;line-height:1.15;font-weight:750!important;letter-spacing:-.04em}
- .client-dashboard .dashboard-stat small{display:flex;align-items:center;gap:7px;margin-top:2px;color:#77818B;font-size:13px}
- .client-dashboard .status-dot{width:9px;height:9px;border-radius:50%}.client-dashboard .dot-success{background:#25B76A}.client-dashboard .dot-danger{background:#E56B6B}
- .client-dashboard .dashboard-panel{margin:0;padding:18px 20px;border:1px solid #E7ECEF!important;border-radius:16px!important;box-shadow:0 4px 14px rgba(20,40,32,.055)!important}
- .client-dashboard .dashboard-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
- .client-dashboard .dashboard-panel-head h2{margin:0;color:#17212B!important;font-size:20px;line-height:1.3;font-weight:750!important;letter-spacing:-.025em}
- .client-dashboard .dashboard-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .client-dashboard .dashboard-action{display:flex;align-items:center;gap:12px;min-width:0;min-height:48px;padding:8px 12px;text-align:left;background:#fff!important;border:1px solid #DDE4E8!important;border-radius:12px!important;color:#17212B!important;font-size:14px;font-weight:600!important}
- .client-dashboard .dashboard-action .action-icon{width:38px;height:38px;flex:0 0 38px;border-radius:11px;font-size:20px}.client-dashboard .dashboard-action .action-arrow{margin-left:auto;color:#7C8790;font-size:20px}.client-dashboard .dashboard-action:hover{background:#F8FCF9!important;border-color:#9EDDB7!important}
- .client-dashboard .dashboard-campaign-list{display:grid}.client-dashboard .dashboard-campaign{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:10px 2px;border-bottom:1px solid #E9EEF0;color:#17212B;text-decoration:none}.client-dashboard .dashboard-campaign:last-child{border-bottom:0}
- .client-dashboard .campaign-check{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:#DCFCE8;color:#159B50;font-weight:800}
- .client-dashboard .campaign-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}.client-dashboard .campaign-name small{color:#7C8790;font-size:13px;font-weight:400}
- .client-dashboard .status-pill{flex:0 0 auto;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:650}.client-dashboard .status-completed,.client-dashboard .status-delivered{background:#DCFCE8;color:#16834A}.client-dashboard .status-partial,.client-dashboard .status-pending{background:#FFF1D6;color:#A66A12}.client-dashboard .status-failed,.client-dashboard .status-disconnected{background:#FEE2E2;color:#B42318}.client-dashboard .status-inactive{background:#EEF1F3;color:#64717B}
- .client-dashboard .campaign-arrow{color:#9AA4AC;font-size:22px}.client-dashboard .dashboard-empty{margin:8px 0;color:#77818B}
- .client-help-floating{position:fixed;z-index:25;right:22px;bottom:24px;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:#25D366;color:#063B20!important;box-shadow:0 6px 18px rgba(21,155,80,.24);font-size:13px;font-weight:700;text-decoration:none}.client-help-floating>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid currentColor;border-radius:50%;font-size:14px}
- @media(min-width:768px) and (max-width:1199px){.client-dashboard .dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.client-help-floating{bottom:18px;right:18px}}
- @media(max-width:767px){.client-dashboard{gap:12px}.connection-status.dashboard-connection-shell{padding:12px 14px}.client-dashboard .dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.client-dashboard .dashboard-stat{padding:14px;gap:4px}.client-dashboard .dashboard-stat-icon{width:42px;height:42px;border-radius:12px;font-size:22px}.client-dashboard .dashboard-stat .metric{font-size:32px}.client-dashboard .dashboard-stat-label{font-size:13px}.client-dashboard .dashboard-panel{padding:14px}.client-dashboard .dashboard-panel-head h2{font-size:18px}.client-dashboard .dashboard-action-grid{gap:8px}.client-dashboard .dashboard-action{gap:8px;min-height:52px;padding:7px 8px;font-size:12px}.client-dashboard .dashboard-action .action-icon{width:32px;height:32px;flex-basis:32px;font-size:17px}.client-dashboard .dashboard-campaign{gap:8px;min-height:54px}.client-dashboard .campaign-name{font-size:12px}.client-dashboard .campaign-name small{font-size:11px}.client-dashboard .status-pill{padding:4px 7px;font-size:10px}.client-help-floating{right:12px;bottom:78px;padding:8px 11px}.client-help-label{display:none}.tabs button[data-tab]{display:flex!important;flex:1 1 0!important;min-width:0!important}.tabs .more-menu,.tabs #logout{display:none!important}}
- @media(min-width:1200px){.client-dashboard .dashboard-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
- html[data-theme="dark"] body:has(.client-dashboard){background:#0B141A!important}html[data-theme="dark"] .connection-status.dashboard-connection-shell{background:#17232B!important;border-color:#334155!important}html[data-theme="dark"] .client-dashboard .dashboard-stat,html[data-theme="dark"] .client-dashboard .dashboard-panel{background:#17232B!important;border-color:#334155!important;color:#F1F5F9!important}
- html[data-theme="dark"] .client-dashboard .dashboard-panel-head h2,html[data-theme="dark"] .client-dashboard .dashboard-stat .metric,html[data-theme="dark"] .client-dashboard .dashboard-action,html[data-theme="dark"] .client-dashboard .dashboard-campaign{color:#F1F5F9!important}
- html[data-theme="dark"] .client-dashboard .dashboard-stat-label,html[data-theme="dark"] .client-dashboard .dashboard-stat small,html[data-theme="dark"] .client-dashboard .campaign-name small{color:#B6C2CC!important}
- html[data-theme="dark"] .client-dashboard .dashboard-action{background:#1E293B!important;border-color:#475569!important}html[data-theme="dark"] .client-dashboard .dashboard-campaign{border-color:#334155}html[data-theme="dark"] .client-dashboard .status-inactive{background:#334155;color:#E2E8F0}
- </style><link rel="stylesheet" href="/dashboard-theme.css"><main class="wrap"><div id="login" class="card login"><div class="login-brand" aria-label="Auto WhatsApp Sender">${whatsappLogoMarkup()}<span>Auto WhatsApp Sender</span></div><h2>Client Login</h2><label for="username">Username</label><input id="username" autocomplete="username" required maxlength="40"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="200"><label for="clientCode">Client Code</label><input id="clientCode" autocomplete="off" required maxlength="32"><button class="primary" id="loginBtn">Login</button><p id="loginError" role="alert"></p></div><div id="app" class="hidden"><header class="client-header"><div class="brand">${whatsappLogoMarkup()}Auto WhatsApp Sender</div><span id="tenantTitle" class="client-username">Client</span><button type="button" id="clientThemeToggle" class="theme-toggle" aria-label="Toggle colour theme">Dark mode</button></header><div class="connection-status"><span id="connectionBadge" class="connection-badge" role="status">Checking WhatsApp connection</span></div><nav class="tabs"><button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg> Dashboard</button><button data-tab="instances"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h8v8H8z"/></svg> Instance</button><button data-tab="contacts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.4-5 6-5s6 1.8 6 5M17 8h4M19 6v4M17 15c2.5.2 4 1.8 4 4"/></svg> Contacts</button><button data-tab="campaigns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Z"/><path d="m11 14 5-5"/></svg> Campaigns</button><button data-tab="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg> Templates</button><button data-tab="webhooks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m8 11 8-4M8 13l8 4"/></svg> Webhooks</button><details class="more-menu"><summary aria-label="Open more options">More</summary><div class="more-menu-panel" aria-label="More options"><button type="button" data-more-tab="templates" data-more-action="templates">Templates</button><button type="button" data-more-tab="webhooks" data-more-action="webhooks">Webhooks</button><button type="button" data-more-action="help">Help &amp; Support</button><button type="button" data-more-action="logout">Log out</button></div></details><button type="button" id="logout" aria-label="Log out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Logout</span></button></nav><div id="msg"></div><div id="content"></div><a class="client-help-floating" href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer" aria-label="Need help? Contact developer Muhammad Shahzad on WhatsApp"><span aria-hidden="true">?</span><span class="client-help-label">Need help?</span></a></div><footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></footer></main><script src="/client-dashboard.js" defer></script></html>`;
+  async function showQr(id){
+    if(!id)return say('Instance created; refresh the instance list to load its QR.');
+    if(window.clientQrTimer)clearInterval(window.clientQrTimer);
+    let seconds=30;
+    const host=$('qr');
+    if(!host)return say('QR area is unavailable. Open Instances and try QR / Refresh.');
+    host.innerHTML='<div class="qr-panel"><div class="row"><strong>Scan with WhatsApp → Linked devices</strong><span id="qrTimer">Loading QR…</span></div><p class="muted" role="status" aria-live="polite">Requesting a secure connection QR code…</p></div>';
+    const panel=host.querySelector('.qr-panel');
+    const load=async()=>{
+      try{
+        const j=await api('/api/client/instances/'+id+'/connect');
+        const d=j.data||{},base=d.base64||d.qrcode?.base64;
+        panel.innerHTML='<div class="row"><strong>Scan with WhatsApp → Linked devices</strong><span id="qrTimer">Refresh in 30s</span></div>'+(base?'<img class="qr" alt="WhatsApp connection QR code" src="'+(String(base).startsWith('data:')?base:'data:image/png;base64,'+base)+'">':'<div class="qr-error" role="status">QR unavailable. Check the connection and retry.</div>')+(j.webhookError?'<p class="qr-error" role="alert">Evolution webhook registration failed: '+esc(j.webhookError)+'</p>':'')+'<div class="row"><button id="qrRefresh">Refresh QR</button><button id="qrReconnect">Reconnect</button></div><p class="status" id="qrStatus" data-state="connecting" role="status">Connecting — waiting for scan</p>';
+        $('qrRefresh').onclick=()=>{seconds=30;load()};
+        $('qrReconnect').onclick=async()=>{try{await api('/api/client/instances/'+id+'/reconnect',{method:'POST'});seconds=30;load()}catch(e){say(e.message)}};
+      }catch(e){
+        panel.innerHTML='<div class="row"><strong>WhatsApp connection QR</strong></div><div class="qr-error" role="alert">QR could not be loaded: '+esc(e.message)+'</div><div class="row"><button id="qrRefresh">Retry QR</button></div>';
+        $('qrRefresh').onclick=()=>{seconds=30;load()};
+        say('QR error: '+e.message);
+      }
+    };
+    await load();
+    window.clientQrTimer=setInterval(()=>{
+      seconds--;
+      const timer=$('qrTimer');
+      if(timer)timer.textContent='Refresh in '+seconds+'s';
+      if(seconds<=0){seconds=30;load()}
+      api('/api/client/instances/'+id+'/status').then(x=>{
+        const state=x.data?.instance?.state||x.data?.state||'unknown';
+        const status=$('qrStatus');
+        if(status){
+          status.textContent=state==='open'?'Connected':state==='close'?'Disconnected — reconnect or scan a new QR':'Connecting — waiting for scan';
+          status.dataset.state=state==='open'?'open':state==='close'?'close':'connecting';
+        }
+        if(state==='open'){clearInterval(window.clientQrTimer);window.clientQrTimer=null}
+      }).catch(()=>{});
+    },1000);
+  }
   const clientPage=(_req,res)=>res.set('Cache-Control','no-store').type('html').send(clientHtml);
   app.get('/client',clientPage);app.get('/client/',clientPage);
   app.get('/client-dashboard.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(clientDashboardScript));
