@@ -291,5 +291,15 @@ html[data-theme="dark"] .status-pill.disabled, html[data-theme="dark"] .status-p
  .client-help-floating { bottom:132px !important; }
 }
 
+
+@media (min-width:640px) and (max-width:1023px) {
+ html, body { max-width:100%; overflow-x:hidden !important; }
+ .client-admin-content { margin-left:224px !important; width:calc(100vw - 224px) !important; max-width:calc(100vw - 224px) !important; box-sizing:border-box !important; padding:22px 14px 90px !important; overflow-x:hidden !important; }
+ .client-admin-content #rows table tbody tr { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+ .client-admin-content #rows table td:last-child { grid-column:1 / -1; flex-direction:row !important; justify-content:flex-end !important; }
+ .client-admin-content #rows table td { overflow-wrap:anywhere; }
+ .client-admin-content .table-tools { flex-wrap:wrap !important; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
