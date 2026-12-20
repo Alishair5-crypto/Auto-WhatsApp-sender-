@@ -227,5 +227,39 @@ th, td { overflow-wrap:anywhere; }
  .shell, .client-admin-content, .wrap { margin:0 !important; padding:70px 18px 110px !important; }
 }
 
+
+/* Admin client administration: retain existing row fields and turn each API row into a card. */
+.client-admin-content #create { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; }
+.client-admin-content #create h3, .client-admin-content #create p, .client-admin-content #create button { grid-column:1 / -1; }
+.client-admin-content #create input { width:100%; max-width:none; margin:0; }
+.client-admin-content #rows .scroll { overflow:visible !important; }
+.client-admin-content #rows table { display:block; width:100%; min-width:0; }
+.client-admin-content #rows table tr:has(th) { display:none; }
+.client-admin-content #rows table tbody { display:grid; gap:12px; }
+.client-admin-content #rows table tbody tr { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px 14px; padding:16px; margin:0; border:1px solid var(--ds-border); border-radius:14px; background:var(--ds-surface); box-shadow:0 2px 10px rgba(15,23,42,.05); }
+.client-admin-content #rows table td { display:flex; flex-direction:column; min-width:0; gap:3px; padding:3px 0; border:0; overflow-wrap:anywhere; }
+.client-admin-content #rows table td::before { content:attr(data-label); color:var(--ds-muted); font-size:10px; font-weight:650; }
+.client-admin-content #rows table td:first-child { grid-column:span 2; font-weight:700; }
+.client-admin-content #rows table td:last-child { justify-content:center; }
+.client-admin-content .table-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
+.client-admin-content .table-tools input { flex:1 1 220px; max-width:none; margin:0; }
+.client-admin-content .table-tools select { min-width:140px; }
+.client-dashboard .dashboard-stat, .client-dashboard .dashboard-panel { border-radius:14px !important; box-shadow:0 2px 10px rgba(15,23,42,.055) !important; }
+.client-dashboard .dashboard-stat-icon, .client-dashboard .dashboard-action-icon { background:#E8F7EF !important; color:#128052 !important; }
+.client-dashboard .dashboard-stat .metric, .client-dashboard .dashboard-panel-head h2 { color:var(--ds-text) !important; }
+.client-dashboard .dashboard-action { border-radius:12px !important; }
+.client-dashboard .status-active, .client-dashboard .status-connected { background:#E8F7EF !important; color:#128052 !important; }
+.client-dashboard .status-inactive, .client-dashboard .status-disconnected { background:#FEE2E2 !important; color:#B91C1C !important; }
+.client-dashboard button.primary, .client-dashboard .primary { background:#16A36A !important; border-color:#16A36A !important; }
+@media (max-width:639px) {
+ .client-admin-content #create { grid-template-columns:1fr; }
+ .client-admin-content #rows table tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px; }
+ .client-admin-content #rows table td:first-child { grid-column:1 / -1; }
+ .client-admin-content #rows table td:last-child { grid-column:1 / -1; flex-direction:row; justify-content:flex-end; }
+ .client-admin-content #rows table td:last-child::before { content:none; }
+ .client-admin-content .table-tools { align-items:stretch; }
+ .client-admin-content .table-tools input, .client-admin-content .table-tools select { flex:1 1 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
