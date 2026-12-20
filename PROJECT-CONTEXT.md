@@ -1041,3 +1041,5 @@
 - Progress estimate remains 99.5%; PR #59 verification and owner screenshot approval are pending.
 
 - Additional spacing/test refinements: latest source commit `92a3cf2c56b04f802284962eea4f5d7ffa2ee870` increases mobile `.wrap` bottom padding to 160px plus device safe-area inset, separating the footer from both the floating Help pill and bottom navigation; Playwright commit `07243e344e823882a322ccf4a73a2c42c8cc4401` scrolls to the document end before asserting the footer, Help pill and nav do not overlap.
+
+- Visual QA iteration: Backend QA run #901 failed only the new 390px non-overlap assertion: Help pill bottom was 768px while bottom-nav top was 773px (5px gap, below the required 8px). The footer itself was fully visible and clear. Raised the mobile pill by 16px (bottom offset now 92px + safe-area inset) and changed the campaign screenshot to a viewport capture centered on Campaign History so all three cards are readable. Fix commits: source `97b14583130e718b6d91fbb949088a9213a97fe6`, Playwright `04265bc32badcf4b8b7ec3cabf3f48adb7a924a9`. New CI required; #901 is not green and must not be used as release approval.
