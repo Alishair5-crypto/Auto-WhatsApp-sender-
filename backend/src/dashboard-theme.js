@@ -271,5 +271,25 @@ th, td { overflow-wrap:anywhere; }
 .instance-more > div button { justify-content:flex-start; width:100%; }
 html[data-theme="dark"] .instance-more > div { background:var(--ds-surface); border-color:var(--ds-border); }
 
+
+/* Campaign workflow: existing form controls only; no draft action is fabricated. */
+#sendCampaign, #send, #create { background:#16A36A !important; border-color:#16A36A !important; color:#fff !important; }
+#sendCampaign, #send { position:sticky; bottom:78px; z-index:8; box-shadow:0 5px 18px rgba(22,163,106,.18); }
+#campName, #campInstance, #campGroup, #campContacts, #campTemplate, #campMessage, #campMode, #campTime,
+#message, #campName, #campInstance, #campContacts, #template, #campaignMode, #campaignImageFile, #campaignDelay,
+#campaignLimit, #dailyLimit, #startMode, #schedule, #failureLimit { max-width:100%; }
+.status-pill { display:inline-flex; align-items:center; gap:5px; width:max-content; max-width:100%; padding:4px 9px; border-radius:999px; background:#E8F7EF; color:#128052; font-size:12px; font-weight:650; }
+.status-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.status-pill.disabled, .status-pill.disconnected { background:#FEE2E2; color:#B91C1C; }
+html[data-theme="dark"] .status-pill { background:#14532D; color:#86EFAC; }
+html[data-theme="dark"] .status-pill.disabled, html[data-theme="dark"] .status-pill.disconnected { background:#7F1D1D; color:#FCA5A5; }
+@media (max-width:639px) {
+ .nav { top:auto !important; left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; height:auto !important; padding:6px 8px calc(6px + env(safe-area-inset-bottom)) !important; flex-direction:row !important; align-items:center !important; justify-content:space-around !important; z-index:40 !important; }
+ .nav a { flex:1 1 0 !important; min-width:0 !important; justify-content:center !important; padding:7px 3px !important; font-size:11px !important; }
+ .tabs button[data-tab="templates"], .tabs button[data-tab="webhooks"], .tabs #logout { display:none !important; }
+ .tabs { display:flex !important; justify-content:space-around !important; gap:2px !important; }
+ .client-help-floating { bottom:112px !important; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
