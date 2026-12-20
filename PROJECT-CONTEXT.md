@@ -1016,3 +1016,13 @@
 - Backup branch `backup/before-dashboard-redesign` remains protected and must be retained. Production deployment remains explicitly paused.
 
 - Follow-up CI trigger adjustment: `.github/workflows/backend-qa.yml` now includes `ui/client-dashboard-whatsapp-green` in its push branch allowlist so pushes on this PR branch can run Backend QA. Workflow change commit: `e031e169c4135ab4ade650329b722c06cb1ed550`. GitHub currently reports no Actions run for the latest branch commit yet; verification is therefore still pending and PR #58 must remain unmerged.
+
+
+## Client mobile footer visibility follow-up — 2026-12-20
+- Owner reported the developer footer was clipped/obscured by the fixed mobile bottom navigation at 390px.
+- Branch `fix/client-mobile-credit-safe-area` from main commit `364f9c38e8d89db62a5a9b3377656bd500667618`; source commit `f07ca4b50f04f04d7040ac99fc161692e503fd57` changes only `backend/src/client-dashboard.js`.
+- Mobile page bottom padding now reserves 112px plus the device safe-area inset so the footer can scroll fully above the fixed bottom navigation. Footer copy/link remains `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`; text wrapping is enabled to prevent clipping at narrow widths.
+- Mobile floating green Help link is moved into normal document flow after the page content, so it cannot overlay content or the fixed bottom nav. Its action remains a direct WhatsApp link (not an in-app dialog). Desktop positioning is unchanged.
+- The Help tab Support section already contains the exact clickable developer credit and was preserved unchanged.
+- Build, Playwright 390px screenshot, Node tests, npm audit, PR CI, review/merge and Railway production deploy are pending. Do not merge until current-head CI and mobile visual proof are green. Owner notes merge to main auto-deploys Railway; no manual production deploy is authorized.
+- Progress remains 99.5%; this focused UI fix is in progress.
