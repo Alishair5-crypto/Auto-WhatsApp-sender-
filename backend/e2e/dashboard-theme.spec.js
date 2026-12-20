@@ -65,6 +65,65 @@ test('all three dashboards remain within mobile, tablet and desktop viewports', 
   }
 });
 
+
+test('Client mobile campaign cards, floating Help pill and complete footer at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/client/**', async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname;
+    if (path === '/api/client/login' && request.method() === 'POST') {
+      return route.fulfill({ json: { success: true, token: 'qa-client-token', client: { username: 'tenant-alpha', clientCode: 'QA-01' } } });
+    }
+    if (path === '/api/client/instances') return route.fulfill({ json: { success: true, instances: [], instanceLimit: 2 } });
+    if (path === '/api/client/dashboard-stats') return route.fulfill({ json: { success: true, totalContacts: 12, totalCampaigns: 3, recentCampaigns: [{ id: 1, name: 'Spring Campaign', status: 'completed' }, { id: 2, name: 'Ramadan Follow-up', status: 'completed' }, { id: 3, name: 'Customer Updates', status: 'sending' }] } });
+    if (path === '/api/client/contacts') return route.fulfill({ json: { success: true, contacts: [], pages: 1, total: 0, consent: { opted_in: 0, not_opted_in: 0 } } });
+    if (path === '/api/client/templates') return route.fulfill({ json: { success: true, templates: [] } });
+    if (path === '/api/client/campaigns') return route.fulfill({ json: { success: true, page: 1, pages: 1, total: 3, campaigns: [
+      { id: 31, name: 'Spring Campaign - Long Name for Ellipsis Verification', status: 'completed', status_reason: 'Completed', total: 120, sent: 120, delivered: 118, failed: 2, campaign_limit: 150 },
+      { id: 32, name: 'Ramadan Follow-up', status: 'sending', status_reason: 'Sending', total: 80, sent: 42, delivered: 40, failed: 2, campaign_limit: 100 },
+      { id: 33, name: 'Customer Updates', status: 'paused', status_reason: 'Paused', total: 55, sent: 30, delivered: 28, failed: 2, campaign_limit: 75 }
+    ] } });
+    return route.fulfill({ json: { success: true } });
+  });
+
+  await page.goto('http://127.0.0.1:4174/client');
+  await page.locator('#username').fill('tenant-alpha');
+  await page.locator('#password').fill('qa-password');
+  await page.locator('#clientCode').fill('QA-01');
+  await page.locator('#loginBtn').click();
+  await expect(page.locator('.client-dashboard')).toBeVisible();
+  await expect(page.locator('.dashboard-campaign')).toHaveCount(3);
+  await expect(page.locator('.dashboard-campaign .campaign-name small')).toHaveCount(0);
+
+  await page.locator('[data-tab="campaigns"]').click();
+  await expect(page.locator('.campaign-mobile-card')).toHaveCount(3);
+  await expect(page.locator('.campaign-history-desktop')).toBeHidden();
+  await expect(page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-head h4')).toContainText('Spring Campaign');
+  expect(await page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-stats').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
+  await expect(page.locator('.campaign-mobile-card [data-report]').first()).toBeVisible();
+  await page.locator('.campaign-history-layout').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/dashboard-ui/client-campaigns-mobile-390.png', animations: 'disabled' });
+
+  const help = page.locator('.client-help-floating');
+  const nav = page.locator('.tabs');
+  const footer = page.locator('footer.dev-credit');
+  await expect(help).toBeVisible();
+  await expect(help).toContainText('Help');
+  await expect(help).toHaveAttribute('href', 'https://wa.me/923046093592');
+  await expect(nav).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText('Developed by Muhammad Shahzad | Need Help? WhatsApp:');
+  await expect(footer.locator('a')).toHaveText('03046093592');
+  await expect(footer.locator('a')).toHaveAttribute('href', 'https://wa.me/923046093592');
+  const boxes = await Promise.all([help, nav, footer].map(locator => locator.boundingBox()));
+  expect(boxes.every(Boolean)).toBe(true);
+  expect(boxes[0].y + boxes[0].height).toBeLessThanOrEqual(boxes[1].y - 8);
+  expect(boxes[2].y + boxes[2].height).toBeLessThanOrEqual(boxes[1].y - 8);
+  const intersects = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+  expect(intersects(boxes[0], boxes[2])).toBe(false);
+  await page.screenshot({ path: 'test-results/dashboard-ui/client-footer-help-mobile-390.png', animations: 'disabled' });
+});
+
 test('inline-styled dialogs remain readable in light and dark themes', async ({ page }) => {
   await page.goto('/client');
   for (const mode of ['light', 'dark']) {

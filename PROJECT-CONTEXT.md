@@ -1016,3 +1016,42 @@
 - Backup branch `backup/before-dashboard-redesign` remains protected and must be retained. Production deployment remains explicitly paused.
 
 - Follow-up CI trigger adjustment: `.github/workflows/backend-qa.yml` now includes `ui/client-dashboard-whatsapp-green` in its push branch allowlist so pushes on this PR branch can run Backend QA. Workflow change commit: `e031e169c4135ab4ade650329b722c06cb1ed550`. GitHub currently reports no Actions run for the latest branch commit yet; verification is therefore still pending and PR #58 must remain unmerged.
+
+
+## Client mobile footer visibility follow-up — 2026-12-20
+- Owner reported the developer footer was clipped/obscured by the fixed mobile bottom navigation at 390px.
+- Branch `fix/client-mobile-credit-safe-area` from main commit `364f9c38e8d89db62a5a9b3377656bd500667618`; source commit `f07ca4b50f04f04d7040ac99fc161692e503fd57` changes only `backend/src/client-dashboard.js`.
+- Mobile page bottom padding now reserves 112px plus the device safe-area inset so the footer can scroll fully above the fixed bottom navigation. Footer copy/link remains `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`; text wrapping is enabled to prevent clipping at narrow widths.
+- Mobile floating green Help link is moved into normal document flow after the page content, so it cannot overlay content or the fixed bottom nav. Its action remains a direct WhatsApp link (not an in-app dialog). Desktop positioning is unchanged.
+- The Help tab Support section already contains the exact clickable developer credit and was preserved unchanged.
+- Build, Playwright 390px screenshot, Node tests, npm audit, PR CI, review/merge and Railway production deploy are pending. Do not merge until current-head CI and mobile visual proof are green. Owner notes merge to main auto-deploys Railway; no manual production deploy is authorized.
+- Progress remains 99.5%; this focused UI fix is in progress.
+
+
+## PR #59 — mobile Help and campaign cards follow-up — 2026-12-20
+- Owner requested additional work on the same PR before any merge; PR #59 remains OPEN and MUST NOT be merged until the owner approves the 390px screenshots and current-head CI is green. Merge to main auto-deploys Railway.
+- Branch: `fix/client-mobile-credit-safe-area`. Latest implementation commits include `3f4df75e00de1ad88fb0046ad3b9b0bf5639e67d` (Help pill, recent campaign duplicate text removal and campaign responsive card markup), `f6990987b81ec7762e9728545fee47db8a16e082` (campaign card visibility), and `2b542d47f7dc27080b8ea65a240ceb6b98acf6ec` (390px Playwright assertion).
+- Help button: replaced the question-mark circle with a floating WhatsApp-green pill, white inline WhatsApp SVG and “Help” label. It remains a fixed bottom-right link to `https://wa.me/923046093592`; mobile bottom offset is above the fixed navigation with a safe-area inset. It is not moved into page flow.
+- Footer: retain the mobile `.wrap` bottom padding of 112px plus `env(safe-area-inset-bottom)`, wrapping the full developer credit and keeping its number clickable to the same WhatsApp URL.
+- Recent campaign dashboard rows no longer repeat the status as “· Completed”; the status badge remains.
+- Campaign history: desktop table markup remains unchanged and is hidden only below 640px; mobile uses cards with a single-line ellipsized name and status badge, four stat columns (Total/Sent/Delivered/Failed), and Report / optional Retry actions.
+- Other Client tables reviewed: Instances, Contacts, campaign recipient report, webhook deliveries and saved pool campaigns remain inside horizontally scrollable wrappers with a 540px table minimum; they do not use the squeezed campaign-history table layout, so no unrelated table behavior was changed.
+- Added a Playwright 390px regression test with a QA-only mocked tenant/campaign response. It captures `client-campaigns-mobile-390.png` and `client-footer-help-mobile-390.png`, checks at least three cards, four stats columns, duplicate recent-status removal, exact WhatsApp hrefs, and non-overlap between footer, Help pill and bottom nav.
+- Current-head CI, screenshots visual review, npm build/tests/audit proof and merge are pending. Do not merge or deploy until CI is green and the owner approves both screenshots. No production deployment was triggered.
+- Progress estimate remains 99.5%; PR #59 verification and owner screenshot approval are pending.
+
+- Additional spacing/test refinements: latest source commit `92a3cf2c56b04f802284962eea4f5d7ffa2ee870` increases mobile `.wrap` bottom padding to 160px plus device safe-area inset, separating the footer from both the floating Help pill and bottom navigation; Playwright commit `07243e344e823882a322ccf4a73a2c42c8cc4401` scrolls to the document end before asserting the footer, Help pill and nav do not overlap.
+
+- Visual QA iteration: Backend QA run #901 failed only the new 390px non-overlap assertion: Help pill bottom was 768px while bottom-nav top was 773px (5px gap, below the required 8px). The footer itself was fully visible and clear. Raised the mobile pill by 16px (bottom offset now 92px + safe-area inset) and changed the campaign screenshot to a viewport capture centered on Campaign History so all three cards are readable. Fix commits: source `97b14583130e718b6d91fbb949088a9213a97fe6`, Playwright `04265bc32badcf4b8b7ec3cabf3f48adb7a924a9`. New CI required; #901 is not green and must not be used as release approval.
+
+
+## PR #59 mobile fixes — verification complete, awaiting screenshot approval — 2026-12-20
+- Latest PR head: `3b6c34ba6d4ac260e0282a4602eaebc6e089c83f`; PR #59 remains OPEN, mergeable, and NOT MERGED. Current `main` remains `364f9c38e8d89db62a5a9b3377656bd500667618`.
+- Latest-head GitHub Actions Backend QA run #904 (`50613509694`) SUCCESS: npm install PASS; `npm run build` PASS (all dashboard/server modules syntax checked); Playwright 18/18 PASS; Node tests 116/116 PASS; `npm audit --audit-level=high` PASS, 0 vulnerabilities. Job all steps completed successfully.
+- 390px Playwright regression test passes. Screenshot artifact from run #904: `webhook-playwright-evidence` artifact ID `17360549321`. Captures: `client-campaigns-mobile-390.png` (390×844, three cards) and `client-footer-help-mobile-390.png` (390×844, full developer credit, floating Help pill and bottom navigation).
+- Visual review of both captures: campaign cards show ellipsized long name, badge and four aligned stats; footer text/link is fully visible and clickable; Help pill has a clear gap above nav and does not overlap footer; nav is fully visible. These are QA-only fixture screenshots with mocked tenant/campaign data, not screenshots from a live production tenant.
+- Previous CI #901 failed only the new overlap assertion due to a 5px Help/nav gap; corrected by raising the pill and run #904 now passes the full 390px test. Do not treat prior failed runs #897–#902 as current status; #904 is green on the latest PR head.
+- Other Client tables checked: Instances, Contacts, campaign recipient report, webhook deliveries and saved pool campaigns retain their existing horizontal scroll treatment; no other squeezed table requiring the campaign-card pattern was found.
+- Developer credit verification: Client footer YES; Help-tab Support credit YES; Admin developer credit and WhatsApp number YES. Number links use `https://wa.me/923046093592`.
+- No production deploy. Merge is explicitly blocked pending owner approval of both screenshots because merging to main auto-deploys Railway. Wait for owner approval; do not merge automatically.
+- Progress remains 99.5%; implementation and CI complete, owner screenshot approval/merge pending.
