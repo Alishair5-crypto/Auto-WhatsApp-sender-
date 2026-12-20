@@ -1039,3 +1039,5 @@
 - Added a Playwright 390px regression test with a QA-only mocked tenant/campaign response. It captures `client-campaigns-mobile-390.png` and `client-footer-help-mobile-390.png`, checks at least three cards, four stats columns, duplicate recent-status removal, exact WhatsApp hrefs, and non-overlap between footer, Help pill and bottom nav.
 - Current-head CI, screenshots visual review, npm build/tests/audit proof and merge are pending. Do not merge or deploy until CI is green and the owner approves both screenshots. No production deployment was triggered.
 - Progress estimate remains 99.5%; PR #59 verification and owner screenshot approval are pending.
+
+- Additional spacing/test refinements: latest source commit `92a3cf2c56b04f802284962eea4f5d7ffa2ee870` increases mobile `.wrap` bottom padding to 160px plus device safe-area inset, separating the footer from both the floating Help pill and bottom navigation; Playwright commit `07243e344e823882a322ccf4a73a2c42c8cc4401` scrolls to the document end before asserting the footer, Help pill and nav do not overlap.
