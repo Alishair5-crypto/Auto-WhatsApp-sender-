@@ -996,3 +996,23 @@
 - Remaining NOT DONE: authenticated Client Dashboard production screenshot. The Client login route was verified; a dedicated production test-client account is required for an authenticated tenant view. Do not share its password in chat; configure a temporary test account securely.
 - Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
 - Project progress: 99% → 99.5%. Phase 3 remains out of scope.
+
+## Client Dashboard WhatsApp-green redesign — 2026-12-20
+- PR #58: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/58, branch `ui/client-dashboard-whatsapp-green`.
+- UI-only change in `backend/src/client-dashboard.js`: client Dashboard metrics, connection banner, quick actions, recent campaign status rows, mobile six-item navigation, and floating developer Help link.
+- Existing `/api/client/instances` and `/api/client/dashboard-stats` calls and response fields are retained. No schema, API route, campaign execution, importer, webhook, auth, or tenant-isolation changes are intended.
+- Developer credit footer remains present with the required WhatsApp support link.
+- GitHub Actions Backend QA run #873 (attempt 1 and retry attempt 2) failed before any job steps were created; the job logs endpoint returned BlobNotFound. Build, Playwright, Node tests, npm audit, responsive browser QA, merge and Railway deployment are NOT VERIFIED. Do not merge or deploy until a fresh CI run completes successfully.
+- Progress remains 99.5%; this dashboard redesign is in progress and not yet released.
+- Follow-up visual refinements on the same PR branch: light dashboard background is `#F5F7F8`, dark mode explicitly restores its dark canvas and connection banner, dashboard action controls meet the 48px minimum, and scheduled/paused campaign states use the pending badge treatment. Latest UI commit: `ff3b26fd43983164ce91173c3d0ee3936d3c03ef`. CI still has no successful run for the latest head; do not treat the dashboard as tested or released.
+- Final dashboard icon pass replaces text glyphs with inline accessible SVG icons for WhatsApp, connection, contacts, campaigns and templates. Latest source commit: `98420884c6bd28868208435b3c2d295cbc74b537`. PR #58 remains open; no successful current-head CI/browser verification or production deployment has been recorded.
+- Developer Help control is now a shared floating client-shell link (not Dashboard-only), so it is available on every authenticated Client inner page and routes to the required `https://wa.me/923046093592`. This is a UI-only link; visual/browser verification remains pending with CI.
+
+
+## PR #58 QR panel regression follow-up — 2026-12-20
+- Inspected the current PR #58 client UI and E2E fixture: the Instances view still renders `<div id="qr"></div>`, `showQr()` still renders `.qr-panel`, and the regression assertion `#qr .qr-panel` is the correct selector. No selector rename occurred.
+- Fixed the UI loading behavior in `backend/src/client-dashboard.js`: after Create Instance resolves and the new instance is reloaded, the QR panel shell is inserted immediately with an accessible loading status before the QR-connect request completes. Successful responses populate the QR image and controls; request failures leave a visible, actionable error/retry panel. No backend route, API contract, database, authentication, or tenant-isolation code was changed. The E2E test was not deleted, skipped, or weakened.
+- Fix commit: `f3b35b019b1dfb1aa17b6a011959c107b3278641`. CI, local build/tests/audit and PR merge are pending; do not merge or deploy until the complete current-head CI is green.
+- Backup branch `backup/before-dashboard-redesign` remains protected and must be retained. Production deployment remains explicitly paused.
+
+- Follow-up CI trigger adjustment: `.github/workflows/backend-qa.yml` now includes `ui/client-dashboard-whatsapp-green` in its push branch allowlist so pushes on this PR branch can run Backend QA. Workflow change commit: `e031e169c4135ab4ade650329b722c06cb1ed550`. GitHub currently reports no Actions run for the latest branch commit yet; verification is therefore still pending and PR #58 must remain unmerged.
