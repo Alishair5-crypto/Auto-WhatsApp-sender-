@@ -1106,10 +1106,10 @@ html[data-theme="dark"] .more-menu-panel,html[data-theme="dark"] .more-menu-pane
 dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px;max-width:min(94vw,760px)}dialog::backdrop{background:rgba(15,23,42,.56)}html[data-theme="dark"] dialog{background:#111C2E;color:#F1F5F9;border-color:#475569}html[data-theme="dark"] dialog h1,html[data-theme="dark"] dialog h2,html[data-theme="dark"] dialog h3{color:#F1F5F9}
 
  /* Dashboard page refresh: WhatsApp green design system */
- .client-dashboard{--dash-green:#25D366;--dash-green-deep:#159B50;display:grid;gap:16px;color:#17212B}
+ .client-dashboard{--dash-green:#25D366;--dash-green-deep:#159B50;display:grid;gap:16px;color:#17212B}body:has(.client-dashboard){background:#F5F7F8!important}
  .connection-status.dashboard-connection-shell{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:14px 20px;background:#fff;border:1px solid #E7ECEF;border-radius:16px;box-shadow:0 4px 14px rgba(20,40,32,.06)}
  .connection-status.dashboard-connection-shell .connection-badge{font-size:14px;padding:7px 12px}
- .client-dashboard .dashboard-connect-link,.client-dashboard .dashboard-view-all{min-height:40px;padding:6px 8px;border:0!important;background:transparent!important;color:#159B50!important;font-size:14px;font-weight:700}
+ .client-dashboard .dashboard-connect-link{min-height:48px}.client-dashboard .dashboard-view-all{min-height:40px;padding:6px 8px;border:0!important;background:transparent!important;color:#159B50!important;font-size:14px;font-weight:700}
  .client-dashboard .dashboard-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
  .client-dashboard .dashboard-stat{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;margin:0;padding:18px 20px;border:1px solid #E7ECEF!important;border-radius:16px!important;box-shadow:0 4px 14px rgba(20,40,32,.055)!important}
  .client-dashboard .dashboard-stat-icon,.client-dashboard .action-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;font-size:25px;font-weight:700}
@@ -1122,7 +1122,7 @@ dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px
  .client-dashboard .dashboard-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
  .client-dashboard .dashboard-panel-head h2{margin:0;color:#17212B!important;font-size:20px;line-height:1.3;font-weight:750!important;letter-spacing:-.025em}
  .client-dashboard .dashboard-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .client-dashboard .dashboard-action{display:flex;align-items:center;gap:12px;min-width:0;min-height:52px;padding:8px 12px;text-align:left;background:#fff!important;border:1px solid #DDE4E8!important;border-radius:12px!important;color:#17212B!important;font-size:14px;font-weight:600!important}
+ .client-dashboard .dashboard-action{display:flex;align-items:center;gap:12px;min-width:0;min-height:48px;padding:8px 12px;text-align:left;background:#fff!important;border:1px solid #DDE4E8!important;border-radius:12px!important;color:#17212B!important;font-size:14px;font-weight:600!important}
  .client-dashboard .dashboard-action .action-icon{width:38px;height:38px;flex:0 0 38px;border-radius:11px;font-size:20px}.client-dashboard .dashboard-action .action-arrow{margin-left:auto;color:#7C8790;font-size:20px}.client-dashboard .dashboard-action:hover{background:#F8FCF9!important;border-color:#9EDDB7!important}
  .client-dashboard .dashboard-campaign-list{display:grid}.client-dashboard .dashboard-campaign{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:10px 2px;border-bottom:1px solid #E9EEF0;color:#17212B;text-decoration:none}.client-dashboard .dashboard-campaign:last-child{border-bottom:0}
  .client-dashboard .campaign-check{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:#DCFCE8;color:#159B50;font-weight:800}
