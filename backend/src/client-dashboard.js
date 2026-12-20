@@ -351,7 +351,7 @@ html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dar
   button.addEventListener('click',()=>{const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-label',show?'Hide password':'Show password');button.setAttribute('aria-pressed',String(show));button.innerHTML=show?eyeOff:eyeOn;button.querySelector('svg').style.cssText='width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round'});
   host.appendChild(button);
  }
- function scan(root=document){root.querySelectorAll('input[type="password"]').forEach(attach)}
+ function labelTables(root=document){root.querySelectorAll('table').forEach(table=>{const headers=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());if(!headers.length){const first=table.querySelector('tr');if(first)headers=[...first.querySelectorAll('th')].map(th=>th.textContent.trim())}table.querySelectorAll('tbody tr').forEach(row=>[...row.children].forEach((cell,index)=>{if(cell.tagName==='TD'&&headers[index]&&!cell.dataset.label)cell.dataset.label=headers[index]}))})}function scan(root=document){root.querySelectorAll('input[type="password"]').forEach(attach);labelTables(root)}
  scan(); new MutationObserver(()=>scan()).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script></html>`);
@@ -1210,7 +1210,7 @@ dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px
   button.addEventListener('click',()=>{const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-label',show?'Hide password':'Show password');button.setAttribute('aria-pressed',String(show));button.innerHTML=show?eyeOff:eyeOn;button.querySelector('svg').style.cssText='width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round'});
   host.appendChild(button);
  }
- function scan(root=document){root.querySelectorAll('input[type="password"]').forEach(attach)}
+ function labelTables(root=document){root.querySelectorAll('table').forEach(table=>{const headers=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());if(!headers.length){const first=table.querySelector('tr');if(first)headers=[...first.querySelectorAll('th')].map(th=>th.textContent.trim())}table.querySelectorAll('tbody tr').forEach(row=>[...row.children].forEach((cell,index)=>{if(cell.tagName==='TD'&&headers[index]&&!cell.dataset.label)cell.dataset.label=headers[index]}))})}function scan(root=document){root.querySelectorAll('input[type="password"]').forEach(attach);labelTables(root)}
  scan(); new MutationObserver(()=>scan()).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script></html>`;
