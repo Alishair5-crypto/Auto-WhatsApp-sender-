@@ -308,5 +308,10 @@ html[data-theme="dark"] .status-pill.disabled, html[data-theme="dark"] .status-p
  .client-admin-content #rows table td:last-child { grid-column:1 / -1; flex-direction:row !important; justify-content:flex-end !important; }
 }
 
+
+*, *::before, *::after { box-sizing:border-box; }
+.client-admin-content input, .client-admin-content select, .client-admin-content textarea, .client-admin-content button { box-sizing:border-box !important; max-width:100% !important; }
+.client-admin-content #create input { width:100% !important; max-width:100% !important; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
