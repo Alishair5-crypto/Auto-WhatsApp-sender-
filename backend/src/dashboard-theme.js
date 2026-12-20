@@ -189,7 +189,7 @@ button.primary:hover, .primary:hover { background:#128052 !important; border-col
 a { color:#128052; }
 .dev-credit { font-size:11px !important; line-height:1.35; padding:12px 8px !important; white-space:normal; }
 .dev-credit a { color:#128052 !important; }
-.help-fab { background:#16A36A !important; color:#fff !important; box-shadow:0 8px 22px rgba(22,163,106,.24) !important; }
+.help-fab, .client-help-floating { background:#16A36A !important; color:#fff !important; box-shadow:0 8px 22px rgba(22,163,106,.24) !important; }
 .top { min-height:64px; }
 input, textarea, select { min-height:40px; }
 .tablewrap, .scroll { max-width:100%; overflow-x:hidden !important; }
@@ -201,12 +201,13 @@ th, td { overflow-wrap:anywhere; }
  body { font-size:14px !important; }
  h1 { font-size:20px !important; } h2 { font-size:19px !important; } h3 { font-size:17px !important; }
  .shell, .client-admin-content, .wrap { width:auto !important; max-width:100% !important; margin:0 !important; padding:68px 12px 116px !important; }
- .admin-switch-nav { top:auto !important; left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; height:auto !important; padding:6px 8px calc(6px + env(safe-area-inset-bottom)) !important; gap:2px !important; z-index:40 !important; }
- .admin-switch-nav a { min-width:0 !important; flex:1 1 0 !important; min-height:48px !important; padding:6px 3px !important; font-size:11px !important; }
+ .admin-switch-nav { top:62px !important; left:10px !important; right:10px !important; bottom:auto !important; width:auto !important; height:auto !important; padding:5px 8px !important; gap:4px !important; z-index:32 !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; box-shadow:0 2px 10px rgba(15,23,42,.05) !important; }
+ .admin-switch-nav a { min-width:0 !important; flex:1 1 0 !important; min-height:38px !important; padding:6px 3px !important; font-size:12px !important; }
+ .client-admin-content { padding-top:116px !important; }
  .nav { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; }
  .card, section { padding:13px !important; margin-left:0 !important; margin-right:0 !important; }
  .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:62px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
- .help-fab { right:14px !important; bottom:112px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; }
+ .help-fab, .client-help-floating { right:14px !important; bottom:112px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
  .tablewrap, .scroll { overflow:visible !important; }
  table { display:block !important; width:100% !important; min-width:0 !important; }
  thead { display:none !important; }
