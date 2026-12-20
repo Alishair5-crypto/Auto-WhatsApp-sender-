@@ -1026,3 +1026,16 @@
 - The Help tab Support section already contains the exact clickable developer credit and was preserved unchanged.
 - Build, Playwright 390px screenshot, Node tests, npm audit, PR CI, review/merge and Railway production deploy are pending. Do not merge until current-head CI and mobile visual proof are green. Owner notes merge to main auto-deploys Railway; no manual production deploy is authorized.
 - Progress remains 99.5%; this focused UI fix is in progress.
+
+
+## PR #59 — mobile Help and campaign cards follow-up — 2026-12-20
+- Owner requested additional work on the same PR before any merge; PR #59 remains OPEN and MUST NOT be merged until the owner approves the 390px screenshots and current-head CI is green. Merge to main auto-deploys Railway.
+- Branch: `fix/client-mobile-credit-safe-area`. Latest implementation commits include `3f4df75e00de1ad88fb0046ad3b9b0bf5639e67d` (Help pill, recent campaign duplicate text removal and campaign responsive card markup), `f6990987b81ec7762e9728545fee47db8a16e082` (campaign card visibility), and `2b542d47f7dc27080b8ea65a240ceb6b98acf6ec` (390px Playwright assertion).
+- Help button: replaced the question-mark circle with a floating WhatsApp-green pill, white inline WhatsApp SVG and “Help” label. It remains a fixed bottom-right link to `https://wa.me/923046093592`; mobile bottom offset is above the fixed navigation with a safe-area inset. It is not moved into page flow.
+- Footer: retain the mobile `.wrap` bottom padding of 112px plus `env(safe-area-inset-bottom)`, wrapping the full developer credit and keeping its number clickable to the same WhatsApp URL.
+- Recent campaign dashboard rows no longer repeat the status as “· Completed”; the status badge remains.
+- Campaign history: desktop table markup remains unchanged and is hidden only below 640px; mobile uses cards with a single-line ellipsized name and status badge, four stat columns (Total/Sent/Delivered/Failed), and Report / optional Retry actions.
+- Other Client tables reviewed: Instances, Contacts, campaign recipient report, webhook deliveries and saved pool campaigns remain inside horizontally scrollable wrappers with a 540px table minimum; they do not use the squeezed campaign-history table layout, so no unrelated table behavior was changed.
+- Added a Playwright 390px regression test with a QA-only mocked tenant/campaign response. It captures `client-campaigns-mobile-390.png` and `client-footer-help-mobile-390.png`, checks at least three cards, four stats columns, duplicate recent-status removal, exact WhatsApp hrefs, and non-overlap between footer, Help pill and bottom nav.
+- Current-head CI, screenshots visual review, npm build/tests/audit proof and merge are pending. Do not merge or deploy until CI is green and the owner approves both screenshots. No production deployment was triggered.
+- Progress estimate remains 99.5%; PR #59 verification and owner screenshot approval are pending.
