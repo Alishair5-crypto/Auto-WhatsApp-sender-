@@ -335,6 +335,33 @@ html[data-theme="dark"] .client-admin-content h3,html[data-theme="dark"] .client
 html[data-theme="dark"] .client-admin-content input,html[data-theme="dark"] .client-admin-content select,html[data-theme="dark"] .client-admin-content textarea{background:#0B1220!important;color:#F1F5F9!important;border-color:#475569!important}
 html[data-theme="dark"] .admin-switch-nav{background:#111C2E;border-color:#334155}html[data-theme="dark"] .admin-switch-nav a{color:#CBD5E1}html[data-theme="dark"] .admin-switch-nav a[aria-current="page"]{background:#1D4ED8;color:#fff}html[data-theme="dark"] .admin-switch-nav a:hover{background:#1E293B;color:#F1F5F9}
 html[data-theme="dark"] .dev-credit{color:#AEBAC1!important}html[data-theme="dark"] .dev-credit a{color:#25D366!important}
+/* Tablet-width Client Administration: replace the ten-column table with readable cards. */
+@media (min-width:768px) and (max-width:1100px){
+  .client-admin-content{box-sizing:border-box;width:calc(100% - 224px);max-width:1180px;margin-left:224px;margin-right:0;padding-left:22px;padding-right:22px}
+  .client-admin-content .scroll{max-width:100%;overflow:visible}
+  .client-admin-content .scroll table,.client-admin-content .scroll tbody{display:block;width:100%;min-width:0;table-layout:fixed}
+  .client-admin-content .scroll tr:has(th){display:none}
+  .client-admin-content .scroll tr:not(:has(th)){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;margin:12px 0;padding:12px;border:1px solid var(--admin-border);border-radius:12px;background:var(--admin-card)}
+  .client-admin-content .scroll td{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;max-width:100%;padding:9px 4px;overflow-wrap:anywhere;white-space:normal}
+  .client-admin-content .scroll td:before{flex:0 0 auto;font-size:11px;font-weight:700;color:#64748B}
+  .client-admin-content .scroll td:nth-child(1){grid-column:1/-1;font-size:16px;font-weight:700}
+  .client-admin-content .scroll td:nth-child(1):before{content:"Client"}
+  .client-admin-content .scroll td:nth-child(2):before{content:"Code"}
+  .client-admin-content .scroll td:nth-child(3):before{content:"Status"}
+  .client-admin-content .scroll td:nth-child(4):before{content:"Instances"}
+  .client-admin-content .scroll td:nth-child(5):before{content:"Instance limit"}
+  .client-admin-content .scroll td:nth-child(6):before{content:"Pool cap"}
+  .client-admin-content .scroll td:nth-child(7):before{content:"Pool allocated"}
+  .client-admin-content .scroll td:nth-child(8):before{content:"Contacts"}
+  .client-admin-content .scroll td:nth-child(9):before{content:"Campaigns"}
+  .client-admin-content .scroll td:nth-child(10){grid-column:1/-1;justify-content:flex-end}
+  .client-admin-content .scroll td:nth-child(10):before{content:"Account action";margin-right:auto}
+  .client-admin-content .scroll td input{box-sizing:border-box;width:76px!important;min-width:0;max-width:100%;margin:0}
+  .client-admin-content .scroll td button{min-height:34px;padding:6px 10px;margin:0}
+  .client-admin-content .scroll .empty-state-row{display:block}
+  .client-admin-content .scroll .empty-state-row td{display:block}
+  .client-admin-content .scroll .empty-state-row td:before{content:none}
+}
 </style><link rel="stylesheet" href="/dashboard-theme.css"><main class="client-admin-content"><nav class="admin-switch-nav" aria-label="Admin navigation"><a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>Admin dashboard</a><a href="/admin/clients" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.4-5 6-5s6 1.8 6 5M17 8h4M19 6v4"/></svg>Client administration</a></nav><div class="admin-brand">AUTO WHATSAPP SENDER</div><header class="admin-page-head"><div><h1>Client Administration</h1><p class="page-subtitle">Manage client access and workspace accounts.</p></div><button type="button" id="themeToggle" class="theme-toggle" aria-label="Toggle colour theme">Dark mode</button></header><section class="card"><h3>Admin authentication</h3><input id="key" type="password" required autocomplete="current-password" placeholder="Existing Admin Key"><button id="unlock">Unlock</button><p id="msg"></p></section><section class="card" id="create" hidden><h3>Create client account</h3><input id="username" placeholder="Username e.g. ahmed123" required maxlength="40"><input id="password" type="password" placeholder="Password (minimum 12 characters)" required minlength="12" maxlength="200"><input id="code" placeholder="Client code e.g. AHMED-01" required maxlength="32"><button class="primary" id="add">Create client</button><p id="created"></p></section><section class="card" id="list" hidden><h3>All clients</h3><div id="rows"></div></section><footer class="dev-credit">Developed by Muhammad Shahzad | Need Help? WhatsApp: <a href="https://wa.me/923046093592" target="_blank" rel="noopener noreferrer">03046093592</a></footer></main><script src="/admin-clients.js" defer></script></html>`);
   app.get('/admin-clients-theme.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send("(()=>{const root=document.documentElement,store=window['local'+'Storage'];try{root.dataset.theme=store.getItem('admin-dashboard-theme')==='dark'?'dark':'light'}catch{root.dataset.theme='light'}})()"));
   app.get('/admin-clients.js',(_req,res)=>res.set('Cache-Control','no-store').type('application/javascript').send(adminClientsScript));
