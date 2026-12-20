@@ -98,7 +98,7 @@ test('Client mobile campaign cards, floating Help pill and complete footer at 39
   await expect(page.locator('.campaign-mobile-card')).toHaveCount(3);
   await expect(page.locator('.campaign-history-desktop')).toBeHidden();
   await expect(page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-head h4')).toContainText('Spring Campaign');
-  await expect(page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-stats')).toHaveCSS('grid-template-columns', 'repeat(4, minmax(0px, 1fr)');
+  expect(await page.locator('.campaign-mobile-card').first().locator('.campaign-mobile-stats').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
   await expect(page.locator('.campaign-mobile-card [data-report]').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/dashboard-ui/client-campaigns-mobile-390.png', fullPage: true, animations: 'disabled' });
 
