@@ -1004,3 +1004,4 @@
 - Developer credit footer remains present with the required WhatsApp support link.
 - GitHub Actions Backend QA run #873 (attempt 1 and retry attempt 2) failed before any job steps were created; the job logs endpoint returned BlobNotFound. Build, Playwright, Node tests, npm audit, responsive browser QA, merge and Railway deployment are NOT VERIFIED. Do not merge or deploy until a fresh CI run completes successfully.
 - Progress remains 99.5%; this dashboard redesign is in progress and not yet released.
+- Follow-up visual refinements on the same PR branch: light dashboard background is `#F5F7F8`, dark mode explicitly restores its dark canvas and connection banner, dashboard action controls meet the 48px minimum, and scheduled/paused campaign states use the pending badge treatment. Latest UI commit: `ff3b26fd43983164ce91173c3d0ee3936d3c03ef`. CI still has no successful run for the latest head; do not treat the dashboard as tested or released.
