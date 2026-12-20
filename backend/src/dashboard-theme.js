@@ -210,11 +210,17 @@ th, td { overflow-wrap:anywhere; }
  .help-fab, .client-help-floating { right:14px !important; bottom:112px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
  .tablewrap, .scroll { overflow:visible !important; }
  table { display:block !important; width:100% !important; min-width:0 !important; }
- thead { display:none !important; }
- tbody, tr { display:block !important; width:100% !important; }
- tr { margin:0 0 10px !important; padding:10px !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; background:var(--ds-surface) !important; }
- td { display:flex !important; justify-content:space-between !important; gap:10px !important; width:100% !important; padding:7px 2px !important; border-bottom:1px solid var(--ds-border) !important; white-space:normal !important; }
- td:last-child { border-bottom:0 !important; }
+ thead, tr:has(th) { display:none !important; }
+ tbody { display:block !important; width:100% !important; }
+ tbody tr { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px 12px !important; width:100% !important; margin:0 0 10px !important; padding:12px !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; background:var(--ds-surface) !important; }
+ td { display:flex !important; flex-direction:column !important; justify-content:flex-start !important; gap:2px !important; min-width:0 !important; width:auto !important; padding:3px 0 !important; border:0 !important; white-space:normal !important; overflow-wrap:anywhere !important; }
+ td::before { content:attr(data-label); display:block; color:var(--ds-muted); font-size:10px; line-height:1.25; font-weight:650; }
+ td:last-child { grid-column:1 / -1; display:flex !important; flex-direction:row !important; justify-content:flex-end !important; gap:6px !important; }
+ td:last-child::before { content:none; }
+ .grid { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; }
+ .grid > * { min-width:0 !important; }
+ .row { flex-wrap:wrap !important; gap:8px !important; }
+ .row > * { min-width:0 !important; max-width:100% !important; }
  input, textarea, select, button { max-width:100%; }
 }
 @media (min-width:640px) and (max-width:767px) {
