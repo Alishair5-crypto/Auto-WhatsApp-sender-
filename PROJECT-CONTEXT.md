@@ -1067,3 +1067,13 @@
 - Real-data responsive sweep: all 9 requested screens (Admin Dashboard, Client Administration, Client Dashboard, Instances, Contacts, Campaigns, Campaign reports, Webhooks and Login) checked at 390/768/1024/1440px — 36 screen/viewport combinations, 0 horizontal overflow.
 - GitHub Actions Backend QA run #914 (`50635796133`) for PR #60 — **COMPLETED SUCCESS** on code commit `11112a2c916936c1d1296c8dcb0c5312c0db7b46`. Build, Playwright, Node tests, npm audit gate, artifact uploads, container cleanup and the complete job all succeeded, including the Settings UI update.
 - Current PR 1 progress: 0% -> 95%. Remaining: final CI completion, owner review/approval of screenshots and PR. Do not merge; PR #2 password change work remains blocked until PR 1 is approved.
+
+
+### Resume note — latest PR #60 state
+- Latest head: 4cb5312b50eb91123aec6773201e1cd9b82316f6; PR #60 remains OPEN and NOT MERGED.
+- Client Administration tablet CSS now accounts for the 244px desktop sidebar and 204px tablet sidebar, and converts the 10-column table into labelled cards through 1100px. This is CSS-only; no API/data/auth/business logic changed.
+- Temporary QA-only browser layout run with 3 rows passed at 390/768/1024/1440px: document width equals viewport width and the client list has no horizontal scroll. The temporary response values were not committed or used as approval screenshots.
+- After the correction: npm run build PASS; npm run test:e2e 19/19 PASS. GitHub Actions Backend QA #918 is SUCCESS on the latest head; Vercel deployment is READY.
+- Preview routing remains NOT DONE: Vercel preview has no preview env vars and /health returns 500 FUNCTION_INVOCATION_FAILED; it is not connected to the healthy isolated Railway sandbox aws-ui-redesign-pr1. No production settings or services were changed.
+- Existing 18 QA-sandbox screenshots (9 screens × 390/1440px) and empty-state captures remain in the Vercel QA desktop sandbox at /tmp/qa-evidence/real-data/ and /tmp/qa-evidence/empty/. Actions #918 has screenshot/video/report artifacts.
+- PR remains unmerged pending owner approval; production Railway untouched.
