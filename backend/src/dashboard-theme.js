@@ -301,5 +301,12 @@ html[data-theme="dark"] .status-pill.disabled, html[data-theme="dark"] .status-p
  .client-admin-content .table-tools { flex-wrap:wrap !important; }
 }
 
+
+@media (min-width:1024px) and (max-width:1199px) {
+ .client-admin-content { padding-left:20px !important; padding-right:20px !important; }
+ .client-admin-content #rows table tbody tr { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+ .client-admin-content #rows table td:last-child { grid-column:1 / -1; flex-direction:row !important; justify-content:flex-end !important; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 `;
