@@ -277,3 +277,37 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   expect(after.text).toContain('Quick actions');
   expect(after.elapsedMs).toBeLessThan(50);
 });
+
+
+test('Client mobile navigation switches sections instantly, caches data and keeps shell clear at 360/390/430px',async({page},testInfo)=>{
+  await loginClient(page);
+  let mainFrameNavigations=0;
+  page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
+  for(const width of [360,390,430]){
+    await page.setViewportSize({width,height:844});
+    await expect(page.locator('.client-header')).toBeVisible();
+    await expect(page.locator('.connection-status')).toBeVisible();
+    await expect(page.locator('.tabs')).toBeVisible();
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+    for(const name of ['instances','contacts','campaigns','dashboard']){
+      const button=page.locator('.tabs [data-tab="'+name+'"]');
+      const before=mainFrameNavigations,start=await page.evaluate(()=>performance.now());
+      await button.click();
+      await expect(button).toHaveClass(/active/);
+      await expect(page.locator('#content')).toBeVisible();
+      const elapsed=await page.evaluate(start=>performance.now()-start,start);
+      expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);
+      expect(mainFrameNavigations).toBe(before);
+    }
+    await expect(page.locator('#content')).toHaveAttribute('data-cache-hit','true');
+    const more=page.locator('.tabs .more-menu');
+    await more.locator('summary').click();
+    await expect(more).toHaveAttribute('open','');
+    await expect(more.getByRole('button',{name:'Templates'})).toBeVisible();
+    if(width===390)await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:true});
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
+    expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
+  }
+});
