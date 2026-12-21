@@ -305,7 +305,7 @@ test('Client mobile navigation switches sections instantly, caches data and keep
     await expect(page.locator('#content')).toHaveAttribute('data-cache-hit','true');
     const more=page.locator('.tabs .more-menu');
     await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open','');
+    await expect(more).toHaveJSProperty('open',true);
     await expect(more.getByRole('button',{name:'Templates'})).toBeVisible();
     if(width===390)await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:true});
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
