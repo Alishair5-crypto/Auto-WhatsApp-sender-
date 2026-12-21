@@ -126,8 +126,9 @@ test('Admin mobile bottom navigation switches sections without reload in under o
   page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   await page.setViewportSize({width:390,height:844});
+  const sessionResponse=page.waitForResponse(response=>response.url().includes('/api/admin/session'));
   await page.goto('/');
-  await page.waitForResponse(response=>response.url().includes('/api/admin/session'));
+  await sessionResponse;
   await page.locator('#adminKey').fill('qa-only-admin-key');
   await page.locator('#unlock').click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
