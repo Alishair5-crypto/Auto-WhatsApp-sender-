@@ -1,6 +1,6 @@
 # Railway to Oracle Cloud migration runbook
 
-This runbook is manual and backup-first. It does not deploy, change DNS, pause campaigns, or mutate Railway. Do not merge PR #56 until Oracle verification has passed and the owner approves cutover.
+This runbook is manual and backup-first. It does not deploy, change DNS, pause campaigns, or mutate Railway. Do not merge PR #57 until Oracle verification has passed and the owner approves cutover.
 
 ## 1. Prepare Oracle VM
 
@@ -80,7 +80,7 @@ Do this only after an approved maintenance window is scheduled. Railway remains 
    
        ./scripts/verify.sh
 
-   Save complete terminal output and the printed log directory. Do not merge PR #56 unless all five gates pass.
+   Save complete terminal output and the printed log directory. Do not merge PR #57 unless all five gates pass.
 8. In the Oracle Admin Settings page, update the saved Evolution API URL to http://evolution:8080 and save it with the existing Evolution API key. The migrated app_settings row otherwise retains the old Railway URL; the server prefers that saved encrypted URL over EVOLUTION_URL. Do not change the API key during this step.
 9. Verify database health and Evolution reachability:
    
