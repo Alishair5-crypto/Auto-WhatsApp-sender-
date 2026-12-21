@@ -280,7 +280,9 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
 
 
 test('Client mobile navigation switches sections instantly, caches data and keeps shell clear at 360/390/430px',async({page},testInfo)=>{
-  await loginClient(page);
+  await loginClient(page);const tapTimings=[],apiStarted=new Map(),apiTimings=[];
+  page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
+  page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
   let mainFrameNavigations=0;
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   for(const width of [360,390,430]){
@@ -297,7 +299,7 @@ test('Client mobile navigation switches sections instantly, caches data and keep
       await expect(button).toHaveClass(/active/);
       await expect(page.locator('#content')).toBeVisible();
       const elapsed=await page.evaluate(start=>performance.now()-start,start);
-      expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);
+      expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:name,elapsedMs:Number(elapsed.toFixed(1))});
       expect(mainFrameNavigations).toBe(before);
     }
     await expect(page.locator('#content')).toHaveAttribute('data-cache-hit','true');
@@ -310,4 +312,6 @@ test('Client mobile navigation switches sections instantly, caches data and keep
     const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
     expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
   }
+  await testInfo.attach('client-mobile-navigation-timings.json',{body:JSON.stringify({tapTimings,apiTimings},null,2),contentType:'application/json'});
+  console.log('CLIENT MOBILE NAV TIMINGS',JSON.stringify({tapTimings,apiTimings}));
 });
