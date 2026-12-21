@@ -309,7 +309,7 @@ test('Client mobile navigation switches sections instantly, caches data and keep
     await expect(more.getByRole('button',{name:'Templates'})).toBeVisible();
     await more.locator('summary.more-toggle').click();
     await expect(more).toHaveJSProperty('open',false);
-    if(width===390)await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:true});
+    if(width===390){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:false});}
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
     const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
     expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
