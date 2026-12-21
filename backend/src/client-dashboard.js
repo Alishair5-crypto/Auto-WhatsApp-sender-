@@ -1220,7 +1220,7 @@ dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px
 .tabs button[data-tab] svg{width:18px!important;height:18px!important;margin:0!important}
 .tabs button[data-tab="templates"],.tabs button[data-tab="webhooks"],.tabs #logout{display:none!important}
 .tabs .more-menu{display:block!important;position:relative;flex:1 1 0;min-width:0}
-.tabs .more-menu summary{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;min-height:44px;padding:4px 2px;border:0;background:transparent;color:#334155;font-size:10px;font-weight:600;list-style:none}
+.tabs .more-menu .more-toggle{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;min-height:44px;padding:4px 2px;border:0;background:transparent;color:#334155;font-size:10px;font-weight:600;list-style:none}
 .tabs .more-menu .more-toggle:after{content:'•••';font-size:18px;line-height:16px;order:-1}
 .tabs .more-menu-panel{position:absolute;right:0;bottom:calc(100% + 8px);z-index:50;min-width:160px}
 .dev-credit{padding:16px 8px 8px!important;line-height:1.5}
