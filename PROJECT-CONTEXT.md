@@ -1097,3 +1097,12 @@
 - API response timings in the same CI run: Admin endpoints `/api/admin/dashboard`, `/api/admin/evolution-status`, `/api/admin/instances`, `/api/admin/contacts`, `/api/admin/campaigns`, `/api/admin/templates` returned 200 in 1–17ms; Client `/api/client/campaigns`, `/api/client/contacts`, `/api/client/templates`, `/api/client/pool-campaign-settings`, `/api/client/pool-campaigns` returned 200 in 7–20ms.
 - Railway production service remains `https://auto-whatsapp-backend-production.up.railway.app`; its current deployed backend revision before PR #62 is `fde18ace98d0c0ef2977b2c7958f989234919a88`. Production verifiers are attached to PR #62 for health 200, unauthenticated backup 401, Admin login/dashboard and Client login page. Do not use Vercel for production verification.
 - Production mobile screenshots/timings and successful Client authentication are still pending; the client test credentials are not configured in the Railway production service. Progress remains 99.5% until merged Railway deployment and production checks are verified.
+
+
+## Admin mobile switcher overlap follow-up — 2026-12-21
+- Follow-up branch `fix/admin-mobile-switch-nav-overlap` is based on the merged PR #62 mainline.
+- Root cause: the shared `dashboard-theme.js` stylesheet positioned `.admin-switch-nav` as a fixed top bar at mobile widths while the Admin header can wrap to multiple rows. The 68px shell top offset was insufficient, allowing the switcher to cover header/content.
+- Fix: return the Admin/Client switcher to normal document flow on 360–430px and reduce shell top padding while reserving bottom space for the primary fixed navigation.
+- Strengthened Playwright geometry assertions: header → switcher → page heading must not overlap; screenshot capture resets scroll and uses viewport-only images to avoid full-page fixed-position artifacts.
+- No API, database, Evolution or Redis changes.
+- This follow-up is pending CI and Railway deployment verification; PR #56 is already closed as superseded by PR #62.
