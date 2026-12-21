@@ -201,7 +201,7 @@ test('8. 375px mobile viewport renders webhook endpoints as labelled cards witho
   await openWebhooks(page);
   await page.setViewportSize({width:375,height:812});
   const layout=await page.locator('.tablewrap tr').last().evaluate(el=>({display:getComputedStyle(el).display,tdDisplay:getComputedStyle(el.querySelector('td')).display,label:getComputedStyle(el.querySelector('td'),'::before').content,scrollWidth:document.documentElement.scrollWidth,innerWidth:window.innerWidth}));
-  expect(layout.display).toBe('block');
+  expect(layout.display).toBe('grid');
   expect(layout.tdDisplay).toBe('flex');
   expect(layout.label).not.toBe('none');
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
@@ -254,7 +254,7 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   await expect(page.locator('#content')).toContainText('Quick actions');
   await page.screenshot({path:testInfo.outputPath('client-dashboard-dark.png'),fullPage:true});
   const clientNavColors=await page.locator('.tabs button').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
-  expect(clientNavColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
+  expect(clientNavColors).toEqual(['rgb(20, 83, 45)','rgb(23, 36, 58)']);
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();
   await page.locator('#username').fill('khalid599');
@@ -276,4 +276,45 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   expect(after.cacheHit).toBe(true);
   expect(after.text).toContain('Quick actions');
   expect(after.elapsedMs).toBeLessThan(50);
+});
+
+
+test('Client mobile navigation switches sections instantly, caches data and keeps shell clear at 360/390/430px',async({page},testInfo)=>{
+  await loginClient(page);const tapTimings=[],apiStarted=new Map(),apiTimings=[];
+  page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
+  page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
+  for(const width of [360,390,430]){
+    await page.setViewportSize({width,height:844});
+    await expect(page.locator('.client-header')).toBeVisible();
+    await expect(page.locator('.connection-status')).toBeVisible();
+    await expect(page.locator('.tabs')).toBeVisible();
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+    for(const name of ['instances','contacts','campaigns','dashboard']){
+      const button=page.locator('.tabs [data-tab="'+name+'"]');
+      const before=await page.evaluate(()=>performance.getEntriesByType('navigation').length),start=await page.evaluate(()=>performance.now());
+      await button.click();
+      await expect(button).toHaveClass(/active/);
+      await expect(page.locator('#content')).toBeVisible();
+      await expect(page.locator('#content')).toHaveAttribute('data-section',name);
+      await expect(page.locator('#content')).not.toBeEmpty();
+      const elapsed=await page.evaluate(start=>performance.now()-start,start);
+      expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:name,elapsedMs:Number(elapsed.toFixed(1))});
+      expect(await page.evaluate(()=>performance.getEntriesByType('navigation').length)).toBe(before);
+    }
+    await expect(page.locator('#content')).toHaveAttribute('data-cache-hit','true');
+    const more=page.locator('.tabs .more-menu');
+    await more.locator('summary.more-toggle').click();
+    await expect(more).toHaveJSProperty('open',true);
+    await expect(more.getByRole('button',{name:'Templates'})).toBeVisible();
+    await more.locator('summary.more-toggle').click();
+    await expect(more).toHaveJSProperty('open',false);
+    if(width===390){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:false});}
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit'),footerBox=footer.getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footerBox.bottom,navTop:nav.top,footerPosition:getComputedStyle(footer).position}});
+    expect(bounds.footerPosition,'developer credit must remain in document flow').toBe('static');
+    expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
+  }
+  await testInfo.attach('client-mobile-navigation-timings.json',{body:JSON.stringify({tapTimings,apiTimings},null,2),contentType:'application/json'});
+  console.log('CLIENT MOBILE NAV TIMINGS',JSON.stringify({tapTimings,apiTimings}));
 });

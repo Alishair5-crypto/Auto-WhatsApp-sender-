@@ -1,0 +1,33 @@
+# Dependencies and generated build output
+node_modules
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage
+.playwright
+playwright-report
+test-results
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Database dumps and backup artifacts
+*.sql
+*.sql.*
+*.dump
+*.dump.*
+*.backup
+*.bak
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.swp
+.DS_Store

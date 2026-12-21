@@ -997,6 +997,129 @@
 - Vercel's separate status remains rate-limited (build-rate-limit); it did not block the green GitHub Actions gates or successful Railway deployment.
 - Project progress: 99% → 99.5%. Phase 3 remains out of scope.
 
+## Client Dashboard WhatsApp-green redesign — 2026-12-20
+- PR #58: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/58, branch `ui/client-dashboard-whatsapp-green`.
+- UI-only change in `backend/src/client-dashboard.js`: client Dashboard metrics, connection banner, quick actions, recent campaign status rows, mobile six-item navigation, and floating developer Help link.
+- Existing `/api/client/instances` and `/api/client/dashboard-stats` calls and response fields are retained. No schema, API route, campaign execution, importer, webhook, auth, or tenant-isolation changes are intended.
+- Developer credit footer remains present with the required WhatsApp support link.
+- GitHub Actions Backend QA run #873 (attempt 1 and retry attempt 2) failed before any job steps were created; the job logs endpoint returned BlobNotFound. Build, Playwright, Node tests, npm audit, responsive browser QA, merge and Railway deployment are NOT VERIFIED. Do not merge or deploy until a fresh CI run completes successfully.
+- Progress remains 99.5%; this dashboard redesign is in progress and not yet released.
+- Follow-up visual refinements on the same PR branch: light dashboard background is `#F5F7F8`, dark mode explicitly restores its dark canvas and connection banner, dashboard action controls meet the 48px minimum, and scheduled/paused campaign states use the pending badge treatment. Latest UI commit: `ff3b26fd43983164ce91173c3d0ee3936d3c03ef`. CI still has no successful run for the latest head; do not treat the dashboard as tested or released.
+- Final dashboard icon pass replaces text glyphs with inline accessible SVG icons for WhatsApp, connection, contacts, campaigns and templates. Latest source commit: `98420884c6bd28868208435b3c2d295cbc74b537`. PR #58 remains open; no successful current-head CI/browser verification or production deployment has been recorded.
+- Developer Help control is now a shared floating client-shell link (not Dashboard-only), so it is available on every authenticated Client inner page and routes to the required `https://wa.me/923046093592`. This is a UI-only link; visual/browser verification remains pending with CI.
+
+
+## PR #58 QR panel regression follow-up — 2026-12-20
+- Inspected the current PR #58 client UI and E2E fixture: the Instances view still renders `<div id="qr"></div>`, `showQr()` still renders `.qr-panel`, and the regression assertion `#qr .qr-panel` is the correct selector. No selector rename occurred.
+- Fixed the UI loading behavior in `backend/src/client-dashboard.js`: after Create Instance resolves and the new instance is reloaded, the QR panel shell is inserted immediately with an accessible loading status before the QR-connect request completes. Successful responses populate the QR image and controls; request failures leave a visible, actionable error/retry panel. No backend route, API contract, database, authentication, or tenant-isolation code was changed. The E2E test was not deleted, skipped, or weakened.
+- Fix commit: `f3b35b019b1dfb1aa17b6a011959c107b3278641`. CI, local build/tests/audit and PR merge are pending; do not merge or deploy until the complete current-head CI is green.
+- Backup branch `backup/before-dashboard-redesign` remains protected and must be retained. Production deployment remains explicitly paused.
+
+- Follow-up CI trigger adjustment: `.github/workflows/backend-qa.yml` now includes `ui/client-dashboard-whatsapp-green` in its push branch allowlist so pushes on this PR branch can run Backend QA. Workflow change commit: `e031e169c4135ab4ade650329b722c06cb1ed550`. GitHub currently reports no Actions run for the latest branch commit yet; verification is therefore still pending and PR #58 must remain unmerged.
+
+
+## Client mobile footer visibility follow-up — 2026-12-20
+- Owner reported the developer footer was clipped/obscured by the fixed mobile bottom navigation at 390px.
+- Branch `fix/client-mobile-credit-safe-area` from main commit `364f9c38e8d89db62a5a9b3377656bd500667618`; source commit `f07ca4b50f04f04d7040ac99fc161692e503fd57` changes only `backend/src/client-dashboard.js`.
+- Mobile page bottom padding now reserves 112px plus the device safe-area inset so the footer can scroll fully above the fixed bottom navigation. Footer copy/link remains `Developed by Muhammad Shahzad | Need Help? WhatsApp: 03046093592` → `https://wa.me/923046093592`; text wrapping is enabled to prevent clipping at narrow widths.
+- Mobile floating green Help link is moved into normal document flow after the page content, so it cannot overlay content or the fixed bottom nav. Its action remains a direct WhatsApp link (not an in-app dialog). Desktop positioning is unchanged.
+- The Help tab Support section already contains the exact clickable developer credit and was preserved unchanged.
+- Build, Playwright 390px screenshot, Node tests, npm audit, PR CI, review/merge and Railway production deploy are pending. Do not merge until current-head CI and mobile visual proof are green. Owner notes merge to main auto-deploys Railway; no manual production deploy is authorized.
+- Progress remains 99.5%; this focused UI fix is in progress.
+
+
+## PR #59 — mobile Help and campaign cards follow-up — 2026-12-20
+- Owner requested additional work on the same PR before any merge; PR #59 remains OPEN and MUST NOT be merged until the owner approves the 390px screenshots and current-head CI is green. Merge to main auto-deploys Railway.
+- Branch: `fix/client-mobile-credit-safe-area`. Latest implementation commits include `3f4df75e00de1ad88fb0046ad3b9b0bf5639e67d` (Help pill, recent campaign duplicate text removal and campaign responsive card markup), `f6990987b81ec7762e9728545fee47db8a16e082` (campaign card visibility), and `2b542d47f7dc27080b8ea65a240ceb6b98acf6ec` (390px Playwright assertion).
+- Help button: replaced the question-mark circle with a floating WhatsApp-green pill, white inline WhatsApp SVG and “Help” label. It remains a fixed bottom-right link to `https://wa.me/923046093592`; mobile bottom offset is above the fixed navigation with a safe-area inset. It is not moved into page flow.
+- Footer: retain the mobile `.wrap` bottom padding of 112px plus `env(safe-area-inset-bottom)`, wrapping the full developer credit and keeping its number clickable to the same WhatsApp URL.
+- Recent campaign dashboard rows no longer repeat the status as “· Completed”; the status badge remains.
+- Campaign history: desktop table markup remains unchanged and is hidden only below 640px; mobile uses cards with a single-line ellipsized name and status badge, four stat columns (Total/Sent/Delivered/Failed), and Report / optional Retry actions.
+- Other Client tables reviewed: Instances, Contacts, campaign recipient report, webhook deliveries and saved pool campaigns remain inside horizontally scrollable wrappers with a 540px table minimum; they do not use the squeezed campaign-history table layout, so no unrelated table behavior was changed.
+- Added a Playwright 390px regression test with a QA-only mocked tenant/campaign response. It captures `client-campaigns-mobile-390.png` and `client-footer-help-mobile-390.png`, checks at least three cards, four stats columns, duplicate recent-status removal, exact WhatsApp hrefs, and non-overlap between footer, Help pill and bottom nav.
+- Current-head CI, screenshots visual review, npm build/tests/audit proof and merge are pending. Do not merge or deploy until CI is green and the owner approves both screenshots. No production deployment was triggered.
+- Progress estimate remains 99.5%; PR #59 verification and owner screenshot approval are pending.
+
+- Additional spacing/test refinements: latest source commit `92a3cf2c56b04f802284962eea4f5d7ffa2ee870` increases mobile `.wrap` bottom padding to 160px plus device safe-area inset, separating the footer from both the floating Help pill and bottom navigation; Playwright commit `07243e344e823882a322ccf4a73a2c42c8cc4401` scrolls to the document end before asserting the footer, Help pill and nav do not overlap.
+
+- Visual QA iteration: Backend QA run #901 failed only the new 390px non-overlap assertion: Help pill bottom was 768px while bottom-nav top was 773px (5px gap, below the required 8px). The footer itself was fully visible and clear. Raised the mobile pill by 16px (bottom offset now 92px + safe-area inset) and changed the campaign screenshot to a viewport capture centered on Campaign History so all three cards are readable. Fix commits: source `97b14583130e718b6d91fbb949088a9213a97fe6`, Playwright `04265bc32badcf4b8b7ec3cabf3f48adb7a924a9`. New CI required; #901 is not green and must not be used as release approval.
+
+
+## PR #59 mobile fixes — verification complete, awaiting screenshot approval — 2026-12-20
+- Latest PR head: `3b6c34ba6d4ac260e0282a4602eaebc6e089c83f`; PR #59 remains OPEN, mergeable, and NOT MERGED. Current `main` remains `364f9c38e8d89db62a5a9b3377656bd500667618`.
+- Latest-head GitHub Actions Backend QA run #904 (`50613509694`) SUCCESS: npm install PASS; `npm run build` PASS (all dashboard/server modules syntax checked); Playwright 18/18 PASS; Node tests 116/116 PASS; `npm audit --audit-level=high` PASS, 0 vulnerabilities. Job all steps completed successfully.
+- 390px Playwright regression test passes. Screenshot artifact from run #904: `webhook-playwright-evidence` artifact ID `17360549321`. Captures: `client-campaigns-mobile-390.png` (390×844, three cards) and `client-footer-help-mobile-390.png` (390×844, full developer credit, floating Help pill and bottom navigation).
+- Visual review of both captures: campaign cards show ellipsized long name, badge and four aligned stats; footer text/link is fully visible and clickable; Help pill has a clear gap above nav and does not overlap footer; nav is fully visible. These are QA-only fixture screenshots with mocked tenant/campaign data, not screenshots from a live production tenant.
+- Previous CI #901 failed only the new overlap assertion due to a 5px Help/nav gap; corrected by raising the pill and run #904 now passes the full 390px test. Do not treat prior failed runs #897–#902 as current status; #904 is green on the latest PR head.
+- Other Client tables checked: Instances, Contacts, campaign recipient report, webhook deliveries and saved pool campaigns retain their existing horizontal scroll treatment; no other squeezed table requiring the campaign-card pattern was found.
+- Developer credit verification: Client footer YES; Help-tab Support credit YES; Admin developer credit and WhatsApp number YES. Number links use `https://wa.me/923046093592`.
+- No production deploy. Merge is explicitly blocked pending owner approval of both screenshots because merging to main auto-deploys Railway. Wait for owner approval; do not merge automatically.
+- Progress remains 99.5%; implementation and CI complete, owner screenshot approval/merge pending.
+
+## PR #60 — Auto WhatsApp Sender UI redesign — 2026-12-20
+- PR #60 opened: https://github.com/Alishair5-crypto/Auto-WhatsApp-sender-/pull/60. Branch: `redesign/admin-client-ui-pr1`; base: `main`; implementation head at PR creation: `dcb02d14d89b12b33cc01403682d95aa8987f10c`. PR is OPEN and NOT MERGED. No production deploy was triggered.
+- Scope is UI-only across Admin Dashboard, Client Administration, Client Dashboard, Instances, Contacts, Campaigns, Campaign reports, Webhooks and Login. Existing API/DB/auth/tenant logic is retained. Changed app files: `backend/src/admin-dashboard.js`, `backend/src/client-dashboard.js`, `backend/src/dashboard-theme.js`, `backend/src/server.js`; changed E2E files: `backend/e2e/admin-dashboard.spec.js`, `backend/e2e/dashboard-theme.spec.js`, `backend/e2e/webhooks.spec.js`, `backend/test/security-contract.test.js`.
+- Password eye controls cover admin login, client create, client login, Evolution Settings admin/API-key inputs and other password inputs. The standalone Evolution Settings page now uses the WhatsApp-green design, floating Help pill and clickable developer credit. E2E verifies show/hide preserves the entered value and does not submit the form.
+- Empty-state evidence captured first: Admin Client Administration with 0 clients; then a QA-only empty tenant with 0 contacts, 0 campaigns and 0 instances. After that, QA records were created via the application's admin/client APIs in an isolated local PostgreSQL database (not production): 3 clients, 4 contacts, 1 instance record, 2 future-scheduled campaigns. No customer messages were sent. The instance uses a local QA Evolution stub and is not a real WhatsApp connection.
+- 18 real-data screenshots captured at 390px and 1440px for all nine requested screens, plus 2 supplemental Evolution Settings screenshots at `/tmp/qa-evidence/settings-390.png` and `/tmp/qa-evidence/settings-1440.png`. Originals and empty-state captures are in the QA desktop sandbox under `/tmp/qa-evidence/real-data/` and `/tmp/qa-evidence/empty/`. They show QA sandbox data only, not production data. API verification matched the DB counts: clients=3, contacts=4, campaigns=2, instances=1.
+- Diff review: no reference mock names/counts/numbers found in changed application source. No API route, SQL schema, auth, or tenant-isolation changes in the app-source diff.
+- Local verification: `npm run build` PASS; `npm test` 116/116 PASS; `npm run test:e2e` 19/19 PASS; `npm audit --audit-level=high` PASS with 0 vulnerabilities. E2E includes 390/768/1024/1440 dashboard overflow checks and password-eye regression. Real-data responsive sweep covered all 9 requested screens at 390/768/1024/1440px (36 checks, 0 overflow); Evolution Settings separately passed all four widths and both eye toggles.
+- Real-data responsive sweep: all 9 requested screens (Admin Dashboard, Client Administration, Client Dashboard, Instances, Contacts, Campaigns, Campaign reports, Webhooks and Login) checked at 390/768/1024/1440px — 36 screen/viewport combinations, 0 horizontal overflow.
+- GitHub Actions Backend QA run #914 (`50635796133`) for PR #60 — **COMPLETED SUCCESS** on code commit `11112a2c916936c1d1296c8dcb0c5312c0db7b46`. Build, Playwright, Node tests, npm audit gate, artifact uploads, container cleanup and the complete job all succeeded, including the Settings UI update.
+- Current PR 1 progress: 0% -> 95%. Remaining: final CI completion, owner review/approval of screenshots and PR. Do not merge; PR #2 password change work remains blocked until PR 1 is approved.
+
+
+### Resume note — latest PR #60 state
+- Latest head: 4cb5312b50eb91123aec6773201e1cd9b82316f6; PR #60 remains OPEN and NOT MERGED.
+- Client Administration tablet CSS now accounts for the 244px desktop sidebar and 204px tablet sidebar, and converts the 10-column table into labelled cards through 1100px. This is CSS-only; no API/data/auth/business logic changed.
+- Temporary QA-only browser layout run with 3 rows passed at 390/768/1024/1440px: document width equals viewport width and the client list has no horizontal scroll. The temporary response values were not committed or used as approval screenshots.
+- After the correction: npm run build PASS; npm run test:e2e 19/19 PASS. GitHub Actions Backend QA #918 is SUCCESS on the latest head; Vercel deployment is READY.
+- Preview routing remains NOT DONE: Vercel preview has no preview env vars and /health returns 500 FUNCTION_INVOCATION_FAILED; it is not connected to the healthy isolated Railway sandbox aws-ui-redesign-pr1. No production settings or services were changed.
+- Existing 18 QA-sandbox screenshots (9 screens × 390/1440px) and empty-state captures remain in the Vercel QA desktop sandbox at /tmp/qa-evidence/real-data/ and /tmp/qa-evidence/empty/. Actions #918 has screenshot/video/report artifacts.
+- PR remains unmerged pending owner approval; production Railway untouched.
+
+## Railway backend Docker build recovery — 2026-12-21
+- Added `backend/Dockerfile` to match Railway's existing service configuration: repository build context `/backend`, Dockerfile path `Dockerfile` (resolved repository path `backend/Dockerfile`). The image installs PostgreSQL 17 client tools, installs backend production dependencies, then copies the complete backend build context so current dashboard, client, admin and static assets from main are included.
+- Added a Docker HEALTHCHECK that reads the runtime `PORT` (default 3000), matching the server's `process.env.PORT` listener.
+- Restored the temporary `GET /api/admin/backup` endpoint using the existing cookie-session `admin` middleware and server-side `DATABASE_URL`; it streams `pg_dumpall --no-password` and does not expose connection details. Keep only until the owner completes the Oracle cutover and requests removal.
+- No Postgres, Evolution or Redis service configuration/data changes. No secrets or credentials added to source.
+- PR verification and Railway deployment are pending; production health, admin login, client login and redesigned dashboard must be verified before PR #57 resumes.
+- Progress remains 99.5% pending successful build, CI, deployment and live verification.
+
+
+## Fresh mobile layout + SPA navigation fix — 2026-12-21
+- Created fresh branch `fix/mobile-navigation-layout-spa` directly from current `main`; PR #56 was not rebased or merged and remains open pending supersession after the new fix ships.
+- Scope: mobile header/status/nav/footer overlap fixes in Admin and Client dashboards at 360px, 390px and 430px; Admin bottom-nav client-side route switching with history state; Client instant active-state updates; short-lived GET response cache, in-flight request deduplication and adjacent-section background prefetch; per-render stale-response guards in Admin; retain persistent header/tabs/nav and section-local loading UI.
+- Added Playwright mobile navigation checks for Admin and Client. Tests measure click-to-visible navigation state at 360/390/430px, assert no full document navigation, verify mobile horizontal overflow and footer/nav clearance, and capture 390px screenshots.
+- Application changes are limited to `backend/src/admin-dashboard.js` and `backend/src/client-dashboard.js`. E2E changes are limited to `backend/e2e/admin-dashboard.spec.js` and `backend/e2e/webhooks.spec.js`. No backend API routes, DB schema/data, Evolution or Redis configuration changed.
+- GitHub Actions run #944 passed on commit `5f2f44c1f48b3318efec841ac2ac188b0c74946a`: `npm run build`, 21 Playwright E2E tests, Node tests, `npm audit` (0 vulnerabilities), and high-severity audit gate all green.
+- CI Playwright mobile timing evidence (tap to visible section state): Admin 360px 69–180ms, 390px 103–122ms, 430px 95–168ms; Client 360px 72–110ms, 390px 67–97ms, 430px 66–80ms. All measured taps were below 1,000ms and the tests assert no document navigation. These are CI/local app measurements, not production claims.
+- API response timings in the same CI run: Admin endpoints `/api/admin/dashboard`, `/api/admin/evolution-status`, `/api/admin/instances`, `/api/admin/contacts`, `/api/admin/campaigns`, `/api/admin/templates` returned 200 in 1–17ms; Client `/api/client/campaigns`, `/api/client/contacts`, `/api/client/templates`, `/api/client/pool-campaign-settings`, `/api/client/pool-campaigns` returned 200 in 7–20ms.
+- Railway production service remains `https://auto-whatsapp-backend-production.up.railway.app`; its current deployed backend revision before PR #62 is `fde18ace98d0c0ef2977b2c7958f989234919a88`. Production verifiers are attached to PR #62 for health 200, unauthenticated backup 401, Admin login/dashboard and Client login page. Do not use Vercel for production verification.
+- Production mobile screenshots/timings and successful Client authentication are still pending; the client test credentials are not configured in the Railway production service. Progress remains 99.5% until merged Railway deployment and production checks are verified.
+
+
+## Admin mobile switcher overlap follow-up — 2026-12-21
+- Follow-up branch `fix/admin-mobile-switch-nav-overlap` is based on the merged PR #62 mainline.
+- Root cause: the shared `dashboard-theme.js` stylesheet positioned `.admin-switch-nav` as a fixed top bar at mobile widths while the Admin header can wrap to multiple rows. The 68px shell top offset was insufficient, allowing the switcher to cover header/content.
+- Fix: return the Admin/Client switcher and developer-credit footer to normal document flow on 360–430px; reduce shell top padding and reserve bottom space only for the primary fixed navigation.
+- Strengthened Playwright geometry assertions: header → switcher → page heading must not overlap; footer must remain in document flow and finish above the fixed bottom navigation; screenshot capture resets scroll and uses viewport-only images to avoid full-page fixed-position artifacts.
+- No API, database, Evolution or Redis changes.
+- This follow-up is pending CI and Railway deployment verification; PR #56 is already closed as superseded by PR #62.
+
+
+## Admin mobile switcher overlap follow-up — verified CI 2026-12-21
+- PR #63 branch `fix/admin-mobile-switch-nav-overlap` is based on merged PR #62/main commit `7e1d5d18528acb9eb3849653fde6cddb2ef2d9f4`; it is not a rebase of PR #56.
+- Fixed mobile Admin/Client switcher placement: the switcher and developer credit remain in normal document flow, so they cannot cover a wrapping header or bottom navigation.
+- Fixed the client Help/footer collision: footer is outside the client `#app` element, so mobile scroll clearance is applied to `body` after the footer, not to `#app`.
+- Playwright E2E run #951 passed all 21 tests; Node test suite passed; `npm run build` passed; `npm audit --audit-level=high` passed with 0 vulnerabilities.
+- CI tap-to-visible timings: Admin 360px 112.9–135.5ms, 390px 72–90.9ms, 430px 73.5–87.9ms. Client 360px 63.3–101.2ms, 390px 54.5–64.8ms, 430px 36.4–68.5ms. All section switches are below 1,000ms in the CI browser run.
+- Admin API timings: session 11ms, login 10ms, dashboard 3ms, Evolution status 2ms, instances 8ms, contacts 8ms, campaigns 7ms, templates 5ms. Client API timings: campaigns 9ms, contacts 12ms, templates 12ms, pool settings 20ms, pool campaigns 19ms. These are CI mock/server measurements, not production latency claims.
+- No backend APIs, database schema, Evolution API or Redis configuration changed in PR #63.
+- PR #63 (`Fix Admin mobile switcher overlap`) merged successfully as `9bd1f6083aaafae9ddec96bfff4d1ab15e1b69a6`. Railway backend deployment `df80cd13-bceb-4f97-9160-094077cacdb1` completed SUCCESS for that merge commit.
+- Railway production verifiers all VERIFIED: `/health` returned 200 (170ms); Admin sign-in succeeded and the dashboard rendered `Global client breakdown`; Admin/Client switcher and bottom nav were present at mobile viewport; Client `/client` login screen exposed username, password and client-code fields.
+- Production URL remains `https://auto-whatsapp-backend-production.up.railway.app`; Vercel is not the production backend. PR #56 remains closed, unmerged, superseded by PR #62.
+
 
 ## Oracle Cloud migration preparation — 2026-12-18
 - Owner decision: stop all Railway sandbox provisioning and verification attempts permanently; do not deploy or operate Railway sandboxes.

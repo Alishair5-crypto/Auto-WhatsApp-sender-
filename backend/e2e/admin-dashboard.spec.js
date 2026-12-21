@@ -111,10 +111,60 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
   expect(navColors.length).toBe(2);
   expect(navColors.every(color=>color!=='rgb(255, 255, 255)')).toBe(true);
   const switchNav=await page.locator('.admin-switch-nav a[aria-current="page"]').evaluate(el=>getComputedStyle(el).backgroundColor);
-  expect(switchNav).toBe('rgb(29, 78, 216)');
+  expect(switchNav).toBe('rgb(22, 163, 106)');
   const badge=await page.locator('#connectionBadge').evaluate(el=>({state:el.dataset.state,background:getComputedStyle(el).backgroundColor}));
   if(badge.state==='disconnected')expect(badge.background).toBe('rgb(127, 29, 29)');
   else expect(badge.background).toBe('rgb(20, 83, 45)');
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   await page.screenshot({path:testInfo.outputPath('admin-dashboard-dark.png'),fullPage:true});
+});
+
+
+test('Admin mobile bottom navigation switches sections without reload in under one second at 360/390/430px',async({page},testInfo)=>{
+  const tapTimings=[],apiStarted=new Map(),apiTimings=[];
+  page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
+  page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
+  await page.setViewportSize({width:390,height:844});
+  const sessionResponse=page.waitForResponse(response=>response.url().includes('/api/admin/session'));
+  await page.goto('http://127.0.0.1:4174/');
+  await sessionResponse;
+  await page.locator('#adminKey').fill('qa-only-admin-key');
+  const loginResponsePromise=page.waitForResponse(response=>response.url().includes('/api/admin/login'));
+  await page.locator('#unlock').click();
+  const loginResponse=await loginResponsePromise;console.log('ADMIN LOGIN HTTP',loginResponse.status(),await loginResponse.text());
+  await expect(page.locator('#content')).toContainText('Global client breakdown');
+  for(const width of [360,390,430]){
+    await page.setViewportSize({width,height:844});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await expect(page.locator('.top')).toBeVisible();
+    await expect(page.locator('#connectionBadge')).toBeVisible();
+    await expect(page.locator('.nav')).toBeVisible();
+    const shellLayout=await page.evaluate(()=>{const header=document.querySelector('.top').getBoundingClientRect(),switcher=document.querySelector('.admin-switch-nav').getBoundingClientRect(),heading=document.querySelector('#heading').getBoundingClientRect();return{headerBottom:header.bottom,switcherTop:switcher.top,switcherBottom:switcher.bottom,headingTop:heading.top,switcherPosition:getComputedStyle(document.querySelector('.admin-switch-nav')).position}});
+    expect(shellLayout.switcherPosition,'admin/client switcher must stay in normal flow').toBe('static');
+    expect(shellLayout.switcherTop,JSON.stringify(shellLayout)).toBeGreaterThanOrEqual(shellLayout.headerBottom-1);
+    expect(shellLayout.headingTop,JSON.stringify(shellLayout)).toBeGreaterThanOrEqual(shellLayout.switcherBottom-1);
+    const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+    expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
+    for(const [href,heading] of [['/instances','Instances'],['/contacts','Contacts'],['/campaigns','Campaigns'],['/','Dashboard']]){
+      const nav=page.locator('.nav a[href="'+href+'"]');
+      const before=await page.evaluate(()=>performance.getEntriesByType('navigation').length),start=await page.evaluate(()=>performance.now());
+      await nav.click();
+      await expect(nav).toHaveClass(/active/);
+      await expect(page.locator('#heading')).toHaveText(heading);
+      const elapsed=await page.evaluate(start=>performance.now()-start,start);
+      expect(elapsed,href+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:heading,elapsedMs:Number(elapsed.toFixed(1))});
+      expect(await page.evaluate(()=>performance.getEntriesByType('navigation').length)).toBe(before);
+    }
+    const more=page.locator('.nav .more-menu');
+    await more.locator('.more-toggle').click();
+    await expect(more.locator('.more-toggle')).toHaveAttribute('aria-expanded','true');
+    await expect(more.getByRole('link',{name:'Templates'})).toBeVisible();
+    if(width===390){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('admin-mobile-navigation-390.png'),fullPage:false});}
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit'),footerBox=footer.getBoundingClientRect(),nav=document.querySelector('.nav').getBoundingClientRect();return{footerBottom:footerBox.bottom,navTop:nav.top,footerPosition:getComputedStyle(footer).position}});
+    expect(bounds.footerPosition,'developer credit must remain in document flow').toBe('static');
+    expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
+  }
+  await testInfo.attach('admin-mobile-navigation-timings.json',{body:JSON.stringify({tapTimings,apiTimings},null,2),contentType:'application/json'});
+  console.log('ADMIN MOBILE NAV TIMINGS',JSON.stringify({tapTimings,apiTimings}));
 });
