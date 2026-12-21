@@ -208,7 +208,7 @@ th, td { overflow-wrap:anywhere; }
  .client-admin-content { padding-top:116px !important; }
  .nav { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; }
  .card, section { padding:13px !important; margin-left:0 !important; margin-right:0 !important; }
- .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:82px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
+ .dev-credit { position:static !important; z-index:auto !important; left:auto !important; right:auto !important; bottom:auto !important; width:auto !important; box-sizing:border-box !important; margin:16px 0 0 !important; background:transparent !important; padding:12px 8px !important; text-align:center !important; white-space:normal !important; font-size:11px !important; }
  .help-fab, .client-help-floating { right:14px !important; bottom:132px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
  .tablewrap, .scroll { overflow:visible !important; }
  table { display:block !important; width:100% !important; min-width:0 !important; }
