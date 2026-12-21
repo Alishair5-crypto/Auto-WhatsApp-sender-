@@ -311,7 +311,8 @@ test('Client mobile navigation switches sections instantly, caches data and keep
     await expect(more).toHaveJSProperty('open',false);
     if(width===390){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('client-mobile-navigation-390.png'),fullPage:false});}
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-    const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
+    const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit'),footerBox=footer.getBoundingClientRect(),nav=document.querySelector('.tabs').getBoundingClientRect();return{footerBottom:footerBox.bottom,navTop:nav.top,footerPosition:getComputedStyle(footer).position}});
+    expect(bounds.footerPosition,'developer credit must remain in document flow').toBe('static');
     expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
   }
   await testInfo.attach('client-mobile-navigation-timings.json',{body:JSON.stringify({tapTimings,apiTimings},null,2),contentType:'application/json'});
