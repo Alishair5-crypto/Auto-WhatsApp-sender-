@@ -296,6 +296,8 @@ test('Client mobile navigation switches sections instantly, caches data and keep
       await button.click();
       await expect(button).toHaveClass(/active/);
       await expect(page.locator('#content')).toBeVisible();
+      await expect(page.locator('#content')).toHaveAttribute('data-section',name);
+      await expect(page.locator('#content')).not.toBeEmpty();
       const elapsed=await page.evaluate(start=>performance.now()-start,start);
       expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:name,elapsedMs:Number(elapsed.toFixed(1))});
       expect(await page.evaluate(()=>performance.getEntriesByType('navigation').length)).toBe(before);
