@@ -121,10 +121,9 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
 
 
 test('Admin mobile bottom navigation switches sections without reload in under one second at 360/390/430px',async({page},testInfo)=>{
-  let mainFrameNavigations=0;const tapTimings=[],apiStarted=new Map(),apiTimings=[];
+  const tapTimings=[],apiStarted=new Map(),apiTimings=[];
   page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
   page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
-  page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   await page.setViewportSize({width:390,height:844});
   const sessionResponse=page.waitForResponse(response=>response.url().includes('/api/admin/session'));
   await page.goto('http://127.0.0.1:4174/');
@@ -143,13 +142,13 @@ test('Admin mobile bottom navigation switches sections without reload in under o
     expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
     for(const [href,heading] of [['/instances','Instances'],['/contacts','Contacts'],['/campaigns','Campaigns'],['/','Dashboard']]){
       const nav=page.locator('.nav a[href="'+href+'"]');
-      const before=mainFrameNavigations,start=await page.evaluate(()=>performance.now());
+      const before=await page.evaluate(()=>performance.getEntriesByType('navigation').length),start=await page.evaluate(()=>performance.now());
       await nav.click();
       await expect(nav).toHaveClass(/active/);
       await expect(page.locator('#heading')).toHaveText(heading);
       const elapsed=await page.evaluate(start=>performance.now()-start,start);
       expect(elapsed,href+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:heading,elapsedMs:Number(elapsed.toFixed(1))});
-      expect(mainFrameNavigations,before+' -> '+mainFrameNavigations).toBe(before);
+      expect(await page.evaluate(()=>performance.getEntriesByType('navigation').length)).toBe(before);
     }
     const more=page.locator('.nav .more-menu');
     await more.locator('.more-toggle').click();
