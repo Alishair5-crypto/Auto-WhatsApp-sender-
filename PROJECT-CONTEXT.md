@@ -1077,3 +1077,11 @@
 - Preview routing remains NOT DONE: Vercel preview has no preview env vars and /health returns 500 FUNCTION_INVOCATION_FAILED; it is not connected to the healthy isolated Railway sandbox aws-ui-redesign-pr1. No production settings or services were changed.
 - Existing 18 QA-sandbox screenshots (9 screens × 390/1440px) and empty-state captures remain in the Vercel QA desktop sandbox at /tmp/qa-evidence/real-data/ and /tmp/qa-evidence/empty/. Actions #918 has screenshot/video/report artifacts.
 - PR remains unmerged pending owner approval; production Railway untouched.
+
+## Railway backend Docker build recovery — 2026-12-21
+- Added `backend/Dockerfile` to match Railway's existing service configuration: repository build context `/backend`, Dockerfile path `Dockerfile` (resolved repository path `backend/Dockerfile`). The image installs PostgreSQL 17 client tools, installs backend production dependencies, then copies the complete backend build context so current dashboard, client, admin and static assets from main are included.
+- Added a Docker HEALTHCHECK that reads the runtime `PORT` (default 3000), matching the server's `process.env.PORT` listener.
+- Restored the temporary `GET /api/admin/backup` endpoint using the existing cookie-session `admin` middleware and server-side `DATABASE_URL`; it streams `pg_dumpall --no-password` and does not expose connection details. Keep only until the owner completes the Oracle cutover and requests removal.
+- No Postgres, Evolution or Redis service configuration/data changes. No secrets or credentials added to source.
+- PR verification and Railway deployment are pending; production health, admin login, client login and redesigned dashboard must be verified before PR #57 resumes.
+- Progress remains 99.5% pending successful build, CI, deployment and live verification.
