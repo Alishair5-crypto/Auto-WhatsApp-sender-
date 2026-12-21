@@ -1121,10 +1121,11 @@
 - Production URL remains `https://auto-whatsapp-backend-production.up.railway.app`; Vercel is not the production backend. PR #56 remains closed, unmerged, superseded by PR #62.
 
 
-## Oracle Cloud migration preparation — 2026-12-18
-- Owner decision: stop all Railway sandbox provisioning and verification attempts permanently; do not deploy or operate Railway sandboxes.
-- Target architecture: one Oracle Cloud Always Free VM for verification and future hosting; Docker Compose services are the existing Express backend, Evolution API, PostgreSQL, Redis and Caddy HTTPS reverse proxy.
-- Branch: chore/oracle-migration; this work is repo-only and must not deploy. PR #56 remains open and unmerged.
-- Added migration assets: docker-compose.prod.yml, .env.example, backend/Dockerfile, Caddyfile, Postgres Evolution database initializer, scripts/verify.sh, and scripts/migrate-from-railway.md.
-- Existing backend package has no tracked package-lock.json; verification script bootstraps one with npm install --package-lock-only only when missing, then runs npm ci. Commit a generated lockfile in a follow-up once Oracle verification resolves the dependency graph.
-- Production cutover is NOT DONE. No Railway data, Evolution session volume, DNS, or production services were changed. Oracle verification and cutover remain pending.
+## Oracle Cloud migration preparation — 2026-12-21
+- Target architecture remains one Oracle Cloud Always Free ARM VM running five Compose services: PostgreSQL, Redis, Evolution API, the existing Express backend, and Caddy. Railway remains production until an explicitly approved cutover.
+- PR #57 is OPEN and MUST remain unmerged. Its branch `chore/oracle-migration` is based on current main commit `201ea2232c6dee7574c3f9bfad7d8d5902e9af0a`; latest code head at this context update is `4beaf35abab64217875573c6a51cc84e2639617d`.
+- Evolution image is `evoapicloud/evolution-api:v2.3.8`. Docker Compose pins `platform: linux/arm64` for all five services. Registry evidence confirms ARM64 support for postgres:16-alpine, redis:7-alpine, evoapicloud/evolution-api:v2.3.8, node:22-bookworm-slim (backend build base), and caddy:2-alpine. The backend itself is built locally from the ARM64 Node base, not pulled as a prebuilt registry image.
+- Backend Dockerfile retains PostgreSQL 17 client utilities required by the existing Admin backup route and a dynamic PORT-aware healthcheck; package-lock fallback remains because the repository has no committed backend lockfile.
+- PR #56 is CLOSED and unmerged, superseded by PR #62. PR #63 is the merged Admin mobile switcher overlap follow-up. Owner has manually verified the Admin and Client mobile overlap fix and successful real-client login/dashboard load.
+- Vercel production probe on 2026-12-21 returned HTTP 500 `FUNCTION_INVOCATION_FAILED`. Vercel's retained runtime error group is `Application exited with code 1.` (3 occurrences, route /; last retained 2026-12-20T16:14:04Z). Detailed stack traces are unavailable in the Hobby runtime-log retention window. Source review confirms the current Express app performs PostgreSQL startup migrations, registers server-rendered dashboard routes and calls `app.listen()`; this is not a separated frontend bundle.
+- No Vercel production configuration, environment variables, domains, Railway production services/data, DNS, or Oracle resources were changed. Oracle verification, VM creation and cutover remain NOT DONE.
