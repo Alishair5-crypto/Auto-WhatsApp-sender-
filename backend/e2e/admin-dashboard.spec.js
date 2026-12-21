@@ -135,9 +135,14 @@ test('Admin mobile bottom navigation switches sections without reload in under o
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   for(const width of [360,390,430]){
     await page.setViewportSize({width,height:844});
+    await page.evaluate(()=>window.scrollTo(0,0));
     await expect(page.locator('.top')).toBeVisible();
     await expect(page.locator('#connectionBadge')).toBeVisible();
     await expect(page.locator('.nav')).toBeVisible();
+    const shellLayout=await page.evaluate(()=>{const header=document.querySelector('.top').getBoundingClientRect(),switcher=document.querySelector('.admin-switch-nav').getBoundingClientRect(),heading=document.querySelector('#heading').getBoundingClientRect();return{headerBottom:header.bottom,switcherTop:switcher.top,switcherBottom:switcher.bottom,headingTop:heading.top,switcherPosition:getComputedStyle(document.querySelector('.admin-switch-nav')).position}});
+    expect(shellLayout.switcherPosition,'admin/client switcher must stay in normal flow').toBe('static');
+    expect(shellLayout.switcherTop,JSON.stringify(shellLayout)).toBeGreaterThanOrEqual(shellLayout.headerBottom-1);
+    expect(shellLayout.headingTop,JSON.stringify(shellLayout)).toBeGreaterThanOrEqual(shellLayout.switcherBottom-1);
     const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
     expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
     for(const [href,heading] of [['/instances','Instances'],['/contacts','Contacts'],['/campaigns','Campaigns'],['/','Dashboard']]){
@@ -154,7 +159,7 @@ test('Admin mobile bottom navigation switches sections without reload in under o
     await more.locator('.more-toggle').click();
     await expect(more.locator('.more-toggle')).toHaveAttribute('aria-expanded','true');
     await expect(more.getByRole('link',{name:'Templates'})).toBeVisible();
-    if(width===390)await page.screenshot({path:testInfo.outputPath('admin-mobile-navigation-390.png'),fullPage:true});
+    if(width===390){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('admin-mobile-navigation-390.png'),fullPage:false});}
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
     const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.nav').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
     expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
