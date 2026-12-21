@@ -1055,3 +1055,11 @@
 - Developer credit verification: Client footer YES; Help-tab Support credit YES; Admin developer credit and WhatsApp number YES. Number links use `https://wa.me/923046093592`.
 - No production deploy. Merge is explicitly blocked pending owner approval of both screenshots because merging to main auto-deploys Railway. Wait for owner approval; do not merge automatically.
 - Progress remains 99.5%; implementation and CI complete, owner screenshot approval/merge pending.
+
+
+## Temporary production backup endpoint (2026-12-21)
+- Added `backend/Dockerfile` with PostgreSQL 17 client (`pg_dumpall`) for the backend runtime.
+- Added temporary admin-session-protected `GET /api/admin/backup`, using server-side `DATABASE_URL` and streaming a full `pg_dumpall` SQL export. The endpoint is not merged; the production backend was deployed directly from the temporary branch commit for backup access only.
+- Production backend deploy `89b387d4-0271-469f-ad99-338541074e45` succeeded; `/health` returned HTTP 200 (405 ms). Unauthenticated backup request was verified to return HTTP 401.
+- PR #60 remains unmerged. Remove the temporary endpoint and restore the prior backend Docker/build configuration after the user confirms the downloaded backup size and checksum is obtained.
+- Evolution database name could not be read because Railway withheld variable values for `DATABASE_CONNECTION_URI`; do not claim a specific database name until it is confirmed.
