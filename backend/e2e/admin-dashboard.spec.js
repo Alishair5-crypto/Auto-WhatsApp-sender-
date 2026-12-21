@@ -121,7 +121,9 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
 
 
 test('Admin mobile bottom navigation switches sections without reload in under one second at 360/390/430px',async({page},testInfo)=>{
-  let mainFrameNavigations=0;
+  let mainFrameNavigations=0;const tapTimings=[],apiStarted=new Map(),apiTimings=[];
+  page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
+  page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
@@ -142,7 +144,7 @@ test('Admin mobile bottom navigation switches sections without reload in under o
       await expect(nav).toHaveClass(/active/);
       await expect(page.locator('#heading')).toHaveText(heading);
       const elapsed=await page.evaluate(start=>performance.now()-start,start);
-      expect(elapsed,href+' at '+width+'px').toBeLessThan(1000);
+      expect(elapsed,href+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:heading,elapsedMs:Number(elapsed.toFixed(1))});
       expect(mainFrameNavigations,before+' -> '+mainFrameNavigations).toBe(before);
     }
     const more=page.locator('.nav .more-menu');
@@ -154,4 +156,6 @@ test('Admin mobile bottom navigation switches sections without reload in under o
     const bounds=await page.evaluate(()=>{const footer=document.querySelector('.dev-credit').getBoundingClientRect(),nav=document.querySelector('.nav').getBoundingClientRect();return{footerBottom:footer.bottom,navTop:nav.top}});
     expect(bounds.footerBottom,JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.navTop);
   }
+  await testInfo.attach('admin-mobile-navigation-timings.json',{body:JSON.stringify({tapTimings,apiTimings},null,2),contentType:'application/json'});
+  console.log('ADMIN MOBILE NAV TIMINGS',JSON.stringify({tapTimings,apiTimings}));
 });
