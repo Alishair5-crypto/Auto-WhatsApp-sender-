@@ -1116,4 +1116,6 @@
 - CI tap-to-visible timings: Admin 360px 112.9–135.5ms, 390px 72–90.9ms, 430px 73.5–87.9ms. Client 360px 63.3–101.2ms, 390px 54.5–64.8ms, 430px 36.4–68.5ms. All section switches are below 1,000ms in the CI browser run.
 - Admin API timings: session 11ms, login 10ms, dashboard 3ms, Evolution status 2ms, instances 8ms, contacts 8ms, campaigns 7ms, templates 5ms. Client API timings: campaigns 9ms, contacts 12ms, templates 12ms, pool settings 20ms, pool campaigns 19ms. These are CI mock/server measurements, not production latency claims.
 - No backend APIs, database schema, Evolution API or Redis configuration changed in PR #63.
-- PR #63 is awaiting final review/merge and Railway production deployment verification. Production remains `https://auto-whatsapp-backend-production.up.railway.app`; do not use Vercel as production.
+- PR #63 (`Fix Admin mobile switcher overlap`) merged successfully as `9bd1f6083aaafae9ddec96bfff4d1ab15e1b69a6`. Railway backend deployment `df80cd13-bceb-4f97-9160-094077cacdb1` completed SUCCESS for that merge commit.
+- Railway production verifiers all VERIFIED: `/health` returned 200 (170ms); Admin sign-in succeeded and the dashboard rendered `Global client breakdown`; Admin/Client switcher and bottom nav were present at mobile viewport; Client `/client` login screen exposed username, password and client-code fields.
+- Production URL remains `https://auto-whatsapp-backend-production.up.railway.app`; Vercel is not the production backend. PR #56 remains closed, unmerged, superseded by PR #62.
