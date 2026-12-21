@@ -127,7 +127,7 @@ test('Admin mobile bottom navigation switches sections without reload in under o
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   await page.setViewportSize({width:390,height:844});
   const sessionResponse=page.waitForResponse(response=>response.url().includes('/api/admin/session'));
-  await page.goto('/');
+  await page.goto('http://127.0.0.1:4174/');
   await sessionResponse;
   await page.locator('#adminKey').fill('qa-only-admin-key');
   const loginResponsePromise=page.waitForResponse(response=>response.url().includes('/api/admin/login'));
@@ -152,8 +152,8 @@ test('Admin mobile bottom navigation switches sections without reload in under o
       expect(mainFrameNavigations,before+' -> '+mainFrameNavigations).toBe(before);
     }
     const more=page.locator('.nav .more-menu');
-    await more.locator('summary').click();
-    await expect(more).toHaveJSProperty('open',true);
+    await more.locator('.more-toggle').click();
+    await expect(more.locator('.more-toggle')).toHaveAttribute('aria-expanded','true');
     await expect(more.getByRole('link',{name:'Templates'})).toBeVisible();
     if(width===390)await page.screenshot({path:testInfo.outputPath('admin-mobile-navigation-390.png'),fullPage:true});
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
