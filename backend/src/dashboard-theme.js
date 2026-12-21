@@ -254,6 +254,8 @@ th, td { overflow-wrap:anywhere; }
 .client-dashboard .status-inactive, .client-dashboard .status-disconnected { background:#FEE2E2 !important; color:#B91C1C !important; }
 .client-dashboard button.primary, .client-dashboard .primary { background:#16A36A !important; border-color:#16A36A !important; }
 @media (max-width:639px) {
+ /* Keep the in-flow developer footer clear of the fixed mobile Help pill and bottom tabs. */
+ #app { padding-bottom:80px !important; }
  .client-admin-content #create { grid-template-columns:1fr; }
  .client-admin-content #rows table tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px; }
  .client-admin-content #rows table td:first-child { grid-column:1 / -1; }
