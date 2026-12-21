@@ -1085,3 +1085,13 @@
 - No Postgres, Evolution or Redis service configuration/data changes. No secrets or credentials added to source.
 - PR verification and Railway deployment are pending; production health, admin login, client login and redesigned dashboard must be verified before PR #57 resumes.
 - Progress remains 99.5% pending successful build, CI, deployment and live verification.
+
+
+## Fresh mobile layout + SPA navigation fix — 2026-12-21
+- Created fresh branch `fix/mobile-navigation-layout-spa` directly from current `main`; PR #56 was not rebased or merged and remains open pending supersession after the new fix ships.
+- Scope: mobile header/status/nav/footer overlap fixes in Admin and Client dashboards at 360px, 390px and 430px; Admin bottom-nav client-side route switching with history state; Client instant active-state updates; short-lived GET response cache, in-flight request deduplication and adjacent-section background prefetch; per-render stale-response guards in Admin; retain persistent header/tabs/nav and section-local loading UI.
+- Added Playwright mobile navigation checks for Admin and Client. Tests measure click-to-visible navigation state at 360/390/430px, assert no full document navigation, verify mobile horizontal overflow and footer/nav clearance, and capture 390px screenshots.
+- Application changes are limited to `backend/src/admin-dashboard.js` and `backend/src/client-dashboard.js`. E2E changes are limited to `backend/e2e/admin-dashboard.spec.js` and `backend/e2e/webhooks.spec.js`. No backend API routes, DB schema/data, Evolution or Redis configuration changed.
+- CI, screenshot review and actual tap timings are PENDING until the fresh PR's checks complete. Do not claim under-1s production performance from the Playwright DOM-state timer alone; production Railway verification is required after merge.
+- Railway production service remains `https://auto-whatsapp-backend-production.up.railway.app`; its current deployed backend revision is `fde18ace98d0c0ef2977b2c7958f989234919a88`. Do not use Vercel for production verification.
+- Progress remains 99.5% until CI, merged Railway deployment, authenticated Admin/Client mobile screenshots and measured timings are verified.
