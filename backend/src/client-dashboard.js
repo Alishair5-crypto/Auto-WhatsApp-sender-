@@ -1209,6 +1209,7 @@ dialog{background:#fff;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px
  html[data-theme="dark"] .client-dashboard .dashboard-action{background:#1E293B!important;border-color:#475569!important}html[data-theme="dark"] .client-dashboard .dashboard-campaign{border-color:#334155}html[data-theme="dark"] .client-dashboard .status-inactive{background:#334155;color:#E2E8F0}
  
 /* Mobile shell: header/status stay in flow; five-item navigation stays fixed. */
+.more-menu-panel[hidden]{display:none!important}
 @media(max-width:767px){
 .wrap{padding:12px 12px calc(150px + env(safe-area-inset-bottom))!important}
 #app{padding:12px 0 16px!important}
