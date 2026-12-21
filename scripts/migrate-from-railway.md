@@ -4,7 +4,7 @@ This runbook is manual and backup-first. It does not deploy, change DNS, pause c
 
 ## 1. Prepare Oracle VM
 
-1. Create the Oracle Cloud Always Free VM and assign a stable public IP.
+1. Create one Oracle Cloud VM using shape `VM.Standard.A1.Flex`, configured for 2 OCPUs and 12 GB RAM (the current Always Free Ampere allowance), and assign a stable public IP. Select the tenancy's home region; Always Free compute must be created in that home region. Record the exact region identifier from OCI Tenancy Details before provisioning. Do not assume the nearest geographic region is the home region.
 1a. Check the Railway PostgreSQL major version with SHOW server_version. Set POSTGRES_IMAGE to the same major version or a supported newer major before initializing the Oracle data volume; never attempt a major-version downgrade during pg_restore.
 2. Allow inbound TCP 22, 80 and 443 in the Oracle network security list and VM firewall. Never expose PostgreSQL 5432 or Redis 6379 publicly.
 3. Install Docker Engine, Docker Compose plugin, Git, PostgreSQL client utilities (pg_dump and pg_restore), and Railway CLI on the operator workstation.
