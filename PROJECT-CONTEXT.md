@@ -1123,7 +1123,7 @@
 
 ## Oracle Cloud migration preparation — 2026-12-21
 - Target architecture remains one Oracle Cloud Always Free ARM VM running five Compose services: PostgreSQL, Redis, Evolution API, the existing Express backend, and Caddy. Railway remains production until an explicitly approved cutover.
-- PR #57 is OPEN and MUST remain unmerged. Its branch `chore/oracle-migration` is based on current main commit `201ea2232c6dee7574c3f9bfad7d8d5902e9af0a`; latest code head at this context update is `4beaf35abab64217875573c6a51cc84e2639617d`.
+- PR #57 is OPEN and MUST remain unmerged. Its branch `chore/oracle-migration` is based on current main commit `201ea2232c6dee7574c3f9bfad7d8d5902e9af0a`.
 - Evolution image is `evoapicloud/evolution-api:v2.3.8`. Docker Compose pins `platform: linux/arm64` for all five services. Registry evidence confirms ARM64 support for postgres:16-alpine, redis:7-alpine, evoapicloud/evolution-api:v2.3.8, node:22-bookworm-slim (backend build base), and caddy:2-alpine. The backend itself is built locally from the ARM64 Node base, not pulled as a prebuilt registry image.
 - Backend Dockerfile retains PostgreSQL 17 client utilities required by the existing Admin backup route and a dynamic PORT-aware healthcheck; package-lock fallback remains because the repository has no committed backend lockfile.
 - Oracle VM still to create: `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB RAM (current Always Free Ampere allocation). Required region is the OCI tenancy's home region; the exact region identifier is not present in repository/account context and must be confirmed by the owner before provisioning.
