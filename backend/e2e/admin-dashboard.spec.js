@@ -127,6 +127,7 @@ test('Admin mobile bottom navigation switches sections without reload in under o
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
+  await page.waitForResponse(response=>response.url().includes('/api/admin/session'));
   await page.locator('#adminKey').fill('qa-only-admin-key');
   await page.locator('#unlock').click();
   await expect(page.locator('#content')).toContainText('Global client breakdown');
@@ -149,7 +150,7 @@ test('Admin mobile bottom navigation switches sections without reload in under o
     }
     const more=page.locator('.nav .more-menu');
     await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open','');
+    await expect(more).toHaveJSProperty('open',true);
     await expect(more.getByRole('link',{name:'Templates'})).toBeVisible();
     if(width===390)await page.screenshot({path:testInfo.outputPath('admin-mobile-navigation-390.png'),fullPage:true});
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
