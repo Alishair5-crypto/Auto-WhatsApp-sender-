@@ -1102,7 +1102,7 @@
 ## Admin mobile switcher overlap follow-up — 2026-12-21
 - Follow-up branch `fix/admin-mobile-switch-nav-overlap` is based on the merged PR #62 mainline.
 - Root cause: the shared `dashboard-theme.js` stylesheet positioned `.admin-switch-nav` as a fixed top bar at mobile widths while the Admin header can wrap to multiple rows. The 68px shell top offset was insufficient, allowing the switcher to cover header/content.
-- Fix: return the Admin/Client switcher to normal document flow on 360–430px and reduce shell top padding while reserving bottom space for the primary fixed navigation.
-- Strengthened Playwright geometry assertions: header → switcher → page heading must not overlap; screenshot capture resets scroll and uses viewport-only images to avoid full-page fixed-position artifacts.
+- Fix: return the Admin/Client switcher and developer-credit footer to normal document flow on 360–430px; reduce shell top padding and reserve bottom space only for the primary fixed navigation.
+- Strengthened Playwright geometry assertions: header → switcher → page heading must not overlap; footer must remain in document flow and finish above the fixed bottom navigation; screenshot capture resets scroll and uses viewport-only images to avoid full-page fixed-position artifacts.
 - No API, database, Evolution or Redis changes.
 - This follow-up is pending CI and Railway deployment verification; PR #56 is already closed as superseded by PR #62.
