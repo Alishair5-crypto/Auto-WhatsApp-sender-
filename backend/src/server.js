@@ -46,7 +46,7 @@ app.get('/api/admin/backup',admin,async(_r,s)=>{
  let u;
  try{u=new URL(raw);if(!['postgres:','postgresql:'].includes(u.protocol)||!u.hostname||!u.username)return fail(s,503,'Database backup connection is invalid')}
  catch{return fail(s,503,'Database backup connection is invalid')}
- const env={...process.env,PGHOST:u.hostname,PGPORT:u.port||'5432',PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),PGDATABASE:decodeURIComponent(u.pathname.replace(/^\\//,'')),PGSSLMODE:u.searchParams.get('sslmode')||'require'};
+ const env={...process.env,PGHOST:u.hostname,PGPORT:u.port||'5432',PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),PGDATABASE:decodeURIComponent(u.pathname.slice(1)),PGSSLMODE:u.searchParams.get('sslmode')||'require'};
  const child=spawn('pg_dumpall',['--no-password'],{env,stdio:['ignore','pipe','ignore']});
  let started=false,finished=false;
  const start=()=>{if(started)return;started=true;s.status(200);s.set({'Content-Type':'application/sql; charset=utf-8','Content-Disposition':'attachment; filename="auto-whatsapp-full-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sql"','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'});};
