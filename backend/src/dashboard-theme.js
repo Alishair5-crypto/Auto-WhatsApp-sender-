@@ -201,7 +201,8 @@ th, td { overflow-wrap:anywhere; }
  body { font-size:14px !important; }
  h1 { font-size:20px !important; } h2 { font-size:19px !important; } h3 { font-size:17px !important; }
  .shell, .client-admin-content, .wrap { width:auto !important; max-width:100% !important; margin:0 !important; padding:68px 12px 116px !important; }
- .shell { padding:12px 12px calc(176px + env(safe-area-inset-bottom)) !important; }
+ .shell, .wrap { padding:12px 12px calc(112px + env(safe-area-inset-bottom)) !important; }
+ .dev-credit { position:static !important; z-index:auto !important; left:auto !important; right:auto !important; bottom:auto !important; width:auto !important; margin:16px 0 0 !important; padding:12px 8px !important; background:transparent !important; white-space:normal !important; text-align:center !important; font-size:11px !important; }
  .admin-switch-nav { position:static !important; inset:auto !important; left:auto !important; right:auto !important; top:auto !important; bottom:auto !important; width:auto !important; height:auto !important; margin:10px 0 12px !important; padding:6px 8px !important; gap:4px !important; z-index:auto !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; box-shadow:0 2px 10px rgba(15,23,42,.05) !important; }
  .admin-switch-nav a { min-width:0 !important; flex:1 1 0 !important; min-height:38px !important; padding:6px 3px !important; font-size:12px !important; }
  .client-admin-content { padding-top:116px !important; }
