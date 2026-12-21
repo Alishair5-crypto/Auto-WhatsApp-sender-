@@ -1097,3 +1097,23 @@
 - API response timings in the same CI run: Admin endpoints `/api/admin/dashboard`, `/api/admin/evolution-status`, `/api/admin/instances`, `/api/admin/contacts`, `/api/admin/campaigns`, `/api/admin/templates` returned 200 in 1–17ms; Client `/api/client/campaigns`, `/api/client/contacts`, `/api/client/templates`, `/api/client/pool-campaign-settings`, `/api/client/pool-campaigns` returned 200 in 7–20ms.
 - Railway production service remains `https://auto-whatsapp-backend-production.up.railway.app`; its current deployed backend revision before PR #62 is `fde18ace98d0c0ef2977b2c7958f989234919a88`. Production verifiers are attached to PR #62 for health 200, unauthenticated backup 401, Admin login/dashboard and Client login page. Do not use Vercel for production verification.
 - Production mobile screenshots/timings and successful Client authentication are still pending; the client test credentials are not configured in the Railway production service. Progress remains 99.5% until merged Railway deployment and production checks are verified.
+
+
+## Admin mobile switcher overlap follow-up — 2026-12-21
+- Follow-up branch `fix/admin-mobile-switch-nav-overlap` is based on the merged PR #62 mainline.
+- Root cause: the shared `dashboard-theme.js` stylesheet positioned `.admin-switch-nav` as a fixed top bar at mobile widths while the Admin header can wrap to multiple rows. The 68px shell top offset was insufficient, allowing the switcher to cover header/content.
+- Fix: return the Admin/Client switcher and developer-credit footer to normal document flow on 360–430px; reduce shell top padding and reserve bottom space only for the primary fixed navigation.
+- Strengthened Playwright geometry assertions: header → switcher → page heading must not overlap; footer must remain in document flow and finish above the fixed bottom navigation; screenshot capture resets scroll and uses viewport-only images to avoid full-page fixed-position artifacts.
+- No API, database, Evolution or Redis changes.
+- This follow-up is pending CI and Railway deployment verification; PR #56 is already closed as superseded by PR #62.
+
+
+## Admin mobile switcher overlap follow-up — verified CI 2026-12-21
+- PR #63 branch `fix/admin-mobile-switch-nav-overlap` is based on merged PR #62/main commit `7e1d5d18528acb9eb3849653fde6cddb2ef2d9f4`; it is not a rebase of PR #56.
+- Fixed mobile Admin/Client switcher placement: the switcher and developer credit remain in normal document flow, so they cannot cover a wrapping header or bottom navigation.
+- Fixed the client Help/footer collision: footer is outside the client `#app` element, so mobile scroll clearance is applied to `body` after the footer, not to `#app`.
+- Playwright E2E run #951 passed all 21 tests; Node test suite passed; `npm run build` passed; `npm audit --audit-level=high` passed with 0 vulnerabilities.
+- CI tap-to-visible timings: Admin 360px 112.9–135.5ms, 390px 72–90.9ms, 430px 73.5–87.9ms. Client 360px 63.3–101.2ms, 390px 54.5–64.8ms, 430px 36.4–68.5ms. All section switches are below 1,000ms in the CI browser run.
+- Admin API timings: session 11ms, login 10ms, dashboard 3ms, Evolution status 2ms, instances 8ms, contacts 8ms, campaigns 7ms, templates 5ms. Client API timings: campaigns 9ms, contacts 12ms, templates 12ms, pool settings 20ms, pool campaigns 19ms. These are CI mock/server measurements, not production latency claims.
+- No backend APIs, database schema, Evolution API or Redis configuration changed in PR #63.
+- PR #63 is awaiting final review/merge and Railway production deployment verification. Production remains `https://auto-whatsapp-backend-production.up.railway.app`; do not use Vercel as production.

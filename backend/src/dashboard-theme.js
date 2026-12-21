@@ -201,12 +201,14 @@ th, td { overflow-wrap:anywhere; }
  body { font-size:14px !important; }
  h1 { font-size:20px !important; } h2 { font-size:19px !important; } h3 { font-size:17px !important; }
  .shell, .client-admin-content, .wrap { width:auto !important; max-width:100% !important; margin:0 !important; padding:68px 12px 116px !important; }
- .admin-switch-nav { top:62px !important; left:10px !important; right:10px !important; bottom:auto !important; width:auto !important; height:auto !important; padding:5px 8px !important; gap:4px !important; z-index:32 !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; box-shadow:0 2px 10px rgba(15,23,42,.05) !important; }
+ .shell, .wrap { padding:12px 12px calc(112px + env(safe-area-inset-bottom)) !important; }
+ .dev-credit { position:static !important; z-index:auto !important; left:auto !important; right:auto !important; bottom:auto !important; width:auto !important; margin:16px 0 0 !important; padding:12px 8px !important; background:transparent !important; white-space:normal !important; text-align:center !important; font-size:11px !important; }
+ .admin-switch-nav { position:static !important; inset:auto !important; left:auto !important; right:auto !important; top:auto !important; bottom:auto !important; width:auto !important; height:auto !important; margin:10px 0 12px !important; padding:6px 8px !important; gap:4px !important; z-index:auto !important; border:1px solid var(--ds-border) !important; border-radius:12px !important; box-shadow:0 2px 10px rgba(15,23,42,.05) !important; }
  .admin-switch-nav a { min-width:0 !important; flex:1 1 0 !important; min-height:38px !important; padding:6px 3px !important; font-size:12px !important; }
  .client-admin-content { padding-top:116px !important; }
  .nav { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; }
  .card, section { padding:13px !important; margin-left:0 !important; margin-right:0 !important; }
- .dev-credit { position:fixed !important; z-index:35 !important; left:0 !important; right:0 !important; bottom:82px !important; width:100% !important; box-sizing:border-box !important; background:var(--ds-bg) !important; padding:5px 8px !important; text-align:center !important; white-space:nowrap !important; font-size:9px !important; }
+ .dev-credit { position:static !important; z-index:auto !important; left:auto !important; right:auto !important; bottom:auto !important; width:auto !important; box-sizing:border-box !important; margin:16px 0 0 !important; background:transparent !important; padding:12px 8px !important; text-align:center !important; white-space:normal !important; font-size:11px !important; }
  .help-fab, .client-help-floating { right:14px !important; bottom:132px !important; min-height:42px !important; padding:0 13px !important; z-index:36 !important; background:#16A36A !important; color:#fff !important; }
  .tablewrap, .scroll { overflow:visible !important; }
  table { display:block !important; width:100% !important; min-width:0 !important; }
@@ -252,6 +254,8 @@ th, td { overflow-wrap:anywhere; }
 .client-dashboard .status-inactive, .client-dashboard .status-disconnected { background:#FEE2E2 !important; color:#B91C1C !important; }
 .client-dashboard button.primary, .client-dashboard .primary { background:#16A36A !important; border-color:#16A36A !important; }
 @media (max-width:639px) {
+ /* Leave scroll clearance after the footer, which is a sibling of #app, so it cannot sit beneath the fixed Help pill. */
+ body { padding-bottom:80px !important; }
  .client-admin-content #create { grid-template-columns:1fr; }
  .client-admin-content #rows table tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px; }
  .client-admin-content #rows table td:first-child { grid-column:1 / -1; }
