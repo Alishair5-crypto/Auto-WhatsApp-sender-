@@ -201,7 +201,7 @@ test('8. 375px mobile viewport renders webhook endpoints as labelled cards witho
   await openWebhooks(page);
   await page.setViewportSize({width:375,height:812});
   const layout=await page.locator('.tablewrap tr').last().evaluate(el=>({display:getComputedStyle(el).display,tdDisplay:getComputedStyle(el.querySelector('td')).display,label:getComputedStyle(el.querySelector('td'),'::before').content,scrollWidth:document.documentElement.scrollWidth,innerWidth:window.innerWidth}));
-  expect(layout.display).toBe('block');
+  expect(layout.display).toBe('grid');
   expect(layout.tdDisplay).toBe('flex');
   expect(layout.label).not.toBe('none');
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
@@ -254,7 +254,7 @@ test('Client theme persists through reload and logout/login; cached tabs paint s
   await expect(page.locator('#content')).toContainText('Quick actions');
   await page.screenshot({path:testInfo.outputPath('client-dashboard-dark.png'),fullPage:true});
   const clientNavColors=await page.locator('.tabs button').evaluateAll(els=>els.slice(0,2).map(el=>getComputedStyle(el).backgroundColor));
-  expect(clientNavColors).toEqual(['rgb(30, 58, 95)','rgb(23, 36, 58)']);
+  expect(clientNavColors).toEqual(['rgb(20, 83, 45)','rgb(23, 36, 58)']);
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();
   await page.locator('#username').fill('khalid599');

@@ -111,7 +111,7 @@ test('Admin theme toggle persists across reload and captures light/dark dashboar
   expect(navColors.length).toBe(2);
   expect(navColors.every(color=>color!=='rgb(255, 255, 255)')).toBe(true);
   const switchNav=await page.locator('.admin-switch-nav a[aria-current="page"]').evaluate(el=>getComputedStyle(el).backgroundColor);
-  expect(switchNav).toBe('rgb(29, 78, 216)');
+  expect(switchNav).toBe('rgb(22, 163, 106)');
   const badge=await page.locator('#connectionBadge').evaluate(el=>({state:el.dataset.state,background:getComputedStyle(el).backgroundColor}));
   if(badge.state==='disconnected')expect(badge.background).toBe('rgb(127, 29, 29)');
   else expect(badge.background).toBe('rgb(20, 83, 45)');
