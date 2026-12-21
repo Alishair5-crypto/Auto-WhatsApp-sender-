@@ -9,6 +9,7 @@ import {registerAdminDashboard} from './admin-dashboard.js';
 import {registerClientDashboard} from './client-dashboard.js';
 import {createEvolutionWebhook401AuditMiddleware,createEvolutionActionRouteAuth} from './evolution-webhook.js';
 import {createHash,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
+import {spawn} from 'node:child_process';
 
 const {Pool}=pg;
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10});
@@ -39,6 +40,24 @@ async function admin(r,s,n){try{const token=cookieValue(r,'wa_admin_session');if
 app.get('/api/admin/session',async(r,s)=>{try{const token=cookieValue(r,'wa_admin_session');if(!token)return s.json({authenticated:false});const q=await pool.query('select token_hash from wa_admin_sessions where token_hash=$1 and expires_at>now()',[hash(token)]);return s.json({authenticated:Boolean(q.rowCount)})}catch(e){console.error('Admin session status failed',e);return fail(s,500,'Admin authentication unavailable')}});
 app.post('/api/admin/login',async(r,s)=>{try{const supplied=String(r.body?.adminKey??'').trim(),expected=String(process.env.ADMIN_KEY??'').trim();if(!expected)return fail(s,503,'Admin login is not configured');if(!supplied)return fail(s,400,'Enter Admin Key');const suppliedBytes=Buffer.from(supplied,'utf8'),expectedBytes=Buffer.from(expected,'utf8');if(suppliedBytes.length!==expectedBytes.length||!timingSafeEqual(suppliedBytes,expectedBytes))return fail(s,401,'Wrong Admin Key');const token=randomBytes(32).toString('base64url');await pool.query("insert into wa_admin_sessions(token_hash,expires_at) values($1,now()+interval '12 hours')",[hash(token)]);s.cookie('wa_admin_session',token,{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:12*60*60*1000});return s.json({success:true,expiresIn:43200})}catch(e){console.error('Admin login failed',e);return fail(s,500,'Server Error')}});
 app.post('/api/admin/logout',admin,async(r,s)=>{const token=cookieValue(r,'wa_admin_session');await pool.query('delete from wa_admin_sessions where token_hash=$1',[hash(token)]);s.clearCookie('wa_admin_session',{httpOnly:true,secure:true,sameSite:'strict',path:'/'});s.json({success:true})});
+
+app.get('/api/admin/backup',admin,async(_r,s)=>{
+ const raw=String(process.env.DATABASE_URL||'');
+ if(!raw)return fail(s,503,'Database backup is not configured');
+ let u;
+ try{u=new URL(raw);if(!['postgres:','postgresql:'].includes(u.protocol)||!u.hostname||!u.username)return fail(s,503,'Database backup connection is invalid')}
+ catch{return fail(s,503,'Database backup connection is invalid')}
+ const env={...process.env,PGHOST:u.hostname,PGPORT:u.port||'5432',PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),PGDATABASE:decodeURIComponent(u.pathname.slice(1)),PGSSLMODE:u.searchParams.get('sslmode')||'require'};
+ const child=spawn('pg_dumpall',['--no-password'],{env,stdio:['ignore','pipe','ignore']});
+ let started=false,finished=false;
+ const start=()=>{if(started)return;started=true;s.status(200);s.set({'Content-Type':'application/sql; charset=utf-8','Content-Disposition':'attachment; filename="auto-whatsapp-full-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sql"','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'});};
+ child.stdout.on('data',chunk=>{if(s.destroyed)return;start();if(!s.write(chunk))child.stdout.pause();});
+ s.on('drain',()=>child.stdout.resume());
+ child.on('error',()=>{if(finished)return;finished=true;if(!started)fail(s,500,'Database backup process could not start');else s.destroy();});
+ child.on('close',code=>{if(finished)return;finished=true;if(code===0){start();s.end()}else if(!started)fail(s,500,'Full database backup failed; check PostgreSQL dump permissions and server compatibility');else s.destroy()});
+ s.on('close',()=>{if(!finished)child.kill('SIGTERM')});
+});
+
 async function log(k,type,dest=null,details={}){await pool.query('insert into wa_sender_events(license_hash,event_type,destination,details) values($1,$2,$3,$4)',[k,type,dest,details])}
 
 app.get('/api/admin/evolution-settings',admin,async(_r,s)=>{try{const q=await pool.query("select config_value from app_settings where config_key='evolution'");if(!q.rowCount)return s.json({success:true,configured:false,url:'',keyMasked:''});const v=q.rows[0].config_value;s.json({success:true,configured:true,url:v.url,keyMasked:'••••••••'+v.keyLast4})}catch(e){console.error(e);fail(s,500,'Could not load Evolution settings')}});
