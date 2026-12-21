@@ -130,7 +130,9 @@ test('Admin mobile bottom navigation switches sections without reload in under o
   await page.goto('/');
   await sessionResponse;
   await page.locator('#adminKey').fill('qa-only-admin-key');
+  const loginResponsePromise=page.waitForResponse(response=>response.url().includes('/api/admin/login'));
   await page.locator('#unlock').click();
+  const loginResponse=await loginResponsePromise;console.log('ADMIN LOGIN HTTP',loginResponse.status(),await loginResponse.text());
   await expect(page.locator('#content')).toContainText('Global client breakdown');
   for(const width of [360,390,430]){
     await page.setViewportSize({width,height:844});
