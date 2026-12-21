@@ -283,8 +283,6 @@ test('Client mobile navigation switches sections instantly, caches data and keep
   await loginClient(page);const tapTimings=[],apiStarted=new Map(),apiTimings=[];
   page.on('request',request=>{if(request.url().includes('/api/'))apiStarted.set(request,Date.now())});
   page.on('response',response=>{const started=apiStarted.get(response.request());if(started!==undefined){apiTimings.push({endpoint:new URL(response.url()).pathname,status:response.status(),durationMs:Date.now()-started});apiStarted.delete(response.request())}});
-  let mainFrameNavigations=0;
-  page.on('framenavigated',frame=>{if(frame===page.mainFrame())mainFrameNavigations++});
   for(const width of [360,390,430]){
     await page.setViewportSize({width,height:844});
     await expect(page.locator('.client-header')).toBeVisible();
@@ -294,13 +292,13 @@ test('Client mobile navigation switches sections instantly, caches data and keep
     expect(size.document,JSON.stringify(size)).toBeLessThanOrEqual(size.viewport);
     for(const name of ['instances','contacts','campaigns','dashboard']){
       const button=page.locator('.tabs [data-tab="'+name+'"]');
-      const before=mainFrameNavigations,start=await page.evaluate(()=>performance.now());
+      const before=await page.evaluate(()=>performance.getEntriesByType('navigation').length),start=await page.evaluate(()=>performance.now());
       await button.click();
       await expect(button).toHaveClass(/active/);
       await expect(page.locator('#content')).toBeVisible();
       const elapsed=await page.evaluate(start=>performance.now()-start,start);
       expect(elapsed,name+' at '+width+'px').toBeLessThan(1000);tapTimings.push({width,section:name,elapsedMs:Number(elapsed.toFixed(1))});
-      expect(mainFrameNavigations).toBe(before);
+      expect(await page.evaluate(()=>performance.getEntriesByType('navigation').length)).toBe(before);
     }
     await expect(page.locator('#content')).toHaveAttribute('data-cache-hit','true');
     const more=page.locator('.tabs .more-menu');
