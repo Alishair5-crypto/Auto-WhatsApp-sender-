@@ -1119,3 +1119,26 @@
 - PR #63 (`Fix Admin mobile switcher overlap`) merged successfully as `9bd1f6083aaafae9ddec96bfff4d1ab15e1b69a6`. Railway backend deployment `df80cd13-bceb-4f97-9160-094077cacdb1` completed SUCCESS for that merge commit.
 - Railway production verifiers all VERIFIED: `/health` returned 200 (170ms); Admin sign-in succeeded and the dashboard rendered `Global client breakdown`; Admin/Client switcher and bottom nav were present at mobile viewport; Client `/client` login screen exposed username, password and client-code fields.
 - Production URL remains `https://auto-whatsapp-backend-production.up.railway.app`; Vercel is not the production backend. PR #56 remains closed, unmerged, superseded by PR #62.
+
+
+## Oracle Cloud migration preparation — 2026-12-21
+- Target architecture remains one Oracle Cloud Always Free ARM VM running five Compose services: PostgreSQL, Redis, Evolution API, the existing Express backend, and Caddy. Railway remains production until an explicitly approved cutover.
+- PR #57 is OPEN and MUST remain unmerged. Its branch `chore/oracle-migration` is based on current main commit `201ea2232c6dee7574c3f9bfad7d8d5902e9af0a`.
+- Evolution image is `evoapicloud/evolution-api:v2.3.8`. Docker Compose pins `platform: linux/arm64` for all five services. Registry evidence confirms ARM64 support for postgres:16-alpine, redis:7-alpine, evoapicloud/evolution-api:v2.3.8, node:22-bookworm-slim (backend build base), and caddy:2-alpine. The backend itself is built locally from the ARM64 Node base, not pulled as a prebuilt registry image.
+- Backend Dockerfile retains PostgreSQL 17 client utilities required by the existing Admin backup route and a dynamic PORT-aware healthcheck; package-lock fallback remains because the repository has no committed backend lockfile.
+- Oracle VM still to create: `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB RAM (current Always Free Ampere allocation). Required region is the OCI tenancy's home region; the exact region identifier is not present in repository/account context and must be confirmed by the owner before provisioning.
+- GitHub Actions Backend QA run #958 completed SUCCESS on code commit `3d11af62c0385ff683f95d9a9050cb2e873fc8a2`: npm install, `npm run build`, Playwright E2E, Node tests, npm audit report capture, and high-severity npm audit gate all passed. Audit artifact ID: `17420895745`. Subsequent branch commits only updated the migration runbook and project context; application/Dockerfile/Compose code is unchanged from the tested commit.
+- PR #56 is CLOSED and unmerged, superseded by PR #62. PR #63 is the merged Admin mobile switcher overlap follow-up. Owner has manually verified the Admin and Client mobile overlap fix and successful real-client login/dashboard load.
+- Vercel production probe on 2026-12-21 returned HTTP 500 `FUNCTION_INVOCATION_FAILED`. Vercel's retained runtime error group is `Application exited with code 1.` (3 occurrences, route /; last retained 2026-12-20T16:14:04Z). Detailed stack traces are unavailable in the Hobby runtime-log retention window. Source review confirms the current Express app performs PostgreSQL startup migrations, registers server-rendered dashboard routes and calls `app.listen()`; this is not a separated frontend bundle.
+- No Vercel production configuration, environment variables, domains, Railway production services/data, DNS, or Oracle resources were changed. Oracle verification, VM creation and cutover remain NOT DONE.
+
+
+## Oracle Compose deployment files — 2026-12-26
+- On `chore/oracle-migration`, added `docker-compose.yml` with backend, Evolution API (`evoapicloud/evolution-api:latest`), PostgreSQL 16, Redis 7 Alpine, and Caddy 2 Alpine.
+- Backend listens internally on port 3000 and has no host-published ports. Caddy is the only published service, on TCP 80 and 443; its `DOMAIN` is read from the environment and it reverse-proxies to `backend:3000`.
+- PostgreSQL and Redis have `pg_isready` and `redis-cli ping` health checks. Evolution waits for both dependencies to become healthy; backend waits for PostgreSQL health and Evolution service start; Caddy waits for backend health.
+- Added `init-db.sql` to create `evolution_db` during first-time PostgreSQL data-directory initialization. Existing PostgreSQL volumes do not rerun init scripts.
+- Replaced `.env.example` with blank variable declarations only: DOMAIN, POSTGRES_PASSWORD, EVOLUTION_API_KEY, ADMIN_KEY, SETTINGS_ENCRYPTION_KEY, ALLOWED_ORIGINS, DAILY_LIMIT. No secret values were added.
+- Existing `.gitignore` already excludes `.env` and other `.env.*` files while allowing `.env.example`; no redundant change was needed.
+- Static YAML parse and Compose-structure assertions passed in the available Python environment. The exact `docker compose config` command could not run because Docker CLI/Compose is not installed in the execution environment; do not mark Compose CLI validation as passed.
+- Backend build and npm audit were not run in this infrastructure-only edit session. No deployment, VM, DNS, or Production changes were made.
