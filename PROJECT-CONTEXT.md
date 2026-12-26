@@ -1131,3 +1131,14 @@
 - PR #56 is CLOSED and unmerged, superseded by PR #62. PR #63 is the merged Admin mobile switcher overlap follow-up. Owner has manually verified the Admin and Client mobile overlap fix and successful real-client login/dashboard load.
 - Vercel production probe on 2026-12-21 returned HTTP 500 `FUNCTION_INVOCATION_FAILED`. Vercel's retained runtime error group is `Application exited with code 1.` (3 occurrences, route /; last retained 2026-12-20T16:14:04Z). Detailed stack traces are unavailable in the Hobby runtime-log retention window. Source review confirms the current Express app performs PostgreSQL startup migrations, registers server-rendered dashboard routes and calls `app.listen()`; this is not a separated frontend bundle.
 - No Vercel production configuration, environment variables, domains, Railway production services/data, DNS, or Oracle resources were changed. Oracle verification, VM creation and cutover remain NOT DONE.
+
+
+## Oracle Compose deployment files — 2026-12-26
+- On `chore/oracle-migration`, added `docker-compose.yml` with backend, Evolution API (`evoapicloud/evolution-api:latest`), PostgreSQL 16, Redis 7 Alpine, and Caddy 2 Alpine.
+- Backend listens internally on port 3000 and has no host-published ports. Caddy is the only published service, on TCP 80 and 443; its `DOMAIN` is read from the environment and it reverse-proxies to `backend:3000`.
+- PostgreSQL and Redis have `pg_isready` and `redis-cli ping` health checks. Evolution waits for both dependencies to become healthy; backend waits for PostgreSQL health and Evolution service start; Caddy waits for backend health.
+- Added `init-db.sql` to create `evolution_db` during first-time PostgreSQL data-directory initialization. Existing PostgreSQL volumes do not rerun init scripts.
+- Replaced `.env.example` with blank variable declarations only: DOMAIN, POSTGRES_PASSWORD, EVOLUTION_API_KEY, ADMIN_KEY, SETTINGS_ENCRYPTION_KEY, ALLOWED_ORIGINS, DAILY_LIMIT. No secret values were added.
+- Existing `.gitignore` already excludes `.env` and other `.env.*` files while allowing `.env.example`; no redundant change was needed.
+- Static YAML parse and Compose-structure assertions passed in the available Python environment. The exact `docker compose config` command could not run because Docker CLI/Compose is not installed in the execution environment; do not mark Compose CLI validation as passed.
+- Backend build and npm audit were not run in this infrastructure-only edit session. No deployment, VM, DNS, or Production changes were made.
