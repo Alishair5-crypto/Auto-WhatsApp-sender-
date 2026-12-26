@@ -1,13 +1,4 @@
-{
-	email {$ACME_EMAIL}
-}
-
-{$APP_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy backend:3000
-}
-
-{$EVOLUTION_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy evolution:8080
+{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy backend:3000
 }
